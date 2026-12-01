@@ -427,6 +427,58 @@ func TestCacheImage(t *testing.T) {
 	})
 }
 
+func TestCachedImage(t *testing.T) {
+	t.Run("8章/画像/CachedImage はキャッシュに入れた画像のパスを返す", func(t *testing.T) {
+		e := newBareEnv(t)
+		sha := e.setImage(t, testPNG, testPlayedAt)
+
+		path, err := e.core.CachedImage(sha)
+		if err != nil {
+			t.Fatalf("CachedImage: %v", err)
+		}
+		b, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatalf("read %s: %v", path, err)
+		}
+		if !bytes.Equal(b, testPNG) {
+			t.Errorf("返したパスの中身が違う: %q", b)
+		}
+	})
+
+	t.Run("8章/画像/CachedImage はキャッシュにない画像を fs.ErrNotExist にする", func(t *testing.T) {
+		e := newBareEnv(t)
+
+		if _, err := e.core.CachedImage(testImage); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("CachedImage = %v, want fs.ErrNotExist", err)
+		}
+	})
+
+	t.Run("8章/画像/CachedImage は sha256 の表記でなければエラーにする", func(t *testing.T) {
+		e := newBareEnv(t)
+		// キャッシュのフォルダの外を指す名前と、フォルダの中にあっても sha256 の表記でない名前を拒否する
+		if err := os.MkdirAll(e.imageDir, 0o700); err != nil {
+			t.Fatalf("mkdir: %v", err)
+		}
+		if err := os.WriteFile(filepath.Join(e.imageDir, "not-sha"), testPNG, 0o600); err != nil {
+			t.Fatalf("write: %v", err)
+		}
+		for _, sha := range []string{
+			"",
+			"not-sha",
+			"../" + testImage[3:],
+			strings.ToUpper(testImage),
+			testImage[:63],
+			testImage + "0",
+		} {
+			if path, err := e.core.CachedImage(sha); err == nil {
+				t.Errorf("CachedImage(%q) = %q, want エラー", sha, path)
+			} else if errors.Is(err, fs.ErrNotExist) {
+				t.Errorf("CachedImage(%q) = %v, want fs.ErrNotExist でないエラー", sha, err)
+			}
+		}
+	})
+}
+
 func TestSetImage(t *testing.T) {
 	later := testPlayedAt.Add(time.Hour)
 
