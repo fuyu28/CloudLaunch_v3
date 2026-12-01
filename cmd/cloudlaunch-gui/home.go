@@ -5,14 +5,17 @@ import (
 	"context"
 	"errors"
 
+	"github.com/fuyu28/CloudLaunch_v3/internal/metasync"
 	"github.com/fuyu28/CloudLaunch_v3/internal/store"
 	"github.com/fuyu28/CloudLaunch_v3/internal/syncore"
 )
 
 // HomeService は Wails のサービスとして、フロントから呼ばれる。
 type HomeService struct {
-	store  *store.Store
-	sync   *SyncService
+	store *store.Store
+	sync  *SyncService
+	// images は、画像のキャッシュの置き場所だけを使う
+	images *metasync.Core
 	banner string
 }
 
@@ -29,6 +32,8 @@ type GameCard struct {
 	Title string `json:"title"`
 	// Brand は、未設定なら空
 	Brand string `json:"brand"`
+	// ImageURL は、キャッシュに画像があるときだけ入る
+	ImageURL string `json:"imageUrl"`
 }
 
 func (h *HomeService) Load(ctx context.Context) (HomeView, error) {
@@ -38,7 +43,7 @@ func (h *HomeService) Load(ctx context.Context) (HomeView, error) {
 	}
 	cards := make([]GameCard, 0, len(games))
 	for _, g := range games {
-		cards = append(cards, GameCard{ID: g.ID, Title: g.Title, Brand: g.Brand})
+		cards = append(cards, GameCard{ID: g.ID, Title: g.Title, Brand: g.Brand, ImageURL: imageURL(h.images, g.ImageSha256)})
 	}
 	return HomeView{Games: cards, Banner: h.banner, SettingsNotice: h.sync.settingsNotice()}, nil
 }

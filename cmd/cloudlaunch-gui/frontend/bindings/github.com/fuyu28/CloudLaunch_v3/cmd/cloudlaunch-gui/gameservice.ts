@@ -9,6 +9,12 @@ import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Cr
 // @ts-ignore: Unused imports
 import * as $models from "./models.js";
 
+export function CheckEdit(form: $models.GameForm): $CancellablePromise<$models.FormCheck> {
+    return $Call.ByID(944755821, form).then(($result: any) => {
+        return $$createType0($result);
+    });
+}
+
 export function CheckForm(form: $models.GameForm): $CancellablePromise<$models.FormCheck> {
     return $Call.ByID(372529203, form).then(($result: any) => {
         return $$createType0($result);
@@ -21,6 +27,12 @@ export function CheckForm(form: $models.GameForm): $CancellablePromise<$models.F
 export function LinkLegacy(gameID: string, legacyGameID: string): $CancellablePromise<$models.LinkView> {
     return $Call.ByID(990582236, gameID, legacyGameID).then(($result: any) => {
         return $$createType1($result);
+    });
+}
+
+export function LoadEdit(gameID: string): $CancellablePromise<$models.EditView> {
+    return $Call.ByID(2264130259, gameID).then(($result: any) => {
+        return $$createType2($result);
     });
 }
 
@@ -45,11 +57,23 @@ export function PickSaveFolder(current: string): $CancellablePromise<string> {
  */
 export function Register(form: $models.GameForm): $CancellablePromise<$models.RegisterView> {
     return $Call.ByID(2723690218, form).then(($result: any) => {
-        return $$createType2($result);
+        return $$createType3($result);
+    });
+}
+
+/**
+ * SaveEdit は、検査し直してから保存する。タイトル・ブランド・画像は EditGame の 1 回で書き、どれも変えていなければ
+ * updatedAt を進めないよう呼ばない。実行ファイルのパスは同期しないローカル情報なので、その後に別に書く。
+ */
+export function SaveEdit(gameID: string, form: $models.GameForm): $CancellablePromise<$models.SaveGameView> {
+    return $Call.ByID(4124935390, gameID, form).then(($result: any) => {
+        return $$createType4($result);
     });
 }
 
 // Private type creation functions
 const $$createType0 = $models.FormCheck.createFrom;
 const $$createType1 = $models.LinkView.createFrom;
-const $$createType2 = $models.RegisterView.createFrom;
+const $$createType2 = $models.EditView.createFrom;
+const $$createType3 = $models.RegisterView.createFrom;
+const $$createType4 = $models.SaveGameView.createFrom;

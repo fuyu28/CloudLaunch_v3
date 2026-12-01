@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from "svelte";
   import { GameService } from "../bindings/github.com/fuyu28/CloudLaunch_v3/cmd/cloudlaunch-gui";
   import type {
     FieldCheck,
@@ -8,12 +9,51 @@
     LinkView,
   } from "../bindings/github.com/fuyu28/CloudLaunch_v3/cmd/cloudlaunch-gui";
 
-  let { onBack }: { onBack: (registered: boolean) => void } = $props();
+  // editGameId があれば編集の画面にする。focusExe は、実行ファイルが見つからないエラーから開いたときに、その欄にフォーカスを置く
+  let {
+    editGameId = "",
+    focusExe = false,
+    onBack,
+  }: { editGameId?: string; focusExe?: boolean; onBack: (changed: boolean) => void } = $props();
 
   type PathField = "saveFolderPath" | "exePath" | "imagePath";
   type CheckField = keyof FormCheck;
 
-  let form = $state<GameForm>({ title: "", brand: "", saveFolderPath: "", exePath: "", imagePath: "" });
+  let form = $state<GameForm>({
+    title: "",
+    brand: "",
+    saveFolderPath: "",
+    exePath: "",
+    imagePath: "",
+    removeImage: false,
+  });
+  // 編集の画面の値を読み込む前は、空の欄で保存させない
+  let loaded = $state(false);
+  let ready = $derived(!editGameId || loaded);
+  let loadError = $state("");
+  let hasImage = $state(false);
+  let imageUrl = $state("");
+  let exeInput = $state<HTMLInputElement>();
+
+  $effect(() => {
+    if (!editGameId) return;
+    GameService.LoadEdit(editGameId)
+      .then(async (v) => {
+        if (v.error) {
+          loadError = v.error;
+          return;
+        }
+        form = v.form;
+        hasImage = v.hasImage;
+        imageUrl = v.imageUrl;
+        loaded = true;
+        if (focusExe) {
+          await tick();
+          exeInput?.focus();
+        }
+      })
+      .catch((e) => (loadError = String(e)));
+  });
   let check = $state<FormCheck | null>(null);
   // Go はフォーム全体を検査するので、まだ触っていない空の欄に「入れてください」を出さないよう、触った欄の結果だけを出す
   let touched = $state<Partial<Record<CheckField, boolean>>>({});
@@ -39,7 +79,8 @@
     touched[field] = true;
     const seq = ++checkSeq;
     try {
-      const c = await GameService.CheckForm($state.snapshot(form));
+      const f = $state.snapshot(form);
+      const c = await (editGameId ? GameService.CheckEdit(f) : GameService.CheckForm(f));
       if (seq !== checkSeq) return;
       check = c;
       checkError = "";
@@ -90,6 +131,27 @@
     }
   }
 
+  async function save() {
+    busy = true;
+    error = "";
+    checkError = "";
+    touched = { title: true, exe: true, image: true };
+    const seq = ++checkSeq;
+    try {
+      const v = await GameService.SaveEdit(editGameId, $state.snapshot(form));
+      if (v.saved) {
+        onBack(true);
+        return;
+      }
+      if (seq === checkSeq) check = v.check;
+      error = v.error;
+    } catch (e) {
+      error = String(e);
+    } finally {
+      busy = false;
+    }
+  }
+
   async function link() {
     busy = true;
     try {
@@ -109,12 +171,16 @@
 
 <main>
   <div class="top">
-    <h1>ゲームを登録</h1>
+    <h1>{editGameId ? "ゲームを編集" : "ゲームを登録"}</h1>
     <!-- 登録した後は、旧履歴を取り込むかを選ぶまで戻らせない。戻ると 9-K1 の提案を見ないまま終わるため -->
     <button disabled={busy || choosingLegacy} onclick={() => onBack(!!gameId)}>一覧へ戻る</button>
   </div>
 
-  {#if !gameId}
+  {#if loadError}
+    <p class="error">{loadError}</p>
+  {:else if !ready}
+    <p>読み込み中…</p>
+  {:else if !gameId}
     <section>
       <fieldset disabled={busy}>
       <label>
@@ -126,18 +192,26 @@
         ブランド（任意）
         <input bind:value={form.brand} />
       </label>
-      <label>
-        セーブフォルダ
-        <span class="path">
-          <input bind:value={form.saveFolderPath} onblur={() => runCheck("saveFolder")} />
-          <button onclick={() => pick("saveFolderPath", "saveFolder", GameService.PickSaveFolder)}>参照…</button>
-        </span>
-        {@render fieldNote("saveFolder")}
-      </label>
+      {#if editGameId}
+        <div class="field">
+          セーブフォルダ
+          <span class="readonly">{form.saveFolderPath}</span>
+          <span class="hint">セーブフォルダは編集では変えられません</span>
+        </div>
+      {:else}
+        <label>
+          セーブフォルダ
+          <span class="path">
+            <input bind:value={form.saveFolderPath} onblur={() => runCheck("saveFolder")} />
+            <button onclick={() => pick("saveFolderPath", "saveFolder", GameService.PickSaveFolder)}>参照…</button>
+          </span>
+          {@render fieldNote("saveFolder")}
+        </label>
+      {/if}
       <label>
         実行ファイル
         <span class="path">
-          <input bind:value={form.exePath} onblur={() => runCheck("exe")} />
+          <input bind:this={exeInput} bind:value={form.exePath} onblur={() => runCheck("exe")} />
           <button onclick={() => pick("exePath", "exe", GameService.PickExe)}>参照…</button>
         </span>
         <span class="hint">
@@ -145,18 +219,38 @@
         </span>
         {@render fieldNote("exe")}
       </label>
+      {#if hasImage}
+        <div class="field">
+          今の画像
+          {#if imageUrl}
+            <img class="current" class:removed={form.removeImage} src={imageUrl} alt="" />
+          {:else}
+            <span class="hint">この PC にはまだ取得していません</span>
+          {/if}
+          <label class="choice">
+            <input type="checkbox" bind:checked={form.removeImage} />
+            画像を外す
+          </label>
+        </div>
+      {/if}
       <label>
-        画像（任意）
+        {editGameId ? "新しい画像（任意）" : "画像（任意）"}
         <span class="path">
           <input bind:value={form.imagePath} onblur={() => runCheck("image")} />
           <button onclick={() => pick("imagePath", "image", GameService.PickImage)}>参照…</button>
         </span>
-        <span class="hint">PNG・JPEG・WebP で、10 MiB まで</span>
+        <span class="hint">
+          PNG・JPEG・WebP で、10 MiB まで{editGameId ? "。選ぶと今の画像と差し替えます。保存するまで表示しません" : ""}
+        </span>
         {@render fieldNote("image")}
       </label>
       </fieldset>
       <div class="actions">
-        <button class="primary" disabled={busy} onclick={register}>{busy ? "登録中…" : "登録"}</button>
+        {#if editGameId}
+          <button class="primary" disabled={busy} onclick={save}>{busy ? "保存中…" : "保存"}</button>
+        {:else}
+          <button class="primary" disabled={busy} onclick={register}>{busy ? "登録中…" : "登録"}</button>
+        {/if}
       </div>
       {#if checkError}<p class="error">{checkError}</p>{/if}
       {#if error}<p class="error">{error}</p>{/if}
@@ -226,9 +320,22 @@
     padding: 0;
     border: none;
   }
-  label {
+  label,
+  .field {
     display: grid;
     gap: 4px;
+  }
+  .readonly {
+    padding: 4px 0;
+    word-break: break-all;
+  }
+  .current {
+    max-width: 240px;
+    max-height: 135px;
+    object-fit: contain;
+  }
+  .removed {
+    opacity: 0.3;
   }
   input {
     padding: 4px 6px;

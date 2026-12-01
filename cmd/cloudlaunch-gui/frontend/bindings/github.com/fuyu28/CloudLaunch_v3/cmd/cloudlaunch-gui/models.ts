@@ -99,6 +99,11 @@ export class CheckView {
     "error": string;
 
     /**
+     * ExeNotFound は、実行ファイルが見つからずに失敗したことを表す。カードから編集の画面へ移らせる
+     */
+    "exeNotFound": boolean;
+
+    /**
      * Dialog は、確認した plan があり、どちらかの向きに転送できるときに入る
      */
     "dialog": DialogView | null;
@@ -114,6 +119,9 @@ export class CheckView {
         if (!("error" in $$source)) {
             this["error"] = "";
         }
+        if (!("exeNotFound" in $$source)) {
+            this["exeNotFound"] = false;
+        }
         if (!("dialog" in $$source)) {
             this["dialog"] = null;
         }
@@ -125,10 +133,10 @@ export class CheckView {
      * Creates a new CheckView instance from a string or object.
      */
     static createFrom($$source: any = {}): CheckView {
-        const $$createField3_0 = $$createType1;
+        const $$createField4_0 = $$createType1;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("dialog" in $$parsedSource) {
-            $$parsedSource["dialog"] = $$createField3_0($$parsedSource["dialog"]);
+            $$parsedSource["dialog"] = $$createField4_0($$parsedSource["dialog"]);
         }
         return new CheckView($$parsedSource as Partial<CheckView>);
     }
@@ -223,6 +231,54 @@ export class DialogView {
 }
 
 /**
+ * EditView は、編集の画面に出す今の値。Error があれば、ほかの項目を使わない。
+ */
+export class EditView {
+    "error": string;
+    "form": GameForm;
+
+    /**
+     * HasImage は、画像を設定しているかを表す。取得する前でキャッシュになくても、外せるようにする
+     */
+    "hasImage": boolean;
+
+    /**
+     * ImageURL は、キャッシュに画像があるときだけ入る
+     */
+    "imageUrl": string;
+
+    /** Creates a new EditView instance. */
+    constructor($$source: Partial<EditView> = {}) {
+        if (!("error" in $$source)) {
+            this["error"] = "";
+        }
+        if (!("form" in $$source)) {
+            this["form"] = (new GameForm());
+        }
+        if (!("hasImage" in $$source)) {
+            this["hasImage"] = false;
+        }
+        if (!("imageUrl" in $$source)) {
+            this["imageUrl"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new EditView instance from a string or object.
+     */
+    static createFrom($$source: any = {}): EditView {
+        const $$createField1_0 = $$createType6;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("form" in $$parsedSource) {
+            $$parsedSource["form"] = $$createField1_0($$parsedSource["form"]);
+        }
+        return new EditView($$parsedSource as Partial<EditView>);
+    }
+}
+
+/**
  * FieldCheck は、1 つの欄の検査の結果。Error があれば登録しない。
  */
 export class FieldCheck {
@@ -274,10 +330,10 @@ export class FormCheck {
      * Creates a new FormCheck instance from a string or object.
      */
     static createFrom($$source: any = {}): FormCheck {
-        const $$createField0_0 = $$createType6;
-        const $$createField1_0 = $$createType6;
-        const $$createField2_0 = $$createType6;
-        const $$createField3_0 = $$createType6;
+        const $$createField0_0 = $$createType7;
+        const $$createField1_0 = $$createType7;
+        const $$createField2_0 = $$createType7;
+        const $$createField3_0 = $$createType7;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("title" in $$parsedSource) {
             $$parsedSource["title"] = $$createField0_0($$parsedSource["title"]);
@@ -304,6 +360,11 @@ export class GameCard {
      */
     "brand": string;
 
+    /**
+     * ImageURL は、キャッシュに画像があるときだけ入る
+     */
+    "imageUrl": string;
+
     /** Creates a new GameCard instance. */
     constructor($$source: Partial<GameCard> = {}) {
         if (!("id" in $$source)) {
@@ -314,6 +375,9 @@ export class GameCard {
         }
         if (!("brand" in $$source)) {
             this["brand"] = "";
+        }
+        if (!("imageUrl" in $$source)) {
+            this["imageUrl"] = "";
         }
 
         Object.assign(this, $$source);
@@ -329,7 +393,7 @@ export class GameCard {
 }
 
 /**
- * GameForm は、登録の画面で入れた値。ImagePath が空なら画像を設定しない。
+ * GameForm は、登録と編集の画面で入れた値。ImagePath が空なら画像を変えない。編集では SaveFolderPath を使わない。
  */
 export class GameForm {
     "title": string;
@@ -337,6 +401,11 @@ export class GameForm {
     "saveFolderPath": string;
     "exePath": string;
     "imagePath": string;
+
+    /**
+     * RemoveImage は、編集で今の画像を外すことを表す。ImagePath があればそちらを優先する
+     */
+    "removeImage": boolean;
 
     /** Creates a new GameForm instance. */
     constructor($$source: Partial<GameForm> = {}) {
@@ -354,6 +423,9 @@ export class GameForm {
         }
         if (!("imagePath" in $$source)) {
             this["imagePath"] = "";
+        }
+        if (!("removeImage" in $$source)) {
+            this["removeImage"] = false;
         }
 
         Object.assign(this, $$source);
@@ -400,7 +472,7 @@ export class HomeView {
      * Creates a new HomeView instance from a string or object.
      */
     static createFrom($$source: any = {}): HomeView {
-        const $$createField0_0 = $$createType8;
+        const $$createField0_0 = $$createType9;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("games" in $$parsedSource) {
             $$parsedSource["games"] = $$createField0_0($$parsedSource["games"]);
@@ -469,8 +541,8 @@ export class LegacyView {
      * Creates a new LegacyView instance from a string or object.
      */
     static createFrom($$source: any = {}): LegacyView {
-        const $$createField0_0 = $$createType10;
-        const $$createField1_0 = $$createType11;
+        const $$createField0_0 = $$createType11;
+        const $$createField1_0 = $$createType12;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("suggested" in $$parsedSource) {
             $$parsedSource["suggested"] = $$createField0_0($$parsedSource["suggested"]);
@@ -535,7 +607,7 @@ export class ProgressEvent {
      * Creates a new ProgressEvent instance from a string or object.
      */
     static createFrom($$source: any = {}): ProgressEvent {
-        const $$createField1_0 = $$createType12;
+        const $$createField1_0 = $$createType13;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("progress" in $$parsedSource) {
             $$parsedSource["progress"] = $$createField1_0($$parsedSource["progress"]);
@@ -587,8 +659,8 @@ export class RegisterView {
      * Creates a new RegisterView instance from a string or object.
      */
     static createFrom($$source: any = {}): RegisterView {
-        const $$createField0_0 = $$createType13;
-        const $$createField3_0 = $$createType15;
+        const $$createField0_0 = $$createType14;
+        const $$createField3_0 = $$createType16;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("check" in $$parsedSource) {
             $$parsedSource["check"] = $$createField0_0($$parsedSource["check"]);
@@ -637,6 +709,42 @@ export class RemoteForm {
     static createFrom($$source: any = {}): RemoteForm {
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         return new RemoteForm($$parsedSource as Partial<RemoteForm>);
+    }
+}
+
+/**
+ * SaveGameView は、編集の保存の結果。Saved が false なら、Check か Error に理由が入る。
+ */
+export class SaveGameView {
+    "check": FormCheck;
+    "error": string;
+    "saved": boolean;
+
+    /** Creates a new SaveGameView instance. */
+    constructor($$source: Partial<SaveGameView> = {}) {
+        if (!("check" in $$source)) {
+            this["check"] = (new FormCheck());
+        }
+        if (!("error" in $$source)) {
+            this["error"] = "";
+        }
+        if (!("saved" in $$source)) {
+            this["saved"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new SaveGameView instance from a string or object.
+     */
+    static createFrom($$source: any = {}): SaveGameView {
+        const $$createField0_0 = $$createType14;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("check" in $$parsedSource) {
+            $$parsedSource["check"] = $$createField0_0($$parsedSource["check"]);
+        }
+        return new SaveGameView($$parsedSource as Partial<SaveGameView>);
     }
 }
 
@@ -735,9 +843,13 @@ export enum TransferDirection {
     TransferDownload = "download",
 };
 
+/**
+ * TransferView の ExeNotFound は、CheckView と同じ。確認の後に実行ファイルが消えると、転送でも同じエラーになるため。
+ */
 export class TransferView {
     "status": string;
     "error": string;
+    "exeNotFound": boolean;
 
     /** Creates a new TransferView instance. */
     constructor($$source: Partial<TransferView> = {}) {
@@ -746,6 +858,9 @@ export class TransferView {
         }
         if (!("error" in $$source)) {
             this["error"] = "";
+        }
+        if (!("exeNotFound" in $$source)) {
+            this["exeNotFound"] = false;
         }
 
         Object.assign(this, $$source);
@@ -767,13 +882,14 @@ const $$createType2 = CompareRow.createFrom;
 const $$createType3 = $Create.Array($$createType2);
 const $$createType4 = ActionView.createFrom;
 const $$createType5 = $Create.Array($$createType4);
-const $$createType6 = FieldCheck.createFrom;
-const $$createType7 = GameCard.createFrom;
-const $$createType8 = $Create.Array($$createType7);
-const $$createType9 = LegacyGameView.createFrom;
-const $$createType10 = $Create.Nullable($$createType9);
-const $$createType11 = $Create.Array($$createType9);
-const $$createType12 = syncore$0.Progress.createFrom;
-const $$createType13 = FormCheck.createFrom;
-const $$createType14 = LegacyView.createFrom;
-const $$createType15 = $Create.Nullable($$createType14);
+const $$createType6 = GameForm.createFrom;
+const $$createType7 = FieldCheck.createFrom;
+const $$createType8 = GameCard.createFrom;
+const $$createType9 = $Create.Array($$createType8);
+const $$createType10 = LegacyGameView.createFrom;
+const $$createType11 = $Create.Nullable($$createType10);
+const $$createType12 = $Create.Array($$createType10);
+const $$createType13 = syncore$0.Progress.createFrom;
+const $$createType14 = FormCheck.createFrom;
+const $$createType15 = LegacyView.createFrom;
+const $$createType16 = $Create.Nullable($$createType15);

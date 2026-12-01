@@ -1,4 +1,4 @@
-// ゲームの登録の画面（仕様書 8 章「ゲーム情報」「画像」）と、登録した後の旧履歴の照合（9-K4）。入力の検査も Go で行い、
+// ゲームの登録と編集の画面（仕様書 8 章「ゲーム情報」「画像」）と、登録した後の旧履歴の照合（9-K4）。入力の検査も Go で行い、
 // Svelte は欄ごとに返した文を出すだけにする。
 package main
 
@@ -34,13 +34,15 @@ type GameService struct {
 	pick func(opts *application.OpenFileDialogOptions) (string, error)
 }
 
-// GameForm は、登録の画面で入れた値。ImagePath が空なら画像を設定しない。
+// GameForm は、登録と編集の画面で入れた値。ImagePath が空なら画像を変えない。編集では SaveFolderPath を使わない。
 type GameForm struct {
 	Title          string `json:"title"`
 	Brand          string `json:"brand"`
 	SaveFolderPath string `json:"saveFolderPath"`
 	ExePath        string `json:"exePath"`
 	ImagePath      string `json:"imagePath"`
+	// RemoveImage は、編集で今の画像を外すことを表す。ImagePath があればそちらを優先する
+	RemoveImage bool `json:"removeImage"`
 }
 
 // FieldCheck は、1 つの欄の検査の結果。Error があれば登録しない。
@@ -89,9 +91,111 @@ type LinkView struct {
 	Error  string `json:"error"`
 }
 
+// EditView は、編集の画面に出す今の値。Error があれば、ほかの項目を使わない。
+type EditView struct {
+	Error string   `json:"error"`
+	Form  GameForm `json:"form"`
+	// HasImage は、画像を設定しているかを表す。取得する前でキャッシュになくても、外せるようにする
+	HasImage bool `json:"hasImage"`
+	// ImageURL は、キャッシュに画像があるときだけ入る
+	ImageURL string `json:"imageUrl"`
+}
+
+// SaveGameView は、編集の保存の結果。Saved が false なら、Check か Error に理由が入る。
+type SaveGameView struct {
+	Check FormCheck `json:"check"`
+	Error string    `json:"error"`
+	Saved bool      `json:"saved"`
+}
+
 func (g *GameService) CheckForm(form GameForm) FormCheck {
 	c, _ := checkForm(form, true)
 	return c
+}
+
+func (g *GameService) CheckEdit(form GameForm) FormCheck {
+	c, _ := checkEditForm(form, true)
+	return c
+}
+
+// checkEditForm は、セーブフォルダを検査しない。編集では変えられず、登録した後にフォルダが消えていても、実行ファイルの
+// パスを直せるようにするため。
+func checkEditForm(form GameForm, readImage bool) (FormCheck, GameForm) {
+	c, f := checkForm(form, readImage)
+	c.SaveFolder = FieldCheck{}
+	return c, f
+}
+
+func (g *GameService) LoadEdit(ctx context.Context, gameID string) EditView {
+	info, err := g.store.GameInfo(ctx, gameID)
+	if err != nil {
+		g.logger.Error("load game info failed", "gameId", gameID, "err", err)
+		return EditView{Error: "ゲームを読み込めませんでした: " + err.Error()}
+	}
+	local, err := g.store.GameLocal(ctx, gameID)
+	if err != nil {
+		g.logger.Error("load game local failed", "gameId", gameID, "err", err)
+		return EditView{Error: "ゲームを読み込めませんでした: " + err.Error()}
+	}
+	return EditView{
+		Form:     GameForm{Title: info.Title, Brand: info.Brand, SaveFolderPath: local.SaveFolderPath, ExePath: local.ExePath},
+		HasImage: info.ImageSha256 != "",
+		ImageURL: imageURL(g.meta, info.ImageSha256),
+	}
+}
+
+// SaveEdit は、検査し直してから保存する。タイトル・ブランド・画像は EditGame の 1 回で書き、どれも変えていなければ
+// updatedAt を進めないよう呼ばない。実行ファイルのパスは同期しないローカル情報なので、その後に別に書く。
+func (g *GameService) SaveEdit(ctx context.Context, gameID string, form GameForm) SaveGameView {
+	ctx = context.WithoutCancel(ctx)
+	check, f := checkEditForm(form, false)
+	if !check.ok() {
+		return SaveGameView{Check: check}
+	}
+	info, err := g.store.GameInfo(ctx, gameID)
+	if err != nil {
+		return g.saveFailed(gameID, err)
+	}
+	local, err := g.store.GameLocal(ctx, gameID)
+	if err != nil {
+		return g.saveFailed(gameID, err)
+	}
+	sha := info.ImageSha256
+	switch {
+	case f.ImagePath != "":
+		if sha, err = g.cacheImage(f.ImagePath); err != nil {
+			check.Image.Error = imageError(err)
+			return SaveGameView{Check: check}
+		}
+	case f.RemoveImage:
+		sha = ""
+	}
+	var edit store.GameEdit
+	if f.Title != info.Title {
+		edit.Title = &f.Title
+	}
+	if f.Brand != info.Brand {
+		edit.Brand = &f.Brand
+	}
+	if sha != info.ImageSha256 {
+		edit.ImageSha256 = &sha
+	}
+	if edit != (store.GameEdit{}) {
+		if err := g.store.EditGame(ctx, gameID, edit, time.Now()); err != nil {
+			return g.saveFailed(gameID, err)
+		}
+	}
+	if f.ExePath != local.ExePath {
+		if err := g.store.SetExePath(ctx, gameID, f.ExePath); err != nil {
+			return g.saveFailed(gameID, err)
+		}
+	}
+	return SaveGameView{Check: check, Saved: true}
+}
+
+func (g *GameService) saveFailed(gameID string, err error) SaveGameView {
+	g.logger.Error("save game failed", "gameId", gameID, "err", err)
+	return SaveGameView{Error: "保存できませんでした: " + err.Error()}
 }
 
 // Register は、検査し直してから登録する。画像は登録の前にキャッシュに入れ、入れられなければ登録しない。登録した後の

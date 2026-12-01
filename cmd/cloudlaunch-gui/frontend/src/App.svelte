@@ -16,7 +16,7 @@
   import Settings from "./Settings.svelte";
   import GameForm from "./GameForm.svelte";
 
-  type CardState = { status: string; error: string };
+  type CardState = { status: string; error: string; exeNotFound: boolean };
   type Transfer = { title: string; progress: ProgressEvent | null; cancelError: string };
 
   let view = $state<HomeView | null>(null);
@@ -39,7 +39,22 @@
   }
 
   // page は、転送の帯と進捗を設定画面でも出し続けるよう、App の中で画面だけを切り替える
-  let page = $state<"home" | "settings" | "register">("home");
+  let page = $state<"home" | "settings" | "game">("home");
+  // gameForm は、page が "game" のときに開く画面。editGameId が空なら登録の画面にする
+  let gameForm = $state({ editGameId: "", focusExe: false });
+
+  function openGameForm(editGameId = "", focusExe = false) {
+    gameForm = { editGameId, focusExe };
+    page = "game";
+  }
+
+  function closeGameForm(changed: boolean) {
+    page = "home";
+    if (!changed) return;
+    // 直した実行ファイルのエラーを、確認し直すまで出し続けない
+    if (gameForm.editGameId && cards[gameForm.editGameId]?.exeNotFound) delete cards[gameForm.editGameId];
+    loadHome();
+  }
 
   function loadHome() {
     HomeService.Load()
@@ -85,7 +100,7 @@
       checking[gameId] = false;
       // 確認の後に設定を保存したので、この判定は古い接続先のもので、plan も捨てられている
       if (gen !== settingsGen) return;
-      cards[gameId] = { status: v.status, error: v.error };
+      cards[gameId] = { status: v.status, error: v.error, exeNotFound: v.exeNotFound };
       if (v.dialog) {
         dialogs[gameId] = v.dialog;
         // 設定画面にいる間に確認が終わったら開かず、一覧に戻ってから「上書き…」から開けるようにする
@@ -93,7 +108,7 @@
       }
     } catch (e) {
       checking[gameId] = false;
-      if (gen === settingsGen) cards[gameId] = { status: "", error: String(e) };
+      if (gen === settingsGen) cards[gameId] = { status: "", error: String(e), exeNotFound: false };
     }
   }
 
@@ -127,9 +142,9 @@
     transfers[gameId] = { title, progress: null, cancelError: "" };
     try {
       const v = await SyncService.Transfer(gameId, view.token, direction);
-      cards[gameId] = { status: v.status, error: v.error };
+      cards[gameId] = { status: v.status, error: v.error, exeNotFound: v.exeNotFound };
     } catch (e) {
-      cards[gameId] = { status: "", error: String(e) };
+      cards[gameId] = { status: "", error: String(e), exeNotFound: false };
     } finally {
       delete transfers[gameId];
     }
@@ -139,13 +154,8 @@
 
 {#if page === "settings"}
   <Settings onBack={backToHome} />
-{:else if page === "register"}
-  <GameForm
-    onBack={(registered) => {
-      page = "home";
-      if (registered) loadHome();
-    }}
-  />
+{:else if page === "game"}
+  <GameForm editGameId={gameForm.editGameId} focusExe={gameForm.focusExe} onBack={closeGameForm} />
 {:else}
 <main>
   {#if view?.banner}
@@ -161,7 +171,7 @@
   <div class="top">
     <h1>ゲーム</h1>
     <div class="buttons">
-      <button onclick={() => (page = "register")}>ゲームを登録</button>
+      <button onclick={() => openGameForm()}>ゲームを登録</button>
       <button onclick={() => (page = "settings")}>設定</button>
     </div>
   </div>
@@ -179,13 +189,19 @@
         {@const transfer = transfers[game.id]}
         <li class="card">
           <div class="head">
-            <div>
-              <div class="title">{game.title}</div>
-              {#if game.brand}
-                <div class="brand">{game.brand}</div>
+            <div class="name">
+              {#if game.imageUrl}
+                <img class="thumb" src={game.imageUrl} alt="" />
               {/if}
+              <div>
+                <div class="title">{game.title}</div>
+                {#if game.brand}
+                  <div class="brand">{game.brand}</div>
+                {/if}
+              </div>
             </div>
             <div class="buttons">
+              <button onclick={() => openGameForm(game.id)}>編集</button>
               <button disabled={openingBackups[game.id]} onclick={() => openBackups(game.id)}>バックアップ</button>
               <button disabled={checking[game.id] || !!transfer} onclick={() => check(game.id, game.title)}>
                 {checking[game.id] ? "確認中…" : "確認"}
@@ -197,7 +213,14 @@
             <div class="status">{transfer.progress?.text ?? "準備中…"}</div>
           {:else if card}
             {#if card.status}<div class="status">{card.status}</div>{/if}
-            {#if card.error}<div class="error">{card.error}</div>{/if}
+            {#if card.error}
+              <div class="error-row">
+                <span class="error">{card.error}</span>
+                {#if card.exeNotFound}
+                  <button onclick={() => openGameForm(game.id, true)}>実行ファイルを直す</button>
+                {/if}
+              </div>
+            {/if}
             {#if dialogs[game.id] && !checking[game.id]}
               <div>
                 <button onclick={() => (dialog = { gameId: game.id, title: game.title, view: dialogs[game.id] })}>
@@ -313,6 +336,18 @@
   }
   .title {
     font-weight: 600;
+  }
+  .name,
+  .error-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .thumb {
+    width: 96px;
+    height: 54px;
+    object-fit: cover;
+    border-radius: 4px;
   }
   .buttons {
     display: flex;
