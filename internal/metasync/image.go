@@ -73,6 +73,23 @@ func (c *Core) SetImage(ctx context.Context, gameID string, r io.Reader, now tim
 	return sha, nil
 }
 
+// CachedImage は、キャッシュにある sha の画像のパスを返す。キャッシュになければ fs.ErrNotExist を包んで返す。中身が sha と
+// 一致するか（8-I4）は確かめない。sha が sha256 の表記でなければエラーにし、キャッシュのフォルダの外を指すパスを返さない。
+func (c *Core) CachedImage(sha string) (string, error) {
+	if !ValidSHA256(sha) {
+		return "", fmt.Errorf("image %q: not a sha256 hex", sha)
+	}
+	path := c.imagePath(sha)
+	info, err := os.Stat(path)
+	if err != nil {
+		return "", fmt.Errorf("stat cached image: %w", err)
+	}
+	if !info.Mode().IsRegular() {
+		return "", fmt.Errorf("cached image %s: %w", sha, fs.ErrNotExist)
+	}
+	return path, nil
+}
+
 // CheckImage は、CacheImage と同じく画像を検証する（仕様書 8-I2）が、キャッシュには入れない。上限の 1 バイト先までしか読まない。
 func CheckImage(r io.Reader) error {
 	_, err := readCheckedImage(r)
