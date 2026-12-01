@@ -121,6 +121,25 @@ func TestListGames(t *testing.T) {
 			t.Errorf("ListGames (-want +got):\n%s", diff)
 		}
 	})
+
+	t.Run("store/ListGames が画像の sha256 を返す", func(t *testing.T) {
+		s, _ := openTemp(t)
+		createTestGame(t, s)
+		ctx := context.Background()
+		const sha = "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+		if err := s.SetImageSha256(ctx, testGameID, sha, time.Date(2026, 10, 28, 0, 0, 0, 0, time.UTC)); err != nil {
+			t.Fatalf("SetImageSha256: %v", err)
+		}
+
+		got, err := s.ListGames(ctx)
+		if err != nil {
+			t.Fatalf("ListGames: %v", err)
+		}
+		want := []GameListItem{{ID: testGameID, Title: "Game", ImageSha256: sha}}
+		if diff := cmp.Diff(want, got); diff != "" {
+			t.Errorf("ListGames (-want +got):\n%s", diff)
+		}
+	})
 }
 
 func TestDeleteGame(t *testing.T) {
