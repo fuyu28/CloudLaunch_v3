@@ -43,22 +43,24 @@ type GameListItem struct {
 	Title string
 	// Brand は、未設定なら空
 	Brand string
+	// ImageSha256 は、画像がなければ空
+	ImageSha256 string
 }
 
 // ListGames は ID の順に返す。ID を読んでからゲームごとに読むと、間に消えたゲームで一覧全体が読めなくなるので、1 つの
 // SELECT で読む。
 func (s *Store) ListGames(ctx context.Context) ([]GameListItem, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, title, brand FROM games ORDER BY id`)
+	rows, err := s.db.QueryContext(ctx, `SELECT id, title, brand, image_sha256 FROM games ORDER BY id`)
 	if err != nil {
 		return nil, fmt.Errorf("select games: %w", err)
 	}
 	games, err := scanAll(rows, func(rows *sql.Rows) (GameListItem, error) {
 		var g GameListItem
-		var brand sql.NullString
-		if err := rows.Scan(&g.ID, &g.Title, &brand); err != nil {
+		var brand, image sql.NullString
+		if err := rows.Scan(&g.ID, &g.Title, &brand, &image); err != nil {
 			return GameListItem{}, fmt.Errorf("scan: %w", err)
 		}
-		g.Brand = brand.String
+		g.Brand, g.ImageSha256 = brand.String, image.String
 		return g, nil
 	})
 	if err != nil {
