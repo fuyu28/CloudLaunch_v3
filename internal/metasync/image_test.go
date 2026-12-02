@@ -453,6 +453,24 @@ func TestCachedImage(t *testing.T) {
 		}
 	})
 
+	t.Run("8章/画像/CachedImage はシンボリックリンクを fs.ErrNotExist にする", func(t *testing.T) {
+		e := newBareEnv(t)
+		outside := filepath.Join(t.TempDir(), "outside.png")
+		if err := os.WriteFile(outside, testPNG, 0o600); err != nil {
+			t.Fatalf("write: %v", err)
+		}
+		if err := os.MkdirAll(e.imageDir, 0o700); err != nil {
+			t.Fatalf("mkdir: %v", err)
+		}
+		if err := os.Symlink(outside, filepath.Join(e.imageDir, testImage)); err != nil {
+			t.Skipf("symlink を作れない（Windows では開発者モードが要る）: %v", err)
+		}
+
+		if path, err := e.core.CachedImage(testImage); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("CachedImage = %q, %v, want fs.ErrNotExist", path, err)
+		}
+	})
+
 	t.Run("8章/画像/CachedImage は sha256 の表記でなければエラーにする", func(t *testing.T) {
 		e := newBareEnv(t)
 		// キャッシュのフォルダの外を指す名前と、フォルダの中にあっても sha256 の表記でない名前を拒否する
