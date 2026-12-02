@@ -2,7 +2,6 @@
 package main
 
 import (
-	"errors"
 	"fmt"
 	"math"
 
@@ -19,7 +18,7 @@ func checkView(plan syncore.Plan, err error) CheckView {
 		return v
 	}
 	if err != nil {
-		return CheckView{Error: explainSyncError(err), ExeNotFound: errors.Is(err, syncore.ErrGameExeNotFound)}
+		return CheckView{Error: explainSyncError(err)}
 	}
 	// どちらの上書きも選べない（7-O3・7-O4）ので、開いても何もできないダイアログを出さない
 	if plan.Local.Hash == "" && plan.Remote.Hash == "" {

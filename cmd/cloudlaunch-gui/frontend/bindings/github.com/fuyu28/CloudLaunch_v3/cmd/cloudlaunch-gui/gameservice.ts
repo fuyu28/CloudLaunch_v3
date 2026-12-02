@@ -62,11 +62,13 @@ export function Register(form: $models.GameForm): $CancellablePromise<$models.Re
 }
 
 /**
- * SaveEdit は、検査し直してから保存する。タイトル・ブランド・画像は EditGame の 1 回で書き、どれも変えていなければ
- * updatedAt を進めないよう呼ばない。実行ファイルのパスは同期しないローカル情報なので、その後に別に書く。
+ * SaveEdit は、検査し直してから、original（LoadEdit で返した値）から変えた項目だけを書く。保存した時点の DB の値と
+ * 比べると、画面を開いている間に同期で入ったほかの PC の編集を、開いたときの値で戻してしまうため。タイトル・ブランド・
+ * 画像は EditGame の 1 回で書き、どれも変えていなければ updatedAt を進めないよう呼ばない。実行ファイルのパスは同期しない
+ * ローカル情報なので、EditGame より先に別に書く。EditGame が失敗しても、保存し直せば同じ結果になるため。
  */
-export function SaveEdit(gameID: string, form: $models.GameForm): $CancellablePromise<$models.SaveGameView> {
-    return $Call.ByID(4124935390, gameID, form).then(($result: any) => {
+export function SaveEdit(gameID: string, original: $models.GameForm, form: $models.GameForm): $CancellablePromise<$models.SaveGameView> {
+    return $Call.ByID(4124935390, gameID, original, form).then(($result: any) => {
         return $$createType4($result);
     });
 }

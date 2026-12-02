@@ -31,6 +31,8 @@
   let loaded = $state(false);
   let ready = $derived(!editGameId || loaded);
   let loadError = $state("");
+  // original は、読み込んだときの値。Go が変えた項目だけを書くために、保存のときにそのまま返す。表示に使わないので $state にしない
+  let original: GameForm | null = null;
   let hasImage = $state(false);
   let imageUrl = $state("");
   let exeInput = $state<HTMLInputElement>();
@@ -44,6 +46,7 @@
           return;
         }
         form = v.form;
+        original = v.form;
         hasImage = v.hasImage;
         imageUrl = v.imageUrl;
         loaded = true;
@@ -132,13 +135,14 @@
   }
 
   async function save() {
+    if (!original) return;
     busy = true;
     error = "";
     checkError = "";
     touched = { title: true, exe: true, image: true };
     const seq = ++checkSeq;
     try {
-      const v = await GameService.SaveEdit(editGameId, $state.snapshot(form));
+      const v = await GameService.SaveEdit(editGameId, original, $state.snapshot(form));
       if (v.saved) {
         onBack(true);
         return;

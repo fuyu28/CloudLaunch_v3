@@ -144,49 +144,42 @@ func (g *GameService) LoadEdit(ctx context.Context, gameID string) EditView {
 	}
 }
 
-// SaveEdit は、検査し直してから保存する。タイトル・ブランド・画像は EditGame の 1 回で書き、どれも変えていなければ
-// updatedAt を進めないよう呼ばない。実行ファイルのパスは同期しないローカル情報なので、その後に別に書く。
-func (g *GameService) SaveEdit(ctx context.Context, gameID string, form GameForm) SaveGameView {
+// SaveEdit は、検査し直してから、original（LoadEdit で返した値）から変えた項目だけを書く。保存した時点の DB の値と
+// 比べると、画面を開いている間に同期で入ったほかの PC の編集を、開いたときの値で戻してしまうため。タイトル・ブランド・
+// 画像は EditGame の 1 回で書き、どれも変えていなければ updatedAt を進めないよう呼ばない。実行ファイルのパスは同期しない
+// ローカル情報なので、EditGame より先に別に書く。EditGame が失敗しても、保存し直せば同じ結果になるため。
+func (g *GameService) SaveEdit(ctx context.Context, gameID string, original, form GameForm) SaveGameView {
 	ctx = context.WithoutCancel(ctx)
 	check, f := checkEditForm(form, false)
 	if !check.ok() {
 		return SaveGameView{Check: check}
 	}
-	info, err := g.store.GameInfo(ctx, gameID)
-	if err != nil {
-		return g.saveFailed(gameID, err)
-	}
-	local, err := g.store.GameLocal(ctx, gameID)
-	if err != nil {
-		return g.saveFailed(gameID, err)
-	}
-	sha := info.ImageSha256
+	_, o := checkEditForm(original, false)
+	var edit store.GameEdit
 	switch {
 	case f.ImagePath != "":
-		if sha, err = g.cacheImage(f.ImagePath); err != nil {
+		sha, err := g.cacheImage(f.ImagePath)
+		if err != nil {
 			check.Image.Error = imageError(err)
 			return SaveGameView{Check: check}
 		}
+		edit.ImageSha256 = &sha
 	case f.RemoveImage:
-		sha = ""
+		edit.ImageSha256 = new(string)
 	}
-	var edit store.GameEdit
-	if f.Title != info.Title {
+	if f.Title != o.Title {
 		edit.Title = &f.Title
 	}
-	if f.Brand != info.Brand {
+	if f.Brand != o.Brand {
 		edit.Brand = &f.Brand
 	}
-	if sha != info.ImageSha256 {
-		edit.ImageSha256 = &sha
-	}
-	if edit != (store.GameEdit{}) {
-		if err := g.store.EditGame(ctx, gameID, edit, time.Now()); err != nil {
+	if f.ExePath != o.ExePath {
+		if err := g.store.SetExePath(ctx, gameID, f.ExePath); err != nil {
 			return g.saveFailed(gameID, err)
 		}
 	}
-	if f.ExePath != local.ExePath {
-		if err := g.store.SetExePath(ctx, gameID, f.ExePath); err != nil {
+	if edit != (store.GameEdit{}) {
+		if err := g.store.EditGame(ctx, gameID, edit, time.Now()); err != nil {
 			return g.saveFailed(gameID, err)
 		}
 	}
@@ -323,6 +316,7 @@ func checkForm(form GameForm, readImage bool) (FormCheck, GameForm) {
 		SaveFolderPath: cleanPath(form.SaveFolderPath),
 		ExePath:        cleanPath(form.ExePath),
 		ImagePath:      cleanPath(form.ImagePath),
+		RemoveImage:    form.RemoveImage,
 	}
 	var c FormCheck
 	if f.Title == "" {

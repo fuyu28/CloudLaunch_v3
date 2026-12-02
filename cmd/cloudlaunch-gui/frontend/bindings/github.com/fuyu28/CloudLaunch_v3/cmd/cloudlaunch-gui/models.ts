@@ -99,11 +99,6 @@ export class CheckView {
     "error": string;
 
     /**
-     * ExeNotFound は、実行ファイルが見つからずに失敗したことを表す。カードから編集の画面へ移らせる
-     */
-    "exeNotFound": boolean;
-
-    /**
      * Dialog は、確認した plan があり、どちらかの向きに転送できるときに入る
      */
     "dialog": DialogView | null;
@@ -119,9 +114,6 @@ export class CheckView {
         if (!("error" in $$source)) {
             this["error"] = "";
         }
-        if (!("exeNotFound" in $$source)) {
-            this["exeNotFound"] = false;
-        }
         if (!("dialog" in $$source)) {
             this["dialog"] = null;
         }
@@ -133,10 +125,10 @@ export class CheckView {
      * Creates a new CheckView instance from a string or object.
      */
     static createFrom($$source: any = {}): CheckView {
-        const $$createField4_0 = $$createType1;
+        const $$createField3_0 = $$createType1;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("dialog" in $$parsedSource) {
-            $$parsedSource["dialog"] = $$createField4_0($$parsedSource["dialog"]);
+            $$parsedSource["dialog"] = $$createField3_0($$parsedSource["dialog"]);
         }
         return new CheckView($$parsedSource as Partial<CheckView>);
     }
@@ -844,7 +836,8 @@ export enum TransferDirection {
 };
 
 /**
- * TransferView の ExeNotFound は、CheckView と同じ。確認の後に実行ファイルが消えると、転送でも同じエラーになるため。
+ * TransferView の ExeNotFound は、実行ファイルが見つからずに失敗したことを表し、カードから編集の画面へ移らせる。確認
+ * （Status）は実行ファイルを確かめないので、CheckView には持たせない。
  */
 export class TransferView {
     "status": string;

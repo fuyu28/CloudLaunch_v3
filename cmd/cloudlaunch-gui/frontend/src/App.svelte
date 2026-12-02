@@ -100,7 +100,7 @@
       checking[gameId] = false;
       // 確認の後に設定を保存したので、この判定は古い接続先のもので、plan も捨てられている
       if (gen !== settingsGen) return;
-      cards[gameId] = { status: v.status, error: v.error, exeNotFound: v.exeNotFound };
+      cards[gameId] = { status: v.status, error: v.error, exeNotFound: false };
       if (v.dialog) {
         dialogs[gameId] = v.dialog;
         // 設定画面にいる間に確認が終わったら開かず、一覧に戻ってから「上書き…」から開けるようにする
@@ -201,7 +201,8 @@
               </div>
             </div>
             <div class="buttons">
-              <button onclick={() => openGameForm(game.id)}>編集</button>
+              <!-- 転送の後のメタ情報の同期で入った値を、転送中に開いた画面の古い値で戻さないよう、転送中は開かせない -->
+              <button disabled={!!transfer} onclick={() => openGameForm(game.id)}>編集</button>
               <button disabled={openingBackups[game.id]} onclick={() => openBackups(game.id)}>バックアップ</button>
               <button disabled={checking[game.id] || !!transfer} onclick={() => check(game.id, game.title)}>
                 {checking[game.id] ? "確認中…" : "確認"}
