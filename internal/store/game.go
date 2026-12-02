@@ -170,6 +170,13 @@ func (s *Store) GameLocal(ctx context.Context, gameID string) (syncore.GameLocal
 	return g, nil
 }
 
+// SetExePath は games の updated_at を変えない。実行ファイルのパスは同期しないローカル情報（仕様書 3 章）で、進めると
+// game.json の中身が変わらないのに PUT し直し、ほかの PC の編集と後勝ちで競うため。
+func (s *Store) SetExePath(ctx context.Context, gameID, exePath string) error {
+	return execAffected(ctx, s.db, "update exe_path", "game "+gameID,
+		`UPDATE game_locals SET exe_path = ? WHERE game_id = ?`, exePath, gameID)
+}
+
 func (s *Store) SetBase(ctx context.Context, gameID, manifestHash string) error {
 	return execAffected(ctx, s.db, "update base", "game "+gameID,
 		`UPDATE game_locals SET base_manifest_hash = ? WHERE game_id = ?`, manifestHash, gameID)

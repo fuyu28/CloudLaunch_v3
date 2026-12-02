@@ -110,9 +110,12 @@ const (
 	TransferDownload TransferDirection = "download"
 )
 
+// TransferView の ExeNotFound は、実行ファイルが見つからずに失敗したことを表し、カードから編集の画面へ移らせる。確認
+// （Status）は実行ファイルを確かめないので、CheckView には持たせない。
 type TransferView struct {
-	Status string `json:"status"`
-	Error  string `json:"error"`
+	Status      string `json:"status"`
+	Error       string `json:"error"`
+	ExeNotFound bool   `json:"exeNotFound"`
 }
 
 func newSyncService(c cores, logger *slog.Logger, setup setupErrors) *SyncService {
@@ -297,7 +300,7 @@ func (s *SyncService) Transfer(ctx context.Context, gameID, token string, direct
 	if terr != nil {
 		s.logger.Warn("check tombstone after transfer failed", "gameId", gameID, "err", terr)
 	}
-	return TransferView{Error: explainSyncError(err)}
+	return TransferView{Error: explainSyncError(err), ExeNotFound: errors.Is(err, syncore.ErrGameExeNotFound)}
 }
 
 // beginTransfer は、転送を始められなければ、その理由の文言を返す。保存の途中なら、保存に失敗したときに確認し直さずに

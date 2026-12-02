@@ -85,19 +85,20 @@ func runApp(dir, logPath string, logFile *os.File) error {
 
 	// バックアップの置き場所は設定で変わらないので、BackupService のコアは設定を保存しても作り直さない
 	backups := &BackupService{save: c.save}
-	// 画像のキャッシュの置き場所も設定で変わらないので、登録の画面のコアはリモートにつながずに 1 回だけ作る
-	games := &GameService{store: s, meta: metasync.New(metasync.Config{Local: s, Logger: logger, ImageDir: imageDir(dir)}), logger: logger}
+	// 画像のキャッシュの置き場所も設定で変わらないので、登録・編集の画面と画像の表示のコアはリモートにつながずに 1 回だけ作る
+	images := metasync.New(metasync.Config{Local: s, Logger: logger, ImageDir: imageDir(dir)})
+	games := &GameService{store: s, meta: images, logger: logger}
 	syncs := newSyncService(c, logger, setup)
 	app := application.New(application.Options{
 		Name: "CloudLaunch",
 		Services: []application.Service{
-			application.NewService(&HomeService{store: s, sync: syncs, banner: recoverBanner(err, logPath)}),
+			application.NewService(&HomeService{store: s, sync: syncs, images: images, banner: recoverBanner(err, logPath)}),
 			application.NewService(syncs),
 			application.NewService(backups),
 			application.NewService(games),
 			application.NewService(&SettingsService{settings: set, sync: syncs, open: open, logger: logger}),
 		},
-		Assets: application.AssetOptions{Handler: application.AssetFileServerFS(assets)},
+		Assets: application.AssetOptions{Handler: application.AssetFileServerFS(assets), Middleware: imageMiddleware(images)},
 		// Wails は画面のファイルの要求ごとに INFO を出し、同期のログが埋もれるので、WARN 以上だけにする
 		Logger: slog.New(slog.NewTextHandler(logFile, &slog.HandlerOptions{Level: slog.LevelWarn})),
 	})

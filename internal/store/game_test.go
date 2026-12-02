@@ -50,6 +50,49 @@ func TestGameLocal(t *testing.T) {
 	})
 }
 
+func TestSetExePath(t *testing.T) {
+	t.Run("store/SetExePath は実行ファイルのパスだけを書き換え、updated_at を変えない", func(t *testing.T) {
+		s, _ := openTemp(t)
+		createTestGame(t, s)
+		ctx := context.Background()
+		const hash = "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+		if err := s.SetBase(ctx, testGameID, hash); err != nil {
+			t.Fatalf("SetBase: %v", err)
+		}
+		before, err := s.GameInfo(ctx, testGameID)
+		if err != nil {
+			t.Fatalf("GameInfo: %v", err)
+		}
+
+		if err := s.SetExePath(ctx, testGameID, "/new/game.exe"); err != nil {
+			t.Fatalf("SetExePath: %v", err)
+		}
+		local, err := s.GameLocal(ctx, testGameID)
+		if err != nil {
+			t.Fatalf("GameLocal: %v", err)
+		}
+		want := syncore.GameLocal{SaveFolderPath: "/save", ExePath: "/new/game.exe", BaseManifestHash: hash}
+		if diff := cmp.Diff(want, local); diff != "" {
+			t.Errorf("GameLocal (-want +got):\n%s", diff)
+		}
+		after, err := s.GameInfo(ctx, testGameID)
+		if err != nil {
+			t.Fatalf("GameInfo: %v", err)
+		}
+		if diff := cmp.Diff(before, after); diff != "" {
+			t.Errorf("GameInfo (-before +after):\n%s", diff)
+		}
+	})
+
+	t.Run("store/SetExePath は登録していないゲームをエラーにする", func(t *testing.T) {
+		s, _ := openTemp(t)
+
+		if err := s.SetExePath(context.Background(), testGameID, "/game.exe"); !errors.Is(err, sql.ErrNoRows) {
+			t.Fatalf("SetExePath error = %v, want sql.ErrNoRows", err)
+		}
+	})
+}
+
 func TestListGames(t *testing.T) {
 	t.Run("store/ListGames が登録したゲームを ID の順に、タイトルとブランドとともに返す", func(t *testing.T) {
 		s, _ := openTemp(t)
@@ -74,6 +117,25 @@ func TestListGames(t *testing.T) {
 			{ID: testGameID, Title: "Earlier"},
 			{ID: laterID, Title: "Later", Brand: "Brand"},
 		}
+		if diff := cmp.Diff(want, got); diff != "" {
+			t.Errorf("ListGames (-want +got):\n%s", diff)
+		}
+	})
+
+	t.Run("store/ListGames が画像の sha256 を返す", func(t *testing.T) {
+		s, _ := openTemp(t)
+		createTestGame(t, s)
+		ctx := context.Background()
+		const sha = "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+		if err := s.SetImageSha256(ctx, testGameID, sha, time.Date(2026, 10, 28, 0, 0, 0, 0, time.UTC)); err != nil {
+			t.Fatalf("SetImageSha256: %v", err)
+		}
+
+		got, err := s.ListGames(ctx)
+		if err != nil {
+			t.Fatalf("ListGames: %v", err)
+		}
+		want := []GameListItem{{ID: testGameID, Title: "Game", ImageSha256: sha}}
 		if diff := cmp.Diff(want, got); diff != "" {
 			t.Errorf("ListGames (-want +got):\n%s", diff)
 		}
