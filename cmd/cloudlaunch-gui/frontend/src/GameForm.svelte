@@ -45,8 +45,10 @@
           loadError = v.error;
           return;
         }
-        form = v.form;
-        original = v.form;
+        // v.form は Wails が生成したクラスのインスタンスで、$state の proxy はクラスを包まず、「参照…」で書いた値が欄に
+        // 出ない。プレーンなオブジェクトに写す。original は、欄への入力で書き換わらないよう別に写す
+        form = { ...v.form };
+        original = { ...v.form };
         hasImage = v.hasImage;
         imageUrl = v.imageUrl;
         loaded = true;
