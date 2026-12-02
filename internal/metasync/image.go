@@ -80,7 +80,8 @@ func (c *Core) CachedImage(sha string) (string, error) {
 		return "", fmt.Errorf("image %q: not a sha256 hex", sha)
 	}
 	path := c.imagePath(sha)
-	info, err := os.Stat(path)
+	// キャッシュに置かれたリンクから外のファイルを返さないよう、リンクをたどらずに調べ、通常のファイルだけを返す
+	info, err := os.Lstat(path)
 	if err != nil {
 		return "", fmt.Errorf("stat cached image: %w", err)
 	}
