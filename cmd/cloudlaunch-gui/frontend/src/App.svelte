@@ -248,6 +248,8 @@
     } catch (e) {
       checking[gameId] = false;
       if (gen === settingsGen) cards[gameId] = { status: "", error: String(e), exeNotFound: false, metaError: "" };
+      // 登録が消えたゲームの確認は失敗するので、読み直して、詳細を開いていればホームへ戻す
+      loadHome();
     }
   }
 
