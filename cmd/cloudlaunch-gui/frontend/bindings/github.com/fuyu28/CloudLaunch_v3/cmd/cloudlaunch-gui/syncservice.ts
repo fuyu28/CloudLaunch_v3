@@ -28,10 +28,11 @@ export function Check(gameID: string): $CancellablePromise<$models.CheckView> {
 /**
  * CheckAll は、アプリの起動時と一覧の更新のときに、gameIDs のゲームを確かめる（仕様書 7 章）。結果は 1 ゲームずつイベントで
  * 送り、確認ダイアログは開かせない。転送中と確認中のゲームは飛ばす。接続情報か deviceName を用意できていなければ、帯で伝えて
- * いるので、どのゲームも確かめない。1 ゲームの失敗で残りを止めないよう、errgroup のキャンセルは使わない。
+ * いるので、どのゲームも確かめない。1 ゲームの失敗で残りを止めないよう、errgroup のキャンセルは使わない。設定の保存と終了で
+ * 打ち切られたら、残りのゲームは確かめない。
  */
-export function CheckAll(gameIDs: string[]): $CancellablePromise<void> {
-    return $Call.ByID(1147140761, gameIDs);
+export function CheckAll(gameIDs: string[], run: number): $CancellablePromise<void> {
+    return $Call.ByID(1147140761, gameIDs, run);
 }
 
 /**

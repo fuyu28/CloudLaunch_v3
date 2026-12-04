@@ -35,8 +35,10 @@ func init() {
 	application.RegisterEvent[CheckedEvent](checkedEvent)
 }
 
-// CheckedEvent は、全ゲームの確認で、1 ゲームの確認が終わるたびに送る。
+// CheckedEvent は、全ゲームの確認で、1 ゲームの確認が終わるたびに送る。Run は CheckAll に渡された値で、フロントが古い
+// 全ゲームの確認の結果を捨てるのに使う。
 type CheckedEvent struct {
+	Run    int       `json:"run"`
 	GameID string    `json:"gameId"`
 	View   CheckView `json:"view"`
 }
@@ -64,6 +66,11 @@ type SyncService struct {
 	tokens    uint64
 	// closed は、終了の処理を始めた後に転送と設定の保存を始めないために使う
 	closed bool
+	// checkAlls は、走っている全ゲームの確認を打ち切る関数。設定の保存と終了で打ち切り、残りのゲームを確かめさせない
+	checkAlls   map[uint64]context.CancelFunc
+	checkAllSeq uint64
+	// emitMu は、全ゲームの確認の結果のイベントを、複数の goroutine から重ねて送らないために使う
+	emitMu sync.Mutex
 	// writers は、走っている転送と設定の保存。終了のときに、DB を閉じる前に終わるのを待つ
 	writers sync.WaitGroup
 }
@@ -76,6 +83,8 @@ type gameOp struct {
 	cancel       context.CancelFunc
 	plan         *syncore.Plan
 	transferring bool
+	// background は、全ゲームの確認の中の確認であることを表す。設定の保存を拒まずに打ち切られる
+	background bool
 }
 
 type CheckView struct {
@@ -145,7 +154,8 @@ func newSyncService(c cores, logger *slog.Logger, setup setupErrors) *SyncServic
 		emitChecked: func(e CheckedEvent) {
 			application.Get().Event.Emit(checkedEvent, e)
 		},
-		ops: map[string]*gameOp{},
+		ops:       map[string]*gameOp{},
+		checkAlls: map[uint64]context.CancelFunc{},
 	}
 }
 
@@ -162,14 +172,29 @@ func (s *SyncService) Check(ctx context.Context, gameID string) CheckView {
 
 // CheckAll は、アプリの起動時と一覧の更新のときに、gameIDs のゲームを確かめる（仕様書 7 章）。結果は 1 ゲームずつイベントで
 // 送り、確認ダイアログは開かせない。転送中と確認中のゲームは飛ばす。接続情報か deviceName を用意できていなければ、帯で伝えて
-// いるので、どのゲームも確かめない。1 ゲームの失敗で残りを止めないよう、errgroup のキャンセルは使わない。
-func (s *SyncService) CheckAll(ctx context.Context, gameIDs []string) {
+// いるので、どのゲームも確かめない。1 ゲームの失敗で残りを止めないよう、errgroup のキャンセルは使わない。設定の保存と終了で
+// 打ち切られたら、残りのゲームは確かめない。
+func (s *SyncService) CheckAll(ctx context.Context, gameIDs []string, run int) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	id, ok := s.beginCheckAll(cancel)
+	if !ok {
+		return
+	}
+	defer s.endCheckAll(id)
+
 	start := time.Now()
 	var checked atomic.Int64
 	var g errgroup.Group
 	g.SetLimit(checkAllLimit)
 	for _, gameID := range gameIDs {
+		if ctx.Err() != nil {
+			break
+		}
 		g.Go(func() error {
+			if ctx.Err() != nil {
+				return nil
+			}
 			ctx, cancel := context.WithCancel(ctx)
 			defer cancel()
 			op, c, refused := s.beginCheck(gameID, cancel, true)
@@ -178,13 +203,36 @@ func (s *SyncService) CheckAll(ctx context.Context, gameIDs []string) {
 			}
 			checked.Add(1)
 			if v := s.check(ctx, gameID, op, c, false); !v.Superseded {
-				s.emitChecked(CheckedEvent{GameID: gameID, View: v})
+				s.emitMu.Lock()
+				s.emitChecked(CheckedEvent{Run: run, GameID: gameID, View: v})
+				s.emitMu.Unlock()
 			}
 			return nil
 		})
 	}
 	_ = g.Wait()
-	s.logger.Info("checked all games", "games", checked.Load(), "elapsed", time.Since(start))
+	s.logger.Info("checked all games", "games", checked.Load(), "elapsed", time.Since(start), "canceled", ctx.Err() != nil)
+}
+
+// beginCheckAll は、終了の処理を始めていれば false を返す。全ゲームの確認は、終わるまでイベントを送るので、終了のときに待つ
+// writers に数える。
+func (s *SyncService) beginCheckAll(cancel context.CancelFunc) (uint64, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return 0, false
+	}
+	s.checkAllSeq++
+	s.checkAlls[s.checkAllSeq] = cancel
+	s.writers.Add(1)
+	return s.checkAllSeq, true
+}
+
+func (s *SyncService) endCheckAll(id uint64) {
+	defer s.writers.Done()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.checkAlls, id)
 }
 
 // check は、判定し、base の記録に当たれば確認を取らずに記録して（仕様書 4 章）、メタ情報を同期する（8 章）。ゲームの
@@ -196,6 +244,11 @@ func (s *SyncService) check(ctx context.Context, gameID string, op *gameOp, c co
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.ops[gameID] != op {
+		return CheckView{Superseded: true}
+	}
+	if ctx.Err() != nil {
+		// 設定の保存か終了で打ち切った。打ち切りで失敗した判定を、カードに出さない
+		delete(s.ops, gameID)
 		return CheckView{Superseded: true}
 	}
 	if err != nil {
@@ -242,7 +295,7 @@ func (s *SyncService) beginCheck(gameID string, cancel context.CancelFunc, backg
 		}
 	}
 	s.tokens++
-	op := &gameOp{token: strconv.FormatUint(s.tokens, 10), cancel: cancel}
+	op := &gameOp{token: strconv.FormatUint(s.tokens, 10), cancel: cancel, background: background}
 	s.ops[gameID] = op
 	s.writers.Add(1)
 	return op, s.cores, ""
@@ -288,8 +341,18 @@ func (s *SyncService) beginReplace() string {
 		return "設定を保存しているところです。保存が終わってからもう一度保存してください"
 	}
 	for _, op := range s.ops {
-		if op.cancel != nil || op.transferring {
+		if op.transferring || op.cancel != nil && !op.background {
 			return "確認中か転送中のゲームがあるので、保存できません。終わってからもう一度保存してください"
+		}
+	}
+	// 全ゲームの確認は、待つと接続先を直したいときに全ゲームの時間切れまで保存できないので、打ち切る。打ち切った確認は、
+	// endReplace が ops を消すので結果を返さない。確かめ直しは、保存の後にフロントが頼む
+	for _, cancel := range s.checkAlls {
+		cancel()
+	}
+	for _, op := range s.ops {
+		if op.background && op.cancel != nil {
+			op.cancel()
 		}
 	}
 	s.replacing = true
@@ -387,6 +450,9 @@ func (s *SyncService) beginTransfer(gameID, token string, cancel context.CancelF
 func (s *SyncService) ServiceShutdown() error {
 	s.mu.Lock()
 	s.closed = true
+	for _, cancel := range s.checkAlls {
+		cancel()
+	}
 	for _, op := range s.ops {
 		if op.cancel != nil {
 			op.cancel()

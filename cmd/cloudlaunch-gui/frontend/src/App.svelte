@@ -72,19 +72,18 @@
   // 戻さないために使う。表示に使わないので $state にしない
   let settingsGen = 0;
 
-  function backToHome(saved: ("remote" | "device")[]) {
+  function backToHome(saved: boolean) {
     page = "home";
-    // 設定を保存すると、Go は確認済みの plan を捨てる。古い「上書き…」から開いても承認は通らず、カードの判定も古い接続先の
-    // ものなので、どちらも消す。保存していなければ plan はまだ使えるので残す
-    if (saved.length > 0) {
-      settingsGen++;
-      dialogs = {};
-      cards = {};
+    // 設定を保存すると、Go は確認済みの plan を捨て、走っていた全ゲームの確認を打ち切る。古い「上書き…」から開いても承認は
+    // 通らず、カードの判定も古いコアのものなので、どちらも消して確かめ直す。保存していなければ plan はまだ使えるので残す
+    if (!saved) {
+      loadHome();
+      return;
     }
-    // 接続先が変わると前の判定は使えないので、確かめ直して一覧を埋める。deviceName は判定に使わないので確かめ直さない
-    loadHome().then(() => {
-      if (saved.includes("remote")) checkAll();
-    });
+    settingsGen++;
+    dialogs = {};
+    cards = {};
+    loadHome().then(checkAll);
   }
 
   Events.On(SyncProgress, (ev) => {
@@ -94,34 +93,45 @@
 
   let refreshing = $state(false);
   let refreshError = $state("");
+  // pending は、今の全ゲームの確認で頼み、まだ結果の届いていないゲーム。Go はその plan を置き換えるので、古い plan の
+  // 「上書き…」を開かせない
+  let pending = $state<Record<string, boolean>>({});
+  // checkAllRun は、今の全ゲームの確認の番号。設定を保存して始め直した後に、前の確認の結果を捨てるのに使う。表示に使わない
+  // ので $state にしない
+  let checkAllRun = 0;
 
-  // checkAll は、起動時と一覧の更新のときに、全ゲームを確かめる（仕様書 7 章）。結果は SyncChecked で 1 ゲームずつ届く。
-  // 開いている確認ダイアログの plan を裏で置き換えないよう、そのゲームは頼まない
+  // checkAll は、起動時と一覧の更新と設定の保存の後に、全ゲームを確かめる（仕様書 7 章）。結果は SyncChecked で 1 ゲームずつ
+  // 届く。走っている確認があれば、それを捨てて始め直す。開いている確認ダイアログの plan を裏で置き換えないよう、そのゲームは
+  // 頼まない
   async function checkAll() {
-    if (!view || refreshing) return;
+    if (!view) return;
+    const run = ++checkAllRun;
     refreshing = true;
     refreshError = "";
     const ids = view.games.map((g) => g.id).filter((id) => id !== dialog?.gameId);
+    pending = Object.fromEntries(ids.map((id) => [id, true]));
     try {
-      await SyncService.CheckAll(ids);
+      await SyncService.CheckAll(ids, run);
     } catch (e) {
-      refreshError = "更新できませんでした: " + String(e);
-    } finally {
-      refreshing = false;
+      if (run === checkAllRun) refreshError = "更新できませんでした: " + String(e);
     }
+    if (run !== checkAllRun) return;
+    refreshing = false;
+    pending = {};
     // メタ情報の同期で変わったタイトル・ブランド・画像を、全部が終わってから 1 回だけ出す
     await loadHome();
   }
 
   Events.On(SyncChecked, (ev) => {
-    const { gameId, view: v } = ev.data;
+    const { run, gameId, view: v } = ev.data;
+    if (run !== checkAllRun) return;
+    delete pending[gameId];
     // 手動の確認が後から始まったので、その結果を待つ
     if (checking[gameId]) return;
     cards[gameId] = { status: v.status, error: v.error, exeNotFound: false, metaError: v.metaError };
     // Go は前の plan を捨てたので、古いダイアログを残さない
     delete dialogs[gameId];
     if (v.dialog) dialogs[gameId] = v.dialog;
-    if (dialog?.gameId === gameId) dialog = v.dialog ? { ...dialog, view: v.dialog } : null;
   });
 
   async function check(gameId: string, title: string) {
@@ -263,7 +273,7 @@
                 {/if}
               </div>
             {/if}
-            {#if dialogs[game.id] && !checking[game.id]}
+            {#if dialogs[game.id] && !checking[game.id] && !pending[game.id]}
               <div>
                 <button onclick={() => (dialog = { gameId: game.id, title: game.title, view: dialogs[game.id] })}>
                   上書き…

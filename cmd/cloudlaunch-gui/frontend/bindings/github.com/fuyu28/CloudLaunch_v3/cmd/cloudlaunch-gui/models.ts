@@ -143,14 +143,19 @@ export class CheckView {
 }
 
 /**
- * CheckedEvent は、全ゲームの確認で、1 ゲームの確認が終わるたびに送る。
+ * CheckedEvent は、全ゲームの確認で、1 ゲームの確認が終わるたびに送る。Run は CheckAll に渡された値で、フロントが古い
+ * 全ゲームの確認の結果を捨てるのに使う。
  */
 export class CheckedEvent {
+    "run": number;
     "gameId": string;
     "view": CheckView;
 
     /** Creates a new CheckedEvent instance. */
     constructor($$source: Partial<CheckedEvent> = {}) {
+        if (!("run" in $$source)) {
+            this["run"] = 0;
+        }
         if (!("gameId" in $$source)) {
             this["gameId"] = "";
         }
@@ -165,10 +170,10 @@ export class CheckedEvent {
      * Creates a new CheckedEvent instance from a string or object.
      */
     static createFrom($$source: any = {}): CheckedEvent {
-        const $$createField1_0 = $$createType2;
+        const $$createField2_0 = $$createType2;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("view" in $$parsedSource) {
-            $$parsedSource["view"] = $$createField1_0($$parsedSource["view"]);
+            $$parsedSource["view"] = $$createField2_0($$parsedSource["view"]);
         }
         return new CheckedEvent($$parsedSource as Partial<CheckedEvent>);
     }
