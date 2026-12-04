@@ -87,6 +87,7 @@
     }
     recheckOnHome = false;
     settingsGen++;
+    dialog = null;
     dialogs = {};
     cards = {};
     loadHome().then(checkAll);
@@ -102,7 +103,8 @@
   function onKeydown(e: KeyboardEvent) {
     if (!e.altKey || e.key !== "ArrowLeft") return;
     e.preventDefault();
-    if (!dialog) backUnlessGuarded();
+    // 押し続けたときのキーリピートで、前の画面へ移り終える前に続けて戻らない
+    if (!dialog && !e.repeat) backUnlessGuarded();
   }
 
   function onMouseup(e: MouseEvent) {

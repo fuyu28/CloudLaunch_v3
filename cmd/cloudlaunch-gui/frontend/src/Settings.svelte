@@ -1,7 +1,7 @@
 <script lang="ts">
   import { SettingsService } from "../bindings/github.com/fuyu28/CloudLaunch_v3/cmd/cloudlaunch-gui";
   import type { SaveView, SettingsView } from "../bindings/github.com/fuyu28/CloudLaunch_v3/cmd/cloudlaunch-gui";
-  import { back } from "./nav";
+  import { back, guardBack } from "./nav";
 
   // onSaved は、保存できるたびに呼ぶ。保存すると Go は確認済みの plan を捨てる
   let { onSaved }: { onSaved: () => void } = $props();
@@ -15,6 +15,7 @@
   let remoteResult = $state<SaveView | null>(null);
   let deviceResult = $state<SaveView | null>(null);
   let saving = $state(false);
+  $effect(() => guardBack(() => saving));
 
   // load は、入力欄のうち sections の欄だけを読んだ値に揃える。片方を保存した後に、もう片方の入力中の値を消さないため。
   // 読めなければ、そのエラーを投げる
@@ -50,7 +51,8 @@
 <main>
   <div class="top">
     <h1>設定</h1>
-    <button onclick={back}>← 戻る</button>
+    <!-- 保存中に戻ると、保存で捨てられる途中の plan の「上書き…」を一覧で開けるので、終わるまで待たせる -->
+    <button disabled={saving} onclick={back}>← 戻る</button>
   </div>
 
   {#if loadError}

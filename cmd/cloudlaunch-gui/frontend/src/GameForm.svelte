@@ -19,12 +19,6 @@
   let editGameId = $derived(params?.id ?? "");
   // 実行ファイルが見つからないエラーから開いたときは、その欄にフォーカスを置く
   const focusExe = new URLSearchParams(router.querystring).get("focus") === "exe";
-  // here は、この画面のパス。保存の応答が届く前に利用者が別の画面へ移っていたら、移った先からさらに戻さない
-  const here = router.location;
-
-  function close() {
-    if (router.location === here) back();
-  }
 
   type PathField = "saveFolderPath" | "exePath" | "imagePath";
   type CheckField = keyof FormCheck;
@@ -133,7 +127,7 @@
         return;
       }
       if (!v.legacy && !v.warning) {
-        close();
+        back();
         return;
       }
       gameId = v.gameId;
@@ -158,7 +152,7 @@
       const v = await GameService.SaveEdit(editGameId, original, $state.snapshot(form));
       if (v.saved) {
         onEdited?.(editGameId);
-        close();
+        back();
         return;
       }
       if (seq === checkSeq) check = v.check;
@@ -299,7 +293,7 @@
           {/each}
         </ul>
         <div class="actions">
-          <button disabled={busy} onclick={close}>取り込まない</button>
+          <button disabled={busy} onclick={back}>取り込まない</button>
           <button class="primary" disabled={busy || !selectedLegacy} onclick={link}>取り込む</button>
         </div>
       {/if}
