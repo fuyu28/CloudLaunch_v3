@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { Events } from "@wailsio/runtime";
-  import Router, { router } from "svelte-spa-router";
+  import Router, { replace, router } from "svelte-spa-router";
   import wrap from "svelte-spa-router/wrap";
   import {
     BackupService,
@@ -18,6 +18,8 @@
   import { setHome, type CardState, type Transfer } from "./home";
   import { backUnlessGuarded } from "./nav";
   import Home from "./Home.svelte";
+  import GameDetail from "./GameDetail.svelte";
+  import SyncDialog from "./SyncDialog.svelte";
   import Settings from "./Settings.svelte";
   import GameForm from "./GameForm.svelte";
 
@@ -26,7 +28,7 @@
   let cards = $state<Record<string, CardState>>({});
   let checking = $state<Record<string, boolean>>({});
   let transfers = $state<Record<string, Transfer>>({});
-  // dialogs は、最後の確認で受け取ったダイアログ。変更なしのときは開かずに持ち、カードの「上書き…」から開く
+  // dialogs は、最後の確認で受け取ったダイアログ。変更なしのときは開かずに持ち、詳細の「上書き…」から開く
   let dialogs = $state<Record<string, DialogView>>({});
   let dialog = $state<{ gameId: string; title: string; view: DialogView } | null>(null);
   // backupNotes は、バックアップのフォルダを開いたときの案内。確認の結果の行とは別に出し、次の確認か転送で消す
@@ -44,6 +46,7 @@
   const routes = {
     "/": Home,
     "/new": GameForm,
+    "/game/:id": GameDetail,
     "/game/:id/edit": wrap({ component: GameForm, props: { onEdited } }),
     "/settings": wrap({ component: Settings, props: { onSaved: onSettingsSaved } }),
   };
@@ -53,14 +56,22 @@
     if (cards[gameId]?.exeNotFound) delete cards[gameId];
   }
 
+  // loadSeq は、一覧を読み始めた順の番号。表示に使わないので $state にしない。viewSeq は、今の view を読み始めたときの番号
+  let loadSeq = 0;
+  let viewSeq = $state(0);
+
+  // loadHome は、後から読み始めた一覧が先に届いていれば、古い応答で戻さない
   function loadHome(): Promise<void> {
+    const seq = ++loadSeq;
     return HomeService.Load()
       .then((v) => {
+        if (seq < viewSeq) return;
         view = v;
+        viewSeq = seq;
         loadError = "";
       })
       .catch((e) => {
-        loadError = String(e);
+        if (seq > viewSeq) loadError = String(e);
       });
   }
 
@@ -93,8 +104,47 @@
     loadHome().then(checkAll);
   }
 
+  let removedNotice = $state("");
+
   $effect(() => {
     if (router.location === "/") untrack(showHome);
+    else removedNotice = "";
+  });
+
+  // detailId は、開いている詳細のゲーム。詳細でなければ空
+  let detailId = $derived.by(() => {
+    const m = router.location.match(/^\/game\/([^/]+)$/);
+    return m ? decodeURIComponent(m[1]) : "";
+  });
+  // detailFrom は、今の詳細を開いたときに読み始めた一覧の番号。登録した直後に詳細へ移ると、開く前の一覧にはそのゲームが
+  // ないので、開いてから読み始めた一覧が届くまでは、一覧から消えたと判断しない
+  let detailFrom = $state(Infinity);
+  // detailTitle は、詳細で開いているゲームの、一覧から消える前のタイトル。表示に使わないので $state にしない
+  let detailTitle = "";
+
+  $effect(() => {
+    if (!detailId) return;
+    untrack(() => {
+      detailTitle = "";
+      detailFrom = loadSeq + 1;
+      loadHome();
+    });
+  });
+
+  $effect(() => {
+    const id = detailId;
+    if (!id || !view) return;
+    const game = view.games.find((g) => g.id === id);
+    if (game) {
+      detailTitle = game.title;
+      return;
+    }
+    if (viewSeq < detailFrom) return;
+    removedNotice = detailTitle
+      ? `開いていた「${detailTitle}」は一覧からなくなりました`
+      : "開いていたゲームは一覧からなくなりました";
+    if (untrack(() => dialog?.gameId) === id) dialog = null;
+    replace("/");
   });
 
   // Wails は WebView2 のブラウザのショートカットを切っているので、Alt+← は拾わないと効かない。マウスの戻るボタンは、
@@ -178,8 +228,8 @@
       cards[gameId] = { status: v.status, error: v.error, exeNotFound: false, metaError: v.metaError };
       if (v.dialog) {
         dialogs[gameId] = v.dialog;
-        // ホームの外にいる間に確認が終わったら開かず、一覧に戻ってから「上書き…」から開けるようにする
-        if (v.dialog.open && router.location === "/") dialog = { gameId, title, view: v.dialog };
+        // 別の画面へ移っている間に確認が終わったら開かず、詳細に戻ってから「上書き…」から開けるようにする
+        if (v.dialog.open && detailId === gameId) dialog = { gameId, title, view: v.dialog };
       }
       // メタ情報の同期で変わったタイトル・ブランド・画像を出す
       loadHome();
@@ -261,6 +311,9 @@
     get refreshError() {
       return refreshError;
     },
+    get removedNotice() {
+      return removedNotice;
+    },
     checkAll,
     check,
     openBackups,
@@ -286,35 +339,7 @@
 {/if}
 
 {#if dialog}
-  <div class="backdrop">
-    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title">
-      <h2 id="dialog-title">{dialog.title}: {dialog.view.title}</h2>
-      {#if dialog.view.warning}<p class="error">{dialog.view.warning}</p>{/if}
-      <table>
-        <thead>
-          <tr><th></th><th>この PC</th><th>リモート</th></tr>
-        </thead>
-        <tbody>
-          {#each dialog.view.compare as row (row.label)}
-            <tr><th>{row.label}</th><td>{row.local}</td><td>{row.remote}</td></tr>
-          {/each}
-        </tbody>
-      </table>
-      <ul class="choices">
-        {#each dialog.view.actions as action (action.direction)}
-          <li>
-            <button class:primary={action.primary} disabled={action.disabled} onclick={() => approve(action.direction)}>
-              {action.label}
-            </button>
-            <span class="note">{action.note}</span>
-          </li>
-        {/each}
-      </ul>
-      <div class="actions">
-        <button onclick={() => (dialog = null)}>やめる</button>
-      </div>
-    </div>
-  </div>
+  <SyncDialog title={dialog.title} view={dialog.view} onApprove={approve} onClose={() => (dialog = null)} />
 {/if}
 
 <style>
@@ -346,56 +371,5 @@
   }
   .transfer > span:nth-child(2) {
     flex: 1;
-  }
-  .backdrop {
-    position: fixed;
-    inset: 0;
-    display: grid;
-    place-items: center;
-    background: rgb(0 0 0 / 0.3);
-  }
-  .dialog {
-    min-width: 360px;
-    padding: 16px 20px;
-    background: #fff;
-    border-radius: 8px;
-  }
-  .dialog h2 {
-    margin-top: 0;
-    font-size: 1.1em;
-  }
-  .dialog th {
-    padding-right: 16px;
-    text-align: left;
-    font-weight: normal;
-    color: #6e6e73;
-  }
-  .actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: 8px;
-    margin-top: 16px;
-  }
-  .primary {
-    font-weight: 600;
-  }
-  .dialog td {
-    padding-right: 16px;
-  }
-  .choices {
-    list-style: none;
-    padding: 0;
-    margin: 16px 0 0;
-    display: grid;
-    gap: 8px;
-  }
-  .choices li {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-  }
-  .note {
-    font-size: 0.875em;
-    color: #6e6e73;
   }
 </style>

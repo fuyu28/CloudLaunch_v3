@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick } from "svelte";
-  import { router } from "svelte-spa-router";
+  import { replace, router } from "svelte-spa-router";
   import { GameService } from "../bindings/github.com/fuyu28/CloudLaunch_v3/cmd/cloudlaunch-gui";
   import type {
     FieldCheck,
@@ -9,7 +9,7 @@
     LegacyView,
     LinkView,
   } from "../bindings/github.com/fuyu28/CloudLaunch_v3/cmd/cloudlaunch-gui";
-  import { back, guardBack } from "./nav";
+  import { back, gamePath, guardBack } from "./nav";
 
   // params.id があれば編集の画面にする。onEdited は、編集を保存できたときに呼ぶ
   let {
@@ -80,7 +80,13 @@
   let linkResult = $state<LinkView | null>(null);
   // 取り込みに失敗しても、選び直すか取り込まずに済ませられるよう、選ぶ表示を残す
   let choosingLegacy = $derived(!!legacy && !linkResult?.status);
-  $effect(() => guardBack(() => busy || choosingLegacy));
+  $effect(() => guardBack(() => busy || choosingLegacy, close));
+
+  // close は、登録できた後は、登録したゲームの詳細に置き換える。履歴に登録の画面を残すと、詳細から戻ったときにまた開くため
+  function close() {
+    if (gameId) replace(gamePath(gameId));
+    else back();
+  }
 
   // runCheck と pick は、登録の間は何もしない。番号を進めると、登録の応答の欄ごとのエラーを古い応答として捨ててしまう。
   // 欄を無効にするだけでは、フォーカスのある欄が無効になったときの blur で呼ばれうるので、ここでも止める
@@ -126,11 +132,11 @@
         error = v.error;
         return;
       }
+      gameId = v.gameId;
       if (!v.legacy && !v.warning) {
-        back();
+        close();
         return;
       }
-      gameId = v.gameId;
       warning = v.warning;
       legacy = v.legacy;
       selectedLegacy = v.legacy?.suggested?.id ?? "";
@@ -185,7 +191,7 @@
   <div class="top">
     <h1>{editGameId ? "ゲームを編集" : "ゲームを登録"}</h1>
     <!-- 登録した後は、旧履歴を取り込むかを選ぶまで戻らせない。戻ると 9-K1 の提案を見ないまま終わるため -->
-    <button disabled={busy || choosingLegacy} onclick={back}>← 戻る</button>
+    <button disabled={busy || choosingLegacy} onclick={close}>← 戻る</button>
   </div>
 
   {#if loadError}
@@ -293,7 +299,7 @@
           {/each}
         </ul>
         <div class="actions">
-          <button disabled={busy} onclick={back}>取り込まない</button>
+          <button disabled={busy} onclick={close}>取り込まない</button>
           <button class="primary" disabled={busy || !selectedLegacy} onclick={link}>取り込む</button>
         </div>
       {/if}

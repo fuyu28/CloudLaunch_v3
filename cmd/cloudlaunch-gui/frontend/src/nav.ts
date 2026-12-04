@@ -4,7 +4,7 @@ import { push, replace } from "svelte-spa-router";
 
 const mark = "cloudlaunchInApp";
 
-let guard: (() => boolean) | null = null;
+let guard: { blocked: () => boolean; close: () => void } | null = null;
 
 export async function go(path: string) {
   await push(path);
@@ -19,14 +19,21 @@ export function back() {
 }
 
 // guardBack は、マウスの戻るボタンと Alt+← で戻らせない条件を置く。画面の「← 戻る」を無効にしている間に、ほかの方法で
-// 戻らせないため。返り値の関数で外す
-export function guardBack(blocked: () => boolean): () => void {
-  guard = blocked;
+// 戻らせないため。close を渡すと、戻る代わりにそれを呼ぶ。画面の「← 戻る」が前の画面以外へ移すときに、ほかの方法でも
+// 同じ行き先にするため。返り値の関数で外す
+export function guardBack(blocked: () => boolean, close: () => void = back): () => void {
+  const g = { blocked, close };
+  guard = g;
   return () => {
-    if (guard === blocked) guard = null;
+    if (guard === g) guard = null;
   };
 }
 
 export function backUnlessGuarded() {
-  if (!guard?.()) back();
+  if (!guard) back();
+  else if (!guard.blocked()) guard.close();
+}
+
+export function gamePath(gameId: string): string {
+  return `/game/${encodeURIComponent(gameId)}`;
 }
