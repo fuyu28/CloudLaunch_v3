@@ -442,3 +442,138 @@ func TestGameSync(t *testing.T) {
 		e.assertMetaNotSynced(t, res)
 	})
 }
+
+// pushAndForgetGameInfo は、Push してから game.json をリモートから消す。後のメタ情報の同期が game.json を PUT したかで、
+// 同期したかを見分けられるようにする。
+func (e *env) pushAndForgetGameInfo(t *testing.T) {
+	t.Helper()
+	if _, err := e.core.Push(t.Context(), e.check(t, syncore.DecisionPush), syncore.PushOptions{}); err != nil {
+		t.Fatalf("Push: %v", err)
+	}
+	if err := e.remote.DeleteMany(context.Background(), []string{gameJSONKey}); err != nil {
+		t.Fatalf("DeleteMany: %v", err)
+	}
+}
+
+func TestCheckWithMeta(t *testing.T) {
+	t.Run("8章/GUI/判定が Push でも、セーブは転送せずにメタ情報を同期する", func(t *testing.T) {
+		e := newEnv(t)
+		e.writeSave(t, "a.sav", "one")
+
+		plan, res, err := e.core.CheckWithMeta(t.Context(), testGameID)
+		if err != nil {
+			t.Fatalf("CheckWithMeta: %v", err)
+		}
+		if plan.RemoteDeleted != nil || plan.Decision != syncore.DecisionPush {
+			t.Errorf("plan = %+v, want 判定 Push", plan)
+		}
+		e.assertMetaSynced(t, res)
+		if e.hasRemote(t, headKey) {
+			t.Error("HEAD を PUT した")
+		}
+	})
+
+	t.Run("8章/GUI/変更なしでも、メタ情報を同期する", func(t *testing.T) {
+		e := newEnv(t)
+		e.writeSave(t, "a.sav", "one")
+		e.pushAndForgetGameInfo(t)
+
+		plan, res, err := e.core.CheckWithMeta(t.Context(), testGameID)
+		if err != nil {
+			t.Fatalf("CheckWithMeta: %v", err)
+		}
+		if plan.Decision != syncore.DecisionNoChange {
+			t.Errorf("plan = %+v, want 判定 変更なし", plan)
+		}
+		e.assertMetaSynced(t, res)
+	})
+
+	t.Run("8章/GUI/判定が base の記録に当たれば、記録してからメタ情報を同期する", func(t *testing.T) {
+		remote := memstore.New()
+		pcA, pcB := newEnvOn(t, remote), newEnvOn(t, remote)
+		pcA.writeSave(t, "a.sav", "one")
+		pcA.pushAndForgetGameInfo(t)
+		// PC B のセーブは PC A と同じ中身で、base だけがない
+		pcB.writeSave(t, "a.sav", "one")
+
+		plan, res, err := pcB.core.CheckWithMeta(t.Context(), testGameID)
+		if err != nil {
+			t.Fatalf("CheckWithMeta: %v", err)
+		}
+		if !plan.RecordBase {
+			t.Errorf("plan = %+v, want base の記録", plan)
+		}
+		pcB.assertMetaSynced(t, res)
+		if again := pcB.check(t, syncore.DecisionNoChange); again.RecordBase {
+			t.Error("base を記録していない")
+		}
+	})
+
+	t.Run("8章/GUI/ゲームの tombstone があれば、記録して、メタ情報を同期しない", func(t *testing.T) {
+		e := newEnv(t)
+		e.writeSave(t, "a.sav", "one")
+		e.remote.Set(tombstoneKey, []byte(tombstoneJSON))
+
+		plan, res, err := e.core.CheckWithMeta(t.Context(), testGameID)
+		if err != nil {
+			t.Fatalf("CheckWithMeta: %v", err)
+		}
+		if plan.RemoteDeleted == nil || plan.RemoteDeleted.DeviceName != "Laptop" {
+			t.Errorf("RemoteDeleted = %+v, want Laptop の tombstone", plan.RemoteDeleted)
+		}
+		e.assertMetaNotSynced(t, res)
+		e.assertRecordedDeleted(t)
+	})
+
+	t.Run("8章/GUI/判定が失敗しても、メタ情報を同期する", func(t *testing.T) {
+		e := newEnv(t)
+		e.writeSave(t, "a.sav", "one")
+		e.failOn(memstore.OpGet, is(headKey))
+
+		_, res, err := e.core.CheckWithMeta(t.Context(), testGameID)
+		if !errors.Is(err, errInjected) {
+			t.Errorf("CheckWithMeta error = %v, want injected", err)
+		}
+		e.assertMetaSynced(t, res)
+	})
+
+	t.Run("8章/GUI/判定の失敗の後にゲームの tombstone が見つかれば、メタ情報を同期しない", func(t *testing.T) {
+		e := newEnv(t)
+		e.writeSave(t, "a.sav", "one")
+		// 判定が HEAD を読むところで、ほかの PC がゲームを削除する
+		e.remote.Before = func(op memstore.Op, key string) error {
+			if op == memstore.OpGet && key == headKey {
+				e.remote.Set(tombstoneKey, []byte(tombstoneJSON))
+				return errInjected
+			}
+			return nil
+		}
+
+		plan, res, err := e.core.CheckWithMeta(t.Context(), testGameID)
+		if err != nil {
+			t.Errorf("CheckWithMeta error = %v, want nil", err)
+		}
+		if plan.RemoteDeleted == nil || plan.RemoteDeleted.DeviceName != "Laptop" {
+			t.Errorf("RemoteDeleted = %+v, want Laptop の tombstone", plan.RemoteDeleted)
+		}
+		e.assertMetaNotSynced(t, res)
+		e.assertRecordedDeleted(t)
+	})
+
+	t.Run("8-M3 確認でメタ情報の同期が失敗しても、判定の結果を返し、エラーに混ぜない", func(t *testing.T) {
+		e := newEnv(t)
+		e.writeSave(t, "a.sav", "one")
+		e.failOn(memstore.OpPut, is(gameJSONKey))
+
+		plan, res, err := e.core.CheckWithMeta(t.Context(), testGameID)
+		if err != nil {
+			t.Fatalf("CheckWithMeta: %v", err)
+		}
+		if plan.Decision != syncore.DecisionPush {
+			t.Errorf("plan = %+v, want 判定 Push", plan)
+		}
+		if res.Meta != nil || !errors.Is(res.MetaErr, errInjected) {
+			t.Errorf("Meta = %+v, MetaErr = %v, want injected", res.Meta, res.MetaErr)
+		}
+	})
+}

@@ -85,6 +85,10 @@ func (c *Core) Skip(ctx context.Context, plan syncore.Plan) (Result, error) {
 	return c.SyncMeta(ctx, plan.GameID, err)
 }
 
+func (c *Core) CheckWithMeta(ctx context.Context, gameID string) (syncore.Plan, Result, error) {
+	return syncore.Plan{}, Result{}, errors.New("not implemented")
+}
+
 // SyncMeta は、セーブの同期の後にメタ情報を同期する（8-M2）。saveErr はセーブの同期（Check を含む）のエラーで、返すエラーに
 // 含める。saveErr があれば、同期の前にゲームの tombstone を確かめ直す。tombstone が見つかったときと、確かめ直しに失敗した
 // ときは、メタ情報を同期しない。
