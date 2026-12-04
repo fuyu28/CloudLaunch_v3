@@ -18,6 +18,7 @@ export {
     ActionView,
     BackupView,
     CheckView,
+    CheckedEvent,
     CompareRow,
     DialogView,
     EditView,

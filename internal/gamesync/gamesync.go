@@ -85,26 +85,51 @@ func (c *Core) Skip(ctx context.Context, plan syncore.Plan) (Result, error) {
 	return c.SyncMeta(ctx, plan.GameID, err)
 }
 
+// CheckWithMeta は、GUI が状態を確認するタイミング（仕様書 8 章）の 1 ゲームの手順。判定し、base の記録に当たれば記録して
+// から、メタ情報を同期する。セーブは転送しない。判定か base の記録が失敗しても同期する。そのため、失敗の後に tombstone を
+// 確かめ直し、見つかれば RemoteDeleted を入れた plan を返して、失敗のエラーは返さない。削除されたことが失敗の理由だからで
+// ある。メタ情報の同期の失敗は、エラーではなく Result の MetaErr で返す（8-M3）。
+func (c *Core) CheckWithMeta(ctx context.Context, gameID string) (syncore.Plan, Result, error) {
+	plan, err := c.Check(ctx, gameID)
+	if plan.RemoteDeleted != nil {
+		return plan, Result{}, err
+	}
+	if err == nil && plan.RecordBase {
+		err = c.cfg.Save.RecordBase(ctx, plan)
+	}
+	res, tombErr := c.syncMeta(ctx, gameID, err)
+	if res.RemoteDeleted != nil {
+		return syncore.Plan{GameID: gameID, RemoteDeleted: res.RemoteDeleted}, res, tombErr
+	}
+	return plan, res, errors.Join(err, tombErr)
+}
+
 // SyncMeta は、セーブの同期の後にメタ情報を同期する（8-M2）。saveErr はセーブの同期（Check を含む）のエラーで、返すエラーに
 // 含める。saveErr があれば、同期の前にゲームの tombstone を確かめ直す。tombstone が見つかったときと、確かめ直しに失敗した
 // ときは、メタ情報を同期しない。
 func (c *Core) SyncMeta(ctx context.Context, gameID string, saveErr error) (Result, error) {
+	res, err := c.syncMeta(ctx, gameID, saveErr)
+	return res, errors.Join(saveErr, err)
+}
+
+// syncMeta は、tombstone の確かめ直しのエラーだけを返し、saveErr は返さない。
+func (c *Core) syncMeta(ctx context.Context, gameID string, saveErr error) (Result, error) {
 	if saveErr != nil {
 		// 承認の後に削除されると、セーブの同期は 8-T7 のほか、削除で消えた object を取得できずにも失敗する。確かめずに
 		// 同期すると、削除したデータをリモートに戻す
 		plan, deleted, err := c.handleTombstone(ctx, gameID)
 		if deleted || err != nil {
-			return Result{RemoteDeleted: plan.RemoteDeleted}, errors.Join(saveErr, err)
+			return Result{RemoteDeleted: plan.RemoteDeleted}, err
 		}
 		// 確かめ直しで見えなくても、セーブの同期が削除済みと判断して止まったので、安全な側に倒して同期しない
 		if errors.Is(saveErr, syncore.ErrRemoteDeleted) {
-			return Result{}, saveErr
+			return Result{}, nil
 		}
 	}
 	meta, err := c.cfg.Meta.Sync(ctx, gameID)
 	if err != nil {
 		c.cfg.Logger.Warn("metadata sync failed", "gameId", gameID, "err", err)
-		return Result{MetaErr: err}, saveErr
+		return Result{MetaErr: err}, nil
 	}
-	return Result{Meta: &meta}, saveErr
+	return Result{Meta: &meta}, nil
 }
