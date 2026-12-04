@@ -1,5 +1,6 @@
 <script lang="ts">
   import { tick } from "svelte";
+  import { router } from "svelte-spa-router";
   import { GameService } from "../bindings/github.com/fuyu28/CloudLaunch_v3/cmd/cloudlaunch-gui";
   import type {
     FieldCheck,
@@ -8,13 +9,22 @@
     LegacyView,
     LinkView,
   } from "../bindings/github.com/fuyu28/CloudLaunch_v3/cmd/cloudlaunch-gui";
+  import { back, guardBack } from "./nav";
 
-  // editGameId があれば編集の画面にする。focusExe は、実行ファイルが見つからないエラーから開いたときに、その欄にフォーカスを置く
+  // params.id があれば編集の画面にする。onEdited は、編集を保存できたときに呼ぶ
   let {
-    editGameId = "",
-    focusExe = false,
-    onBack,
-  }: { editGameId?: string; focusExe?: boolean; onBack: (changed: boolean) => void } = $props();
+    params,
+    onEdited,
+  }: { params?: { id?: string | null }; onEdited?: (gameId: string) => void } = $props();
+  let editGameId = $derived(params?.id ?? "");
+  // 実行ファイルが見つからないエラーから開いたときは、その欄にフォーカスを置く
+  const focusExe = new URLSearchParams(router.querystring).get("focus") === "exe";
+  // here は、この画面のパス。保存の応答が届く前に利用者が別の画面へ移っていたら、移った先からさらに戻さない
+  const here = router.location;
+
+  function close() {
+    if (router.location === here) back();
+  }
 
   type PathField = "saveFolderPath" | "exePath" | "imagePath";
   type CheckField = keyof FormCheck;
@@ -76,6 +86,7 @@
   let linkResult = $state<LinkView | null>(null);
   // 取り込みに失敗しても、選び直すか取り込まずに済ませられるよう、選ぶ表示を残す
   let choosingLegacy = $derived(!!legacy && !linkResult?.status);
+  $effect(() => guardBack(() => busy || choosingLegacy));
 
   // runCheck と pick は、登録の間は何もしない。番号を進めると、登録の応答の欄ごとのエラーを古い応答として捨ててしまう。
   // 欄を無効にするだけでは、フォーカスのある欄が無効になったときの blur で呼ばれうるので、ここでも止める
@@ -122,7 +133,7 @@
         return;
       }
       if (!v.legacy && !v.warning) {
-        onBack(true);
+        close();
         return;
       }
       gameId = v.gameId;
@@ -146,7 +157,8 @@
     try {
       const v = await GameService.SaveEdit(editGameId, original, $state.snapshot(form));
       if (v.saved) {
-        onBack(true);
+        onEdited?.(editGameId);
+        close();
         return;
       }
       if (seq === checkSeq) check = v.check;
@@ -179,7 +191,7 @@
   <div class="top">
     <h1>{editGameId ? "ゲームを編集" : "ゲームを登録"}</h1>
     <!-- 登録した後は、旧履歴を取り込むかを選ぶまで戻らせない。戻ると 9-K1 の提案を見ないまま終わるため -->
-    <button disabled={busy || choosingLegacy} onclick={() => onBack(!!gameId)}>一覧へ戻る</button>
+    <button disabled={busy || choosingLegacy} onclick={back}>← 戻る</button>
   </div>
 
   {#if loadError}
@@ -287,7 +299,7 @@
           {/each}
         </ul>
         <div class="actions">
-          <button disabled={busy} onclick={() => onBack(true)}>取り込まない</button>
+          <button disabled={busy} onclick={close}>取り込まない</button>
           <button class="primary" disabled={busy || !selectedLegacy} onclick={link}>取り込む</button>
         </div>
       {/if}

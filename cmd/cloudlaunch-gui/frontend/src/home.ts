@@ -1,0 +1,32 @@
+// App が持つ一覧とカードの状態を、ホームの画面に渡すコンテキスト。状態は画面を移っても消さないよう App に置き、画面は
+// ゲッターで今の値を読む
+import { createContext } from "svelte";
+import type {
+  BackupView,
+  DialogView,
+  HomeView,
+  ProgressEvent,
+} from "../bindings/github.com/fuyu28/CloudLaunch_v3/cmd/cloudlaunch-gui";
+
+export type CardState = { status: string; error: string; exeNotFound: boolean; metaError: string };
+export type Transfer = { title: string; progress: ProgressEvent | null; cancelError: string };
+
+export type HomeContext = {
+  readonly view: HomeView | null;
+  readonly loadError: string;
+  readonly cards: Record<string, CardState>;
+  readonly checking: Record<string, boolean>;
+  readonly transfers: Record<string, Transfer>;
+  readonly dialogs: Record<string, DialogView>;
+  readonly pending: Record<string, boolean>;
+  readonly backupNotes: Record<string, BackupView>;
+  readonly openingBackups: Record<string, boolean>;
+  readonly refreshing: boolean;
+  readonly refreshError: string;
+  checkAll: () => void;
+  check: (gameId: string, title: string) => void;
+  openBackups: (gameId: string) => void;
+  openDialog: (gameId: string, title: string) => void;
+};
+
+export const [getHome, setHome] = createContext<HomeContext>();
