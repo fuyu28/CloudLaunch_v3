@@ -1,5 +1,8 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { Events } from "@wailsio/runtime";
+  import Router, { router } from "svelte-spa-router";
+  import wrap from "svelte-spa-router/wrap";
   import {
     BackupService,
     HomeService,
@@ -9,15 +12,14 @@
     BackupView,
     DialogView,
     HomeView,
-    ProgressEvent,
     TransferDirection,
   } from "../bindings/github.com/fuyu28/CloudLaunch_v3/cmd/cloudlaunch-gui";
   import { SyncChecked, SyncProgress } from "../bindings/events";
+  import { setHome, type CardState, type Transfer } from "./home";
+  import { backUnlessGuarded } from "./nav";
+  import Home from "./Home.svelte";
   import Settings from "./Settings.svelte";
   import GameForm from "./GameForm.svelte";
-
-  type CardState = { status: string; error: string; exeNotFound: boolean; metaError: string };
-  type Transfer = { title: string; progress: ProgressEvent | null; cancelError: string };
 
   let view = $state<HomeView | null>(null);
   let loadError = $state("");
@@ -38,22 +40,17 @@
     delete backupNotes[gameId];
   }
 
-  // page は、転送の帯と進捗を設定画面でも出し続けるよう、App の中で画面だけを切り替える
-  let page = $state<"home" | "settings" | "game">("home");
-  // gameForm は、page が "game" のときに開く画面。editGameId が空なら登録の画面にする
-  let gameForm = $state({ editGameId: "", focusExe: false });
+  // 転送の帯と進捗と確認ダイアログを、どの画面でも出し続けるよう、状態は App に置き、Router の外に出す
+  const routes = {
+    "/": Home,
+    "/new": GameForm,
+    "/game/:id/edit": wrap({ component: GameForm, props: { onEdited } }),
+    "/settings": wrap({ component: Settings, props: { onSaved: onSettingsSaved } }),
+  };
 
-  function openGameForm(editGameId = "", focusExe = false) {
-    gameForm = { editGameId, focusExe };
-    page = "game";
-  }
-
-  function closeGameForm(changed: boolean) {
-    page = "home";
-    if (!changed) return;
+  function onEdited(gameId: string) {
     // 直した実行ファイルのエラーを、確認し直すまで出し続けない
-    if (gameForm.editGameId && cards[gameForm.editGameId]?.exeNotFound) delete cards[gameForm.editGameId];
-    loadHome();
+    if (cards[gameId]?.exeNotFound) delete cards[gameId];
   }
 
   function loadHome(): Promise<void> {
@@ -66,24 +63,54 @@
         loadError = String(e);
       });
   }
-  loadHome().then(checkAll);
 
   // settingsGen は、設定を保存した回数。Go で終わった確認の応答が、保存の後に遅れて届いたときに、消した判定とダイアログを
   // 戻さないために使う。表示に使わないので $state にしない
   let settingsGen = 0;
+  // recheckOnHome は、次にホームを開いたときに全ゲームを確かめ直すか。起動時と、設定を保存した後に立てる。表示に使わないので
+  // $state にしない
+  let recheckOnHome = true;
 
-  function backToHome(saved: boolean) {
-    page = "home";
-    // 設定を保存すると、Go は確認済みの plan を捨て、走っていた全ゲームの確認を打ち切る。古い「上書き…」から開いても承認は
-    // 通らず、カードの判定も古いコアのものなので、どちらも消して確かめ直す。保存していなければ plan はまだ使えるので残す
-    if (!saved) {
+  // 設定の画面は、マウスの戻るボタンなどで「← 戻る」を通らずに閉じられるので、保存したことは保存したときに受け取る
+  function onSettingsSaved() {
+    recheckOnHome = true;
+    if (router.location === "/") showHome();
+  }
+
+  // showHome は、ホームを開くたびに一覧を読み直す（DB を読むだけで通信しない）。設定を保存すると、Go は確認済みの plan を捨て、
+  // 走っていた全ゲームの確認を打ち切る。古い「上書き…」から開いても承認は通らず、カードの判定も古いコアのものなので、どちらも
+  // 消して確かめ直す。保存していなければ plan はまだ使えるので残す
+  function showHome() {
+    if (!recheckOnHome) {
       loadHome();
       return;
     }
+    recheckOnHome = false;
     settingsGen++;
+    dialog = null;
     dialogs = {};
     cards = {};
     loadHome().then(checkAll);
+  }
+
+  $effect(() => {
+    if (router.location === "/") untrack(showHome);
+  });
+
+  // Wails は WebView2 のブラウザのショートカットを切っているので、Alt+← は拾わないと効かない。マウスの戻るボタンは、
+  // WebView が自分で戻るかに頼らず、既定の動作を止めて 1 回だけ戻す。確認ダイアログを開いている間は、ダイアログの裏で画面を
+  // 移さない
+  function onKeydown(e: KeyboardEvent) {
+    if (!e.altKey || e.key !== "ArrowLeft") return;
+    e.preventDefault();
+    // 押し続けたときのキーリピートで、前の画面へ移り終える前に続けて戻らない
+    if (!dialog && !e.repeat) backUnlessGuarded();
+  }
+
+  function onMouseup(e: MouseEvent) {
+    if (e.button !== 3) return;
+    e.preventDefault();
+    if (!dialog) backUnlessGuarded();
   }
 
   Events.On(SyncProgress, (ev) => {
@@ -151,8 +178,8 @@
       cards[gameId] = { status: v.status, error: v.error, exeNotFound: false, metaError: v.metaError };
       if (v.dialog) {
         dialogs[gameId] = v.dialog;
-        // 設定画面にいる間に確認が終わったら開かず、一覧に戻ってから「上書き…」から開けるようにする
-        if (v.dialog.open && page === "home") dialog = { gameId, title, view: v.dialog };
+        // ホームの外にいる間に確認が終わったら開かず、一覧に戻ってから「上書き…」から開けるようにする
+        if (v.dialog.open && router.location === "/") dialog = { gameId, title, view: v.dialog };
       }
       // メタ情報の同期で変わったタイトル・ブランド・画像を出す
       loadHome();
@@ -200,96 +227,50 @@
     }
   }
 
+  setHome({
+    get view() {
+      return view;
+    },
+    get loadError() {
+      return loadError;
+    },
+    get cards() {
+      return cards;
+    },
+    get checking() {
+      return checking;
+    },
+    get transfers() {
+      return transfers;
+    },
+    get dialogs() {
+      return dialogs;
+    },
+    get pending() {
+      return pending;
+    },
+    get backupNotes() {
+      return backupNotes;
+    },
+    get openingBackups() {
+      return openingBackups;
+    },
+    get refreshing() {
+      return refreshing;
+    },
+    get refreshError() {
+      return refreshError;
+    },
+    checkAll,
+    check,
+    openBackups,
+    openDialog: (gameId, title) => (dialog = { gameId, title, view: dialogs[gameId] }),
+  });
 </script>
 
-{#if page === "settings"}
-  <Settings onBack={backToHome} />
-{:else if page === "game"}
-  <GameForm editGameId={gameForm.editGameId} focusExe={gameForm.focusExe} onBack={closeGameForm} />
-{:else}
-<main>
-  {#if view?.banner}
-    <div class="banner" role="alert">{view.banner}</div>
-  {/if}
-  {#if view?.settingsNotice}
-    <div class="banner settings-notice" role="alert">
-      <span>{view.settingsNotice}</span>
-      <button onclick={() => (page = "settings")}>設定を開く</button>
-    </div>
-  {/if}
+<svelte:window onkeydown={onKeydown} onmouseup={onMouseup} />
 
-  <div class="top">
-    <h1>ゲーム</h1>
-    <div class="buttons">
-      <button disabled={refreshing || !view} onclick={checkAll}>{refreshing ? "更新中…" : "更新"}</button>
-      <button onclick={() => openGameForm()}>ゲームを登録</button>
-      <button onclick={() => (page = "settings")}>設定</button>
-    </div>
-  </div>
-
-  {#if refreshError}<p class="error">{refreshError}</p>{/if}
-  {#if loadError}
-    <p class="error">一覧を読み込めませんでした: {loadError}</p>
-  {:else if view === null}
-    <p>読み込み中…</p>
-  {:else if view.games.length === 0}
-    <p>登録したゲームはありません</p>
-  {:else}
-    <ul class="games">
-      {#each view.games as game (game.id)}
-        {@const card = cards[game.id]}
-        {@const transfer = transfers[game.id]}
-        <li class="card">
-          <div class="head">
-            <div class="name">
-              {#if game.imageUrl}
-                <img class="thumb" src={game.imageUrl} alt="" />
-              {/if}
-              <div>
-                <div class="title">{game.title}</div>
-                {#if game.brand}
-                  <div class="brand">{game.brand}</div>
-                {/if}
-              </div>
-            </div>
-            <div class="buttons">
-              <button onclick={() => openGameForm(game.id)}>編集</button>
-              <button disabled={openingBackups[game.id]} onclick={() => openBackups(game.id)}>バックアップ</button>
-              <button disabled={checking[game.id] || !!transfer} onclick={() => check(game.id, game.title)}>
-                {checking[game.id] ? "確認中…" : "確認"}
-              </button>
-            </div>
-          </div>
-          {#if transfer}
-            <progress max="100" value={transfer.progress?.percent ?? 0}></progress>
-            <div class="status">{transfer.progress?.text ?? "準備中…"}</div>
-          {:else if card}
-            {#if card.status}<div class="status">{card.status}</div>{/if}
-            {#if card.metaError}<div class="status">{card.metaError}</div>{/if}
-            {#if card.error}
-              <div class="error-row">
-                <span class="error">{card.error}</span>
-                {#if card.exeNotFound}
-                  <button onclick={() => openGameForm(game.id, true)}>実行ファイルを直す</button>
-                {/if}
-              </div>
-            {/if}
-            {#if dialogs[game.id] && !checking[game.id] && !pending[game.id]}
-              <div>
-                <button onclick={() => (dialog = { gameId: game.id, title: game.title, view: dialogs[game.id] })}>
-                  上書き…
-                </button>
-              </div>
-            {/if}
-          {/if}
-          {#if backupNotes[game.id]?.status}<div class="status">{backupNotes[game.id].status}</div>{/if}
-          {#if backupNotes[game.id]?.error}<div class="error">{backupNotes[game.id].error}</div>{/if}
-        </li>
-      {/each}
-    </ul>
-  {/if}
-</main>
-{/if}
+<Router {routes} />
 
 {#if Object.keys(transfers).length > 0}
   <footer class="transfers">
@@ -343,76 +324,11 @@
     background: #f6f6f7;
     color: #1d1d1f;
   }
-  main {
-    padding: 16px 24px 80px;
-  }
-  .banner {
-    margin: -16px -24px 16px;
-    padding: 8px 24px;
-    background: #fff4d6;
-    border-bottom: 1px solid #e8c766;
-  }
-  .settings-notice {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-  }
-  .top {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-  }
   .error {
     color: #b3261e;
   }
-  .games {
-    list-style: none;
-    padding: 0;
-    display: grid;
-    gap: 8px;
-  }
-  .card {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    padding: 12px 16px;
-    background: #fff;
-    border: 1px solid #e0e0e3;
-    border-radius: 8px;
-  }
-  .head {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 12px;
-  }
   .title {
     font-weight: 600;
-  }
-  .name,
-  .error-row {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-  }
-  .thumb {
-    width: 96px;
-    height: 54px;
-    object-fit: cover;
-    border-radius: 4px;
-  }
-  .buttons {
-    display: flex;
-    gap: 8px;
-  }
-  .brand,
-  .status {
-    font-size: 0.875em;
-    color: #6e6e73;
-  }
-  progress {
-    width: 100%;
   }
   .transfers {
     position: fixed;
