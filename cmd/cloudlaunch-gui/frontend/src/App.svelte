@@ -54,6 +54,8 @@
   function onEdited(gameId: string) {
     // 直した実行ファイルのエラーを、確認し直すまで出し続けない
     if (cards[gameId]?.exeNotFound) delete cards[gameId];
+    // 編集を閉じると詳細に戻り、詳細は一覧にゲームがあれば読み直さないので、変えたタイトル・ブランド・画像をここで読む
+    loadHome();
   }
 
   // loadSeq は、一覧を読み始めた順の番号。settledSeq は、結果（一覧かエラー）を出した最後の番号。表示に使わないので $state に
