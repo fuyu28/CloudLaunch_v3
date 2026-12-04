@@ -1,4 +1,4 @@
-// App が持つ一覧とカードの状態を、ホームの画面に渡すコンテキスト。状態は画面を移っても消さないよう App に置き、画面は
+// App が持つ一覧とカードの状態を、ホームと詳細の画面に渡すコンテキスト。状態は画面を移っても消さないよう App に置き、画面は
 // ゲッターで今の値を読む
 import { createContext } from "svelte";
 import type {
@@ -23,6 +23,8 @@ export type HomeContext = {
   readonly openingBackups: Record<string, boolean>;
   readonly refreshing: boolean;
   readonly refreshError: string;
+  // removedNotice は、詳細で開いていたゲームが一覧から消えてホームに戻したときに、ホームの帯に出す文言
+  readonly removedNotice: string;
   checkAll: () => void;
   check: (gameId: string, title: string) => void;
   openBackups: (gameId: string) => void;

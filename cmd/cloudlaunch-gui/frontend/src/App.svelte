@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { Events } from "@wailsio/runtime";
-  import Router, { router } from "svelte-spa-router";
+  import Router, { router, type RouteDetail } from "svelte-spa-router";
   import wrap from "svelte-spa-router/wrap";
   import {
     BackupService,
@@ -16,8 +16,10 @@
   } from "../bindings/github.com/fuyu28/CloudLaunch_v3/cmd/cloudlaunch-gui";
   import { SyncChecked, SyncProgress } from "../bindings/events";
   import { setHome, type CardState, type Transfer } from "./home";
-  import { backUnlessGuarded } from "./nav";
+  import { backUnlessGuarded, leaveToHome } from "./nav";
   import Home from "./Home.svelte";
+  import GameDetail from "./GameDetail.svelte";
+  import SyncDialog from "./SyncDialog.svelte";
   import Settings from "./Settings.svelte";
   import GameForm from "./GameForm.svelte";
 
@@ -26,7 +28,7 @@
   let cards = $state<Record<string, CardState>>({});
   let checking = $state<Record<string, boolean>>({});
   let transfers = $state<Record<string, Transfer>>({});
-  // dialogs は、最後の確認で受け取ったダイアログ。変更なしのときは開かずに持ち、カードの「上書き…」から開く
+  // dialogs は、最後の確認で受け取ったダイアログ。変更なしのときは開かずに持ち、詳細の「上書き…」から開く
   let dialogs = $state<Record<string, DialogView>>({});
   let dialog = $state<{ gameId: string; title: string; view: DialogView } | null>(null);
   // backupNotes は、バックアップのフォルダを開いたときの案内。確認の結果の行とは別に出し、次の確認か転送で消す
@@ -44,6 +46,7 @@
   const routes = {
     "/": Home,
     "/new": GameForm,
+    "/game/:id": GameDetail,
     "/game/:id/edit": wrap({ component: GameForm, props: { onEdited } }),
     "/settings": wrap({ component: Settings, props: { onSaved: onSettingsSaved } }),
   };
@@ -51,15 +54,29 @@
   function onEdited(gameId: string) {
     // 直した実行ファイルのエラーを、確認し直すまで出し続けない
     if (cards[gameId]?.exeNotFound) delete cards[gameId];
+    // 編集を閉じると詳細に戻り、詳細は一覧にゲームがあれば読み直さないので、変えたタイトル・ブランド・画像をここで読む
+    loadHome();
   }
 
+  // loadSeq は、一覧を読み始めた順の番号。settledSeq は、結果（一覧かエラー）を出した最後の番号。表示に使わないので $state に
+  // しない
+  let loadSeq = 0;
+  let settledSeq = 0;
+
+  // loadHome は、後から読み始めた一覧の結果が先に届いていれば、古い結果で戻さない
   function loadHome(): Promise<void> {
+    const seq = ++loadSeq;
     return HomeService.Load()
       .then((v) => {
+        if (seq < settledSeq) return;
+        settledSeq = seq;
         view = v;
         loadError = "";
+        if (seq >= detailSince) leaveIfDetailGone();
       })
       .catch((e) => {
+        if (seq < settledSeq) return;
+        settledSeq = seq;
         loadError = String(e);
       });
   }
@@ -93,9 +110,54 @@
     loadHome().then(checkAll);
   }
 
+  let removedNotice = $state("");
+
   $effect(() => {
     if (router.location === "/") untrack(showHome);
+    else removedNotice = "";
   });
+
+  // routed は、最後に一致したルートが詳細なら、そのゲームの ID。パスの形はルートの定義だけに持たせ、ここで照らし直さない
+  let routed = $state({ location: "", gameId: "" });
+  // detailId は、開いている詳細のゲーム。詳細でなければ空。一致するルートのないパスへ移ると onRouteLoading が呼ばれないので、
+  // location でも確かめる
+  let detailId = $derived(routed.location === router.location ? routed.gameId : "");
+
+  function onRouteLoading(d: RouteDetail) {
+    routed = { location: d.location, gameId: d.route === "/game/:id" ? (d.params?.id ?? "") : "" };
+  }
+
+  // detailSince は、今の詳細を開いた後に読み始めた最初の一覧の番号。登録した直後に詳細へ移ると、開く前に読み始めた一覧には
+  // そのゲームがないので、その一覧では消えたと判断しない。detailTitle は、一覧から消える前のタイトル。どちらも表示に使わない
+  // ので $state にしない
+  let detailSince = Infinity;
+  let detailTitle = "";
+
+  // 詳細を開いたときは、一覧にそのゲームがなければ（登録した直後）読み直す。あれば、次に一覧を読み直したときに確かめる
+  $effect(() => {
+    const id = detailId;
+    if (!id) return;
+    untrack(() => {
+      detailSince = loadSeq + 1;
+      const game = view?.games.find((g) => g.id === id);
+      detailTitle = game?.title ?? "";
+      if (!game) loadHome();
+    });
+  });
+
+  function leaveIfDetailGone() {
+    if (!detailId) return;
+    const game = view?.games.find((g) => g.id === detailId);
+    if (game) {
+      detailTitle = game.title;
+      return;
+    }
+    removedNotice = detailTitle
+      ? `開いていた「${detailTitle}」は一覧からなくなりました`
+      : "開いていたゲームは一覧からなくなりました";
+    if (dialog?.gameId === detailId) dialog = null;
+    leaveToHome();
+  }
 
   // Wails は WebView2 のブラウザのショートカットを切っているので、Alt+← は拾わないと効かない。マウスの戻るボタンは、
   // WebView が自分で戻るかに頼らず、既定の動作を止めて 1 回だけ戻す。確認ダイアログを開いている間は、ダイアログの裏で画面を
@@ -178,14 +240,16 @@
       cards[gameId] = { status: v.status, error: v.error, exeNotFound: false, metaError: v.metaError };
       if (v.dialog) {
         dialogs[gameId] = v.dialog;
-        // ホームの外にいる間に確認が終わったら開かず、一覧に戻ってから「上書き…」から開けるようにする
-        if (v.dialog.open && router.location === "/") dialog = { gameId, title, view: v.dialog };
+        // 別の画面へ移っている間に確認が終わったら開かず、詳細に戻ってから「上書き…」から開けるようにする
+        if (v.dialog.open && detailId === gameId) dialog = { gameId, title, view: v.dialog };
       }
       // メタ情報の同期で変わったタイトル・ブランド・画像を出す
       loadHome();
     } catch (e) {
       checking[gameId] = false;
       if (gen === settingsGen) cards[gameId] = { status: "", error: String(e), exeNotFound: false, metaError: "" };
+      // 登録が消えたゲームの確認は失敗するので、読み直して、詳細を開いていればホームへ戻す
+      loadHome();
     }
   }
 
@@ -261,6 +325,9 @@
     get refreshError() {
       return refreshError;
     },
+    get removedNotice() {
+      return removedNotice;
+    },
     checkAll,
     check,
     openBackups,
@@ -270,7 +337,7 @@
 
 <svelte:window onkeydown={onKeydown} onmouseup={onMouseup} />
 
-<Router {routes} />
+<Router {routes} {onRouteLoading} />
 
 {#if Object.keys(transfers).length > 0}
   <footer class="transfers">
@@ -286,35 +353,7 @@
 {/if}
 
 {#if dialog}
-  <div class="backdrop">
-    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title">
-      <h2 id="dialog-title">{dialog.title}: {dialog.view.title}</h2>
-      {#if dialog.view.warning}<p class="error">{dialog.view.warning}</p>{/if}
-      <table>
-        <thead>
-          <tr><th></th><th>この PC</th><th>リモート</th></tr>
-        </thead>
-        <tbody>
-          {#each dialog.view.compare as row (row.label)}
-            <tr><th>{row.label}</th><td>{row.local}</td><td>{row.remote}</td></tr>
-          {/each}
-        </tbody>
-      </table>
-      <ul class="choices">
-        {#each dialog.view.actions as action (action.direction)}
-          <li>
-            <button class:primary={action.primary} disabled={action.disabled} onclick={() => approve(action.direction)}>
-              {action.label}
-            </button>
-            <span class="note">{action.note}</span>
-          </li>
-        {/each}
-      </ul>
-      <div class="actions">
-        <button onclick={() => (dialog = null)}>やめる</button>
-      </div>
-    </div>
-  </div>
+  <SyncDialog title={dialog.title} view={dialog.view} onApprove={approve} onClose={() => (dialog = null)} />
 {/if}
 
 <style>
@@ -346,56 +385,5 @@
   }
   .transfer > span:nth-child(2) {
     flex: 1;
-  }
-  .backdrop {
-    position: fixed;
-    inset: 0;
-    display: grid;
-    place-items: center;
-    background: rgb(0 0 0 / 0.3);
-  }
-  .dialog {
-    min-width: 360px;
-    padding: 16px 20px;
-    background: #fff;
-    border-radius: 8px;
-  }
-  .dialog h2 {
-    margin-top: 0;
-    font-size: 1.1em;
-  }
-  .dialog th {
-    padding-right: 16px;
-    text-align: left;
-    font-weight: normal;
-    color: #6e6e73;
-  }
-  .actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: 8px;
-    margin-top: 16px;
-  }
-  .primary {
-    font-weight: 600;
-  }
-  .dialog td {
-    padding-right: 16px;
-  }
-  .choices {
-    list-style: none;
-    padding: 0;
-    margin: 16px 0 0;
-    display: grid;
-    gap: 8px;
-  }
-  .choices li {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-  }
-  .note {
-    font-size: 0.875em;
-    color: #6e6e73;
   }
 </style>
