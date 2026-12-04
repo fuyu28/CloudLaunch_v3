@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { Events } from "@wailsio/runtime";
-  import Router, { replace, router } from "svelte-spa-router";
+  import Router, { router, type RouteDetail } from "svelte-spa-router";
   import wrap from "svelte-spa-router/wrap";
   import {
     BackupService,
@@ -16,7 +16,7 @@
   } from "../bindings/github.com/fuyu28/CloudLaunch_v3/cmd/cloudlaunch-gui";
   import { SyncChecked, SyncProgress } from "../bindings/events";
   import { setHome, type CardState, type Transfer } from "./home";
-  import { backUnlessGuarded } from "./nav";
+  import { backUnlessGuarded, leaveToHome } from "./nav";
   import Home from "./Home.svelte";
   import GameDetail from "./GameDetail.svelte";
   import SyncDialog from "./SyncDialog.svelte";
@@ -56,22 +56,26 @@
     if (cards[gameId]?.exeNotFound) delete cards[gameId];
   }
 
-  // loadSeq は、一覧を読み始めた順の番号。表示に使わないので $state にしない。viewSeq は、今の view を読み始めたときの番号
+  // loadSeq は、一覧を読み始めた順の番号。settledSeq は、結果（一覧かエラー）を出した最後の番号。表示に使わないので $state に
+  // しない
   let loadSeq = 0;
-  let viewSeq = $state(0);
+  let settledSeq = 0;
 
-  // loadHome は、後から読み始めた一覧が先に届いていれば、古い応答で戻さない
+  // loadHome は、後から読み始めた一覧の結果が先に届いていれば、古い結果で戻さない
   function loadHome(): Promise<void> {
     const seq = ++loadSeq;
     return HomeService.Load()
       .then((v) => {
-        if (seq < viewSeq) return;
+        if (seq < settledSeq) return;
+        settledSeq = seq;
         view = v;
-        viewSeq = seq;
         loadError = "";
+        if (seq >= detailSince) leaveIfDetailGone();
       })
       .catch((e) => {
-        if (seq > viewSeq) loadError = String(e);
+        if (seq < settledSeq) return;
+        settledSeq = seq;
+        loadError = String(e);
       });
   }
 
@@ -111,41 +115,47 @@
     else removedNotice = "";
   });
 
-  // detailId は、開いている詳細のゲーム。詳細でなければ空
-  let detailId = $derived.by(() => {
-    const m = router.location.match(/^\/game\/([^/]+)$/);
-    return m ? decodeURIComponent(m[1]) : "";
-  });
-  // detailFrom は、今の詳細を開いたときに読み始めた一覧の番号。登録した直後に詳細へ移ると、開く前の一覧にはそのゲームが
-  // ないので、開いてから読み始めた一覧が届くまでは、一覧から消えたと判断しない
-  let detailFrom = $state(Infinity);
-  // detailTitle は、詳細で開いているゲームの、一覧から消える前のタイトル。表示に使わないので $state にしない
+  // routed は、最後に一致したルートが詳細なら、そのゲームの ID。パスの形はルートの定義だけに持たせ、ここで照らし直さない
+  let routed = $state({ location: "", gameId: "" });
+  // detailId は、開いている詳細のゲーム。詳細でなければ空。一致するルートのないパスへ移ると onRouteLoading が呼ばれないので、
+  // location でも確かめる
+  let detailId = $derived(routed.location === router.location ? routed.gameId : "");
+
+  function onRouteLoading(d: RouteDetail) {
+    routed = { location: d.location, gameId: d.route === "/game/:id" ? (d.params?.id ?? "") : "" };
+  }
+
+  // detailSince は、今の詳細を開いた後に読み始めた最初の一覧の番号。登録した直後に詳細へ移ると、開く前に読み始めた一覧には
+  // そのゲームがないので、その一覧では消えたと判断しない。detailTitle は、一覧から消える前のタイトル。どちらも表示に使わない
+  // ので $state にしない
+  let detailSince = Infinity;
   let detailTitle = "";
 
+  // 詳細を開いたときは、一覧にそのゲームがなければ（登録した直後）読み直す。あれば、次に一覧を読み直したときに確かめる
   $effect(() => {
-    if (!detailId) return;
+    const id = detailId;
+    if (!id) return;
     untrack(() => {
-      detailTitle = "";
-      detailFrom = loadSeq + 1;
-      loadHome();
+      detailSince = loadSeq + 1;
+      const game = view?.games.find((g) => g.id === id);
+      detailTitle = game?.title ?? "";
+      if (!game) loadHome();
     });
   });
 
-  $effect(() => {
-    const id = detailId;
-    if (!id || !view) return;
-    const game = view.games.find((g) => g.id === id);
+  function leaveIfDetailGone() {
+    if (!detailId) return;
+    const game = view?.games.find((g) => g.id === detailId);
     if (game) {
       detailTitle = game.title;
       return;
     }
-    if (viewSeq < detailFrom) return;
     removedNotice = detailTitle
       ? `開いていた「${detailTitle}」は一覧からなくなりました`
       : "開いていたゲームは一覧からなくなりました";
-    if (untrack(() => dialog?.gameId) === id) dialog = null;
-    replace("/");
-  });
+    if (dialog?.gameId === detailId) dialog = null;
+    leaveToHome();
+  }
 
   // Wails は WebView2 のブラウザのショートカットを切っているので、Alt+← は拾わないと効かない。マウスの戻るボタンは、
   // WebView が自分で戻るかに頼らず、既定の動作を止めて 1 回だけ戻す。確認ダイアログを開いている間は、ダイアログの裏で画面を
@@ -323,7 +333,7 @@
 
 <svelte:window onkeydown={onKeydown} onmouseup={onMouseup} />
 
-<Router {routes} />
+<Router {routes} {onRouteLoading} />
 
 {#if Object.keys(transfers).length > 0}
   <footer class="transfers">

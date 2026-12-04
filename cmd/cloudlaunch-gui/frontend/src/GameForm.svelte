@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick } from "svelte";
-  import { replace, router } from "svelte-spa-router";
+  import { router } from "svelte-spa-router";
   import { GameService } from "../bindings/github.com/fuyu28/CloudLaunch_v3/cmd/cloudlaunch-gui";
   import type {
     FieldCheck,
@@ -9,7 +9,7 @@
     LegacyView,
     LinkView,
   } from "../bindings/github.com/fuyu28/CloudLaunch_v3/cmd/cloudlaunch-gui";
-  import { back, gamePath, guardBack } from "./nav";
+  import { back, gamePath, guardBack, swap } from "./nav";
 
   // params.id があれば編集の画面にする。onEdited は、編集を保存できたときに呼ぶ
   let {
@@ -84,7 +84,7 @@
 
   // close は、登録できた後は、登録したゲームの詳細に置き換える。履歴に登録の画面を残すと、詳細から戻ったときにまた開くため
   function close() {
-    if (gameId) replace(gamePath(gameId));
+    if (gameId) swap(gamePath(gameId));
     else back();
   }
 
@@ -132,11 +132,12 @@
         error = v.error;
         return;
       }
-      gameId = v.gameId;
+      // gameId を先に立てると、詳細へ移るまでの間に「登録しました」の表示が一瞬出る
       if (!v.legacy && !v.warning) {
-        close();
+        swap(gamePath(v.gameId));
         return;
       }
+      gameId = v.gameId;
       warning = v.warning;
       legacy = v.legacy;
       selectedLegacy = v.legacy?.suggested?.id ?? "";

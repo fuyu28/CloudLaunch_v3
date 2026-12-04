@@ -18,10 +18,10 @@
     <button onclick={back}>← 戻る</button>
   </div>
 
-  {#if app.loadError}
-    <p class="error">一覧を読み込めませんでした: {app.loadError}</p>
-  {:else if !game}
-    <p>読み込み中…</p>
+  <!-- 読み直しに失敗しても、前に読んだ一覧にゲームがあれば、操作を出し続ける -->
+  {#if app.loadError}<p class="error">一覧を読み込めませんでした: {app.loadError}</p>{/if}
+  {#if !game}
+    {#if !app.loadError}<p>読み込み中…</p>{/if}
   {:else}
     <section>
       {#if game.imageUrl}<img class="image" src={game.imageUrl} alt="" />{/if}
