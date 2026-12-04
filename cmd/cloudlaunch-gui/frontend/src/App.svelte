@@ -124,10 +124,9 @@
 
   Events.On(SyncChecked, (ev) => {
     const { run, gameId, view: v } = ev.data;
-    if (run !== checkAllRun) return;
+    // 手動の確認を始めたゲームは pending から外してあり、その結果のほうが新しい
+    if (run !== checkAllRun || !pending[gameId]) return;
     delete pending[gameId];
-    // 手動の確認が後から始まったので、その結果を待つ
-    if (checking[gameId]) return;
     cards[gameId] = { status: v.status, error: v.error, exeNotFound: false, metaError: v.metaError };
     // Go は前の plan を捨てたので、古いダイアログを残さない
     delete dialogs[gameId];
@@ -136,6 +135,8 @@
 
   async function check(gameId: string, title: string) {
     checking[gameId] = true;
+    // 全ゲームの確認の側のこのゲームの結果は、この確認より古いので受け取らない
+    delete pending[gameId];
     clearBackupNote(gameId);
     // 新しい確認を始めると、Go は前の確認の plan を捨てる
     delete dialogs[gameId];

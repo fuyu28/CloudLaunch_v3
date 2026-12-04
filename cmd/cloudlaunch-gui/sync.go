@@ -79,7 +79,9 @@ type SyncService struct {
 // plan は次の確認まで捨てず、カードから開き直せるようにする。承認の後に local・remote が変わっていれば syncore が
 // ErrPlanStale で止めるので、古い plan で利用者の見ていない転送はしない。
 type gameOp struct {
-	token        string
+	token string
+	// seq は、token の元の番号。全ゲームの確認が、始めた後の手動の確認を置き換えないために使う
+	seq          uint64
 	cancel       context.CancelFunc
 	plan         *syncore.Plan
 	transferring bool
@@ -163,7 +165,7 @@ func newSyncService(c cores, logger *slog.Logger, setup setupErrors) *SyncServic
 func (s *SyncService) Check(ctx context.Context, gameID string) CheckView {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	op, c, refused := s.beginCheck(gameID, cancel, false)
+	op, c, refused := s.beginCheck(gameID, cancel, false, 0)
 	if refused != "" {
 		return CheckView{Error: refused}
 	}
@@ -177,7 +179,7 @@ func (s *SyncService) Check(ctx context.Context, gameID string) CheckView {
 func (s *SyncService) CheckAll(ctx context.Context, gameIDs []string, run int) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	id, ok := s.beginCheckAll(cancel)
+	id, since, ok := s.beginCheckAll(cancel)
 	if !ok {
 		return
 	}
@@ -197,7 +199,7 @@ func (s *SyncService) CheckAll(ctx context.Context, gameIDs []string, run int) {
 			}
 			ctx, cancel := context.WithCancel(ctx)
 			defer cancel()
-			op, c, refused := s.beginCheck(gameID, cancel, true)
+			op, c, refused := s.beginCheck(gameID, cancel, true, since)
 			if refused != "" {
 				return nil
 			}
@@ -214,18 +216,18 @@ func (s *SyncService) CheckAll(ctx context.Context, gameIDs []string, run int) {
 	s.logger.Info("checked all games", "games", checked.Load(), "elapsed", time.Since(start), "canceled", ctx.Err() != nil)
 }
 
-// beginCheckAll は、終了の処理を始めていれば false を返す。全ゲームの確認は、終わるまでイベントを送るので、終了のときに待つ
-// writers に数える。
-func (s *SyncService) beginCheckAll(cancel context.CancelFunc) (uint64, bool) {
+// beginCheckAll は、終了の処理を始めていれば false を返す。since は、始めた時点の確認の番号。全ゲームの確認は、終わるまで
+// イベントを送るので、終了のときに待つ writers に数える。
+func (s *SyncService) beginCheckAll(cancel context.CancelFunc) (id, since uint64, ok bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
-		return 0, false
+		return 0, 0, false
 	}
 	s.checkAllSeq++
 	s.checkAlls[s.checkAllSeq] = cancel
 	s.writers.Add(1)
-	return s.checkAllSeq, true
+	return s.checkAllSeq, s.tokens, true
 }
 
 func (s *SyncService) endCheckAll(id uint64) {
@@ -270,8 +272,9 @@ func (s *SyncService) check(ctx context.Context, gameID string, op *gameOp, c co
 }
 
 // beginCheck は、確認を始められなければ、その理由の文言を返す。background の確認は、走っている確認を打ち切らずに飛ばす。
-// 利用者が押した確認のほうを優先するためである。確認はメタ情報の同期で DB に書くので、終了のときに待つ writers に数える。
-func (s *SyncService) beginCheck(gameID string, cancel context.CancelFunc, background bool) (*gameOp, cores, string) {
+// 全ゲームの確認を始めた後（since より後）に手動で確認したゲームも、その plan を置き換えずに飛ばす。どちらも、利用者が
+// 押した確認のほうを優先するためである。確認はメタ情報の同期で DB に書くので、終了のときに待つ writers に数える。
+func (s *SyncService) beginCheck(gameID string, cancel context.CancelFunc, background bool, since uint64) (*gameOp, cores, string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
@@ -287,15 +290,15 @@ func (s *SyncService) beginCheck(gameID string, cancel context.CancelFunc, backg
 		if prev.transferring {
 			return nil, cores{}, "転送中なので確認できません"
 		}
+		if background && (prev.cancel != nil || !prev.background && prev.seq > since) {
+			return nil, cores{}, "確認中です"
+		}
 		if prev.cancel != nil {
-			if background {
-				return nil, cores{}, "確認中です"
-			}
 			prev.cancel()
 		}
 	}
 	s.tokens++
-	op := &gameOp{token: strconv.FormatUint(s.tokens, 10), cancel: cancel, background: background}
+	op := &gameOp{token: strconv.FormatUint(s.tokens, 10), seq: s.tokens, cancel: cancel, background: background}
 	s.ops[gameID] = op
 	s.writers.Add(1)
 	return op, s.cores, ""
