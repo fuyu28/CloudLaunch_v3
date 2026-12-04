@@ -10,9 +10,11 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
+	"golang.org/x/sync/errgroup"
 
 	"github.com/fuyu28/CloudLaunch_v3/internal/settings"
 	"github.com/fuyu28/CloudLaunch_v3/internal/syncore"
@@ -20,12 +22,23 @@ import (
 
 const (
 	progressEvent = "sync:progress"
+	checkedEvent  = "sync:checked"
 	// progressInterval は、小さなファイルの多いセーブでイベントが詰まらないよう、進捗を送る最短の間隔
 	progressInterval = 100 * time.Millisecond
+	// checkAllLimit は、全ゲームの確認で同時に確かめるゲームの数。#140 で決めた仮の値で、ログに出す時間を見て #87 で見直す
+	checkAllLimit = 4
+	metaErrorNote = "ゲーム情報を同期できませんでした"
 )
 
 func init() {
 	application.RegisterEvent[ProgressEvent](progressEvent)
+	application.RegisterEvent[CheckedEvent](checkedEvent)
+}
+
+// CheckedEvent は、全ゲームの確認で、1 ゲームの確認が終わるたびに送る。
+type CheckedEvent struct {
+	GameID string    `json:"gameId"`
+	View   CheckView `json:"view"`
 }
 
 type ProgressEvent struct {
@@ -36,8 +49,9 @@ type ProgressEvent struct {
 }
 
 type SyncService struct {
-	logger *slog.Logger
-	emit   func(ProgressEvent)
+	logger      *slog.Logger
+	emit        func(ProgressEvent)
+	emitChecked func(CheckedEvent)
 
 	mu sync.Mutex
 	// cores と setup は、設定を保存すると差し替わる。確認と転送は、始めるときにロックの中で読んだものを最後まで使う
@@ -73,6 +87,8 @@ type CheckView struct {
 	Error string `json:"error"`
 	// Dialog は、確認した plan があり、どちらかの向きに転送できるときに入る
 	Dialog *DialogView `json:"dialog"`
+	// MetaError は、メタ情報の同期に失敗したときに入る。判定の結果には混ぜず、別の注記として出す（仕様書 8-M3）
+	MetaError string `json:"metaError"`
 }
 
 // DialogView は、確認ダイアログ。判定どおりの同期と、上書き（仕様書 7 章）の両方をここから選ぶ。
@@ -126,24 +142,56 @@ func newSyncService(c cores, logger *slog.Logger, setup setupErrors) *SyncServic
 		emit: func(e ProgressEvent) {
 			application.Get().Event.Emit(progressEvent, e)
 		},
+		emitChecked: func(e CheckedEvent) {
+			application.Get().Event.Emit(checkedEvent, e)
+		},
 		ops: map[string]*gameOp{},
 	}
 }
 
-// Check は、同じゲームの前の確認を打ち切ってから判定する。判定が base の記録に当たれば、データを転送しないので確認を取らずに
-// 記録する（仕様書 4 章）。ゲームの tombstone があれば、gamesync が 8-T2 の扱いにする。
+// Check は、同じゲームの前の確認を打ち切ってから確かめる。
 func (s *SyncService) Check(ctx context.Context, gameID string) CheckView {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	op, c, refused := s.beginCheck(gameID, cancel)
+	op, c, refused := s.beginCheck(gameID, cancel, false)
 	if refused != "" {
 		return CheckView{Error: refused}
 	}
+	return s.check(ctx, gameID, op, c, true)
+}
 
-	plan, err := c.games.Check(ctx, gameID)
-	if err == nil && plan.RecordBase {
-		err = c.save.RecordBase(ctx, plan)
+// CheckAll は、アプリの起動時と一覧の更新のときに、gameIDs のゲームを確かめる（仕様書 7 章）。結果は 1 ゲームずつイベントで
+// 送り、確認ダイアログは開かせない。転送中と確認中のゲームは飛ばす。接続情報か deviceName を用意できていなければ、帯で伝えて
+// いるので、どのゲームも確かめない。1 ゲームの失敗で残りを止めないよう、errgroup のキャンセルは使わない。
+func (s *SyncService) CheckAll(ctx context.Context, gameIDs []string) {
+	start := time.Now()
+	var checked atomic.Int64
+	var g errgroup.Group
+	g.SetLimit(checkAllLimit)
+	for _, gameID := range gameIDs {
+		g.Go(func() error {
+			ctx, cancel := context.WithCancel(ctx)
+			defer cancel()
+			op, c, refused := s.beginCheck(gameID, cancel, true)
+			if refused != "" {
+				return nil
+			}
+			checked.Add(1)
+			if v := s.check(ctx, gameID, op, c, false); !v.Superseded {
+				s.emitChecked(CheckedEvent{GameID: gameID, View: v})
+			}
+			return nil
+		})
 	}
+	_ = g.Wait()
+	s.logger.Info("checked all games", "games", checked.Load(), "elapsed", time.Since(start))
+}
+
+// check は、判定し、base の記録に当たれば確認を取らずに記録して（仕様書 4 章）、メタ情報を同期する（8 章）。ゲームの
+// tombstone があれば、gamesync が 8-T2 の扱いにする。open が false なら、確認ダイアログを開かせずに plan だけを残す。
+func (s *SyncService) check(ctx context.Context, gameID string, op *gameOp, c cores, open bool) CheckView {
+	defer s.writers.Done()
+	plan, res, err := c.games.CheckWithMeta(ctx, gameID)
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -154,20 +202,28 @@ func (s *SyncService) Check(ctx context.Context, gameID string) CheckView {
 		s.logger.Error("check failed", "gameId", gameID, "err", err)
 	}
 	view := checkView(plan, err)
+	if res.MetaErr != nil {
+		view.MetaError = metaErrorNote
+	}
 	if view.Dialog == nil {
 		delete(s.ops, gameID)
 		return view
 	}
+	view.Dialog.Open = view.Dialog.Open && open
 	op.cancel = nil
 	op.plan = &plan
 	view.Dialog.Token = op.token
 	return view
 }
 
-// beginCheck は、確認を始められなければ、その理由の文言を返す。
-func (s *SyncService) beginCheck(gameID string, cancel context.CancelFunc) (*gameOp, cores, string) {
+// beginCheck は、確認を始められなければ、その理由の文言を返す。background の確認は、走っている確認を打ち切らずに飛ばす。
+// 利用者が押した確認のほうを優先するためである。確認はメタ情報の同期で DB に書くので、終了のときに待つ writers に数える。
+func (s *SyncService) beginCheck(gameID string, cancel context.CancelFunc, background bool) (*gameOp, cores, string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.closed {
+		return nil, cores{}, "終了しているところです"
+	}
 	if s.replacing {
 		return nil, cores{}, "設定を保存しているところです。保存が終わってからもう一度確認してください"
 	}
@@ -179,12 +235,16 @@ func (s *SyncService) beginCheck(gameID string, cancel context.CancelFunc) (*gam
 			return nil, cores{}, "転送中なので確認できません"
 		}
 		if prev.cancel != nil {
+			if background {
+				return nil, cores{}, "確認中です"
+			}
 			prev.cancel()
 		}
 	}
 	s.tokens++
 	op := &gameOp{token: strconv.FormatUint(s.tokens, 10), cancel: cancel}
 	s.ops[gameID] = op
+	s.writers.Add(1)
 	return op, s.cores, ""
 }
 

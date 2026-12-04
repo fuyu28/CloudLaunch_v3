@@ -12,11 +12,11 @@
     ProgressEvent,
     TransferDirection,
   } from "../bindings/github.com/fuyu28/CloudLaunch_v3/cmd/cloudlaunch-gui";
-  import { SyncProgress } from "../bindings/events";
+  import { SyncChecked, SyncProgress } from "../bindings/events";
   import Settings from "./Settings.svelte";
   import GameForm from "./GameForm.svelte";
 
-  type CardState = { status: string; error: string; exeNotFound: boolean };
+  type CardState = { status: string; error: string; exeNotFound: boolean; metaError: string };
   type Transfer = { title: string; progress: ProgressEvent | null; cancelError: string };
 
   let view = $state<HomeView | null>(null);
@@ -56,35 +56,72 @@
     loadHome();
   }
 
-  function loadHome() {
-    HomeService.Load()
+  function loadHome(): Promise<void> {
+    return HomeService.Load()
       .then((v) => {
         view = v;
         loadError = "";
       })
-      .catch((e) => (loadError = String(e)));
+      .catch((e) => {
+        loadError = String(e);
+      });
   }
-  loadHome();
+  loadHome().then(checkAll);
 
   // settingsGen は、設定を保存した回数。Go で終わった確認の応答が、保存の後に遅れて届いたときに、消した判定とダイアログを
   // 戻さないために使う。表示に使わないので $state にしない
   let settingsGen = 0;
 
-  function backToHome(saved: boolean) {
+  function backToHome(saved: ("remote" | "device")[]) {
     page = "home";
     // 設定を保存すると、Go は確認済みの plan を捨てる。古い「上書き…」から開いても承認は通らず、カードの判定も古い接続先の
     // ものなので、どちらも消す。保存していなければ plan はまだ使えるので残す
-    if (saved) {
+    if (saved.length > 0) {
       settingsGen++;
       dialogs = {};
       cards = {};
     }
-    loadHome();
+    // 接続先が変わると前の判定は使えないので、確かめ直して一覧を埋める。deviceName は判定に使わないので確かめ直さない
+    loadHome().then(() => {
+      if (saved.includes("remote")) checkAll();
+    });
   }
 
   Events.On(SyncProgress, (ev) => {
     const t = transfers[ev.data.gameId];
     if (t) t.progress = ev.data;
+  });
+
+  let refreshing = $state(false);
+  let refreshError = $state("");
+
+  // checkAll は、起動時と一覧の更新のときに、全ゲームを確かめる（仕様書 7 章）。結果は SyncChecked で 1 ゲームずつ届く。
+  // 開いている確認ダイアログの plan を裏で置き換えないよう、そのゲームは頼まない
+  async function checkAll() {
+    if (!view || refreshing) return;
+    refreshing = true;
+    refreshError = "";
+    const ids = view.games.map((g) => g.id).filter((id) => id !== dialog?.gameId);
+    try {
+      await SyncService.CheckAll(ids);
+    } catch (e) {
+      refreshError = "更新できませんでした: " + String(e);
+    } finally {
+      refreshing = false;
+    }
+    // メタ情報の同期で変わったタイトル・ブランド・画像を、全部が終わってから 1 回だけ出す
+    await loadHome();
+  }
+
+  Events.On(SyncChecked, (ev) => {
+    const { gameId, view: v } = ev.data;
+    // 手動の確認が後から始まったので、その結果を待つ
+    if (checking[gameId]) return;
+    cards[gameId] = { status: v.status, error: v.error, exeNotFound: false, metaError: v.metaError };
+    // Go は前の plan を捨てたので、古いダイアログを残さない
+    delete dialogs[gameId];
+    if (v.dialog) dialogs[gameId] = v.dialog;
+    if (dialog?.gameId === gameId) dialog = v.dialog ? { ...dialog, view: v.dialog } : null;
   });
 
   async function check(gameId: string, title: string) {
@@ -100,15 +137,17 @@
       checking[gameId] = false;
       // 確認の後に設定を保存したので、この判定は古い接続先のもので、plan も捨てられている
       if (gen !== settingsGen) return;
-      cards[gameId] = { status: v.status, error: v.error, exeNotFound: false };
+      cards[gameId] = { status: v.status, error: v.error, exeNotFound: false, metaError: v.metaError };
       if (v.dialog) {
         dialogs[gameId] = v.dialog;
         // 設定画面にいる間に確認が終わったら開かず、一覧に戻ってから「上書き…」から開けるようにする
         if (v.dialog.open && page === "home") dialog = { gameId, title, view: v.dialog };
       }
+      // メタ情報の同期で変わったタイトル・ブランド・画像を出す
+      loadHome();
     } catch (e) {
       checking[gameId] = false;
-      if (gen === settingsGen) cards[gameId] = { status: "", error: String(e), exeNotFound: false };
+      if (gen === settingsGen) cards[gameId] = { status: "", error: String(e), exeNotFound: false, metaError: "" };
     }
   }
 
@@ -142,9 +181,9 @@
     transfers[gameId] = { title, progress: null, cancelError: "" };
     try {
       const v = await SyncService.Transfer(gameId, view.token, direction);
-      cards[gameId] = { status: v.status, error: v.error, exeNotFound: v.exeNotFound };
+      cards[gameId] = { status: v.status, error: v.error, exeNotFound: v.exeNotFound, metaError: "" };
     } catch (e) {
-      cards[gameId] = { status: "", error: String(e), exeNotFound: false };
+      cards[gameId] = { status: "", error: String(e), exeNotFound: false, metaError: "" };
     } finally {
       delete transfers[gameId];
     }
@@ -171,11 +210,13 @@
   <div class="top">
     <h1>ゲーム</h1>
     <div class="buttons">
+      <button disabled={refreshing || !view} onclick={checkAll}>{refreshing ? "更新中…" : "更新"}</button>
       <button onclick={() => openGameForm()}>ゲームを登録</button>
       <button onclick={() => (page = "settings")}>設定</button>
     </div>
   </div>
 
+  {#if refreshError}<p class="error">{refreshError}</p>{/if}
   {#if loadError}
     <p class="error">一覧を読み込めませんでした: {loadError}</p>
   {:else if view === null}
@@ -201,8 +242,7 @@
               </div>
             </div>
             <div class="buttons">
-              <!-- 転送の後のメタ情報の同期で入った値を、転送中に開いた画面の古い値で戻さないよう、転送中は開かせない -->
-              <button disabled={!!transfer} onclick={() => openGameForm(game.id)}>編集</button>
+              <button onclick={() => openGameForm(game.id)}>編集</button>
               <button disabled={openingBackups[game.id]} onclick={() => openBackups(game.id)}>バックアップ</button>
               <button disabled={checking[game.id] || !!transfer} onclick={() => check(game.id, game.title)}>
                 {checking[game.id] ? "確認中…" : "確認"}
@@ -214,6 +254,7 @@
             <div class="status">{transfer.progress?.text ?? "準備中…"}</div>
           {:else if card}
             {#if card.status}<div class="status">{card.status}</div>{/if}
+            {#if card.metaError}<div class="status">{card.metaError}</div>{/if}
             {#if card.error}
               <div class="error-row">
                 <span class="error">{card.error}</span>

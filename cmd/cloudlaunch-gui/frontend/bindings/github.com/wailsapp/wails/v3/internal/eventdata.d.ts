@@ -12,6 +12,7 @@ import type * as main$0 from "../../../../fuyu28/CloudLaunch_v3/cmd/cloudlaunch-
 declare module "@wailsio/runtime" {
     namespace Events {
         interface CustomEvents {
+            "sync:checked": main$0.CheckedEvent;
             "sync:progress": main$0.ProgressEvent;
         }
     }

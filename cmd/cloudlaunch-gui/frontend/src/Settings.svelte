@@ -2,10 +2,10 @@
   import { SettingsService } from "../bindings/github.com/fuyu28/CloudLaunch_v3/cmd/cloudlaunch-gui";
   import type { SaveView, SettingsView } from "../bindings/github.com/fuyu28/CloudLaunch_v3/cmd/cloudlaunch-gui";
 
-  // onBack の saved は、この画面で 1 回でも保存できたか。保存すると Go は確認済みの plan を捨てる
-  let { onBack }: { onBack: (saved: boolean) => void } = $props();
-
   type Section = "remote" | "device";
+
+  // onBack の saved は、この画面で保存できた欄。どちらを保存しても Go は確認済みの plan を捨てる
+  let { onBack }: { onBack: (saved: Section[]) => void } = $props();
 
   let view = $state<SettingsView | null>(null);
   let loadError = $state("");
@@ -14,7 +14,7 @@
   let remoteResult = $state<SaveView | null>(null);
   let deviceResult = $state<SaveView | null>(null);
   let saving = $state(false);
-  let saved = false;
+  const saved = new Set<Section>();
 
   // load は、入力欄のうち sections の欄だけを読んだ値に揃える。片方を保存した後に、もう片方の入力中の値を消さないため。
   // 読めなければ、そのエラーを投げる
@@ -34,7 +34,7 @@
     try {
       r = await call();
       if (!r.error) {
-        saved = true;
+        saved.add(section);
         // 読み直せなくても保存はできているので、フォームを残して、結果の下に出す
         await load([section]).catch((e) => (r = { ...r, error: "保存した値を読み直せませんでした: " + String(e) }));
       }
@@ -51,7 +51,7 @@
   <div class="top">
     <h1>設定</h1>
     <!-- 保存中に戻ると、保存の結果を知らないまま一覧に戻り、保存で捨てられた plan のダイアログを残すので、終わるまで待たせる -->
-    <button disabled={saving} onclick={() => onBack(saved)}>一覧へ戻る</button>
+    <button disabled={saving} onclick={() => onBack([...saved])}>一覧へ戻る</button>
   </div>
 
   {#if loadError}

@@ -103,6 +103,11 @@ export class CheckView {
      */
     "dialog": DialogView | null;
 
+    /**
+     * MetaError は、メタ情報の同期に失敗したときに入る。判定の結果には混ぜず、別の注記として出す（仕様書 8-M3）
+     */
+    "metaError": string;
+
     /** Creates a new CheckView instance. */
     constructor($$source: Partial<CheckView> = {}) {
         if (!("superseded" in $$source)) {
@@ -116,6 +121,9 @@ export class CheckView {
         }
         if (!("dialog" in $$source)) {
             this["dialog"] = null;
+        }
+        if (!("metaError" in $$source)) {
+            this["metaError"] = "";
         }
 
         Object.assign(this, $$source);
@@ -131,6 +139,38 @@ export class CheckView {
             $$parsedSource["dialog"] = $$createField3_0($$parsedSource["dialog"]);
         }
         return new CheckView($$parsedSource as Partial<CheckView>);
+    }
+}
+
+/**
+ * CheckedEvent は、全ゲームの確認で、1 ゲームの確認が終わるたびに送る。
+ */
+export class CheckedEvent {
+    "gameId": string;
+    "view": CheckView;
+
+    /** Creates a new CheckedEvent instance. */
+    constructor($$source: Partial<CheckedEvent> = {}) {
+        if (!("gameId" in $$source)) {
+            this["gameId"] = "";
+        }
+        if (!("view" in $$source)) {
+            this["view"] = (new CheckView());
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new CheckedEvent instance from a string or object.
+     */
+    static createFrom($$source: any = {}): CheckedEvent {
+        const $$createField1_0 = $$createType2;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("view" in $$parsedSource) {
+            $$parsedSource["view"] = $$createField1_0($$parsedSource["view"]);
+        }
+        return new CheckedEvent($$parsedSource as Partial<CheckedEvent>);
     }
 }
 
@@ -209,8 +249,8 @@ export class DialogView {
      * Creates a new DialogView instance from a string or object.
      */
     static createFrom($$source: any = {}): DialogView {
-        const $$createField4_0 = $$createType3;
-        const $$createField5_0 = $$createType5;
+        const $$createField4_0 = $$createType4;
+        const $$createField5_0 = $$createType6;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("compare" in $$parsedSource) {
             $$parsedSource["compare"] = $$createField4_0($$parsedSource["compare"]);
@@ -261,7 +301,7 @@ export class EditView {
      * Creates a new EditView instance from a string or object.
      */
     static createFrom($$source: any = {}): EditView {
-        const $$createField1_0 = $$createType6;
+        const $$createField1_0 = $$createType7;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("form" in $$parsedSource) {
             $$parsedSource["form"] = $$createField1_0($$parsedSource["form"]);
@@ -322,10 +362,10 @@ export class FormCheck {
      * Creates a new FormCheck instance from a string or object.
      */
     static createFrom($$source: any = {}): FormCheck {
-        const $$createField0_0 = $$createType7;
-        const $$createField1_0 = $$createType7;
-        const $$createField2_0 = $$createType7;
-        const $$createField3_0 = $$createType7;
+        const $$createField0_0 = $$createType8;
+        const $$createField1_0 = $$createType8;
+        const $$createField2_0 = $$createType8;
+        const $$createField3_0 = $$createType8;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("title" in $$parsedSource) {
             $$parsedSource["title"] = $$createField0_0($$parsedSource["title"]);
@@ -464,7 +504,7 @@ export class HomeView {
      * Creates a new HomeView instance from a string or object.
      */
     static createFrom($$source: any = {}): HomeView {
-        const $$createField0_0 = $$createType9;
+        const $$createField0_0 = $$createType10;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("games" in $$parsedSource) {
             $$parsedSource["games"] = $$createField0_0($$parsedSource["games"]);
@@ -533,8 +573,8 @@ export class LegacyView {
      * Creates a new LegacyView instance from a string or object.
      */
     static createFrom($$source: any = {}): LegacyView {
-        const $$createField0_0 = $$createType11;
-        const $$createField1_0 = $$createType12;
+        const $$createField0_0 = $$createType12;
+        const $$createField1_0 = $$createType13;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("suggested" in $$parsedSource) {
             $$parsedSource["suggested"] = $$createField0_0($$parsedSource["suggested"]);
@@ -599,7 +639,7 @@ export class ProgressEvent {
      * Creates a new ProgressEvent instance from a string or object.
      */
     static createFrom($$source: any = {}): ProgressEvent {
-        const $$createField1_0 = $$createType13;
+        const $$createField1_0 = $$createType14;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("progress" in $$parsedSource) {
             $$parsedSource["progress"] = $$createField1_0($$parsedSource["progress"]);
@@ -651,8 +691,8 @@ export class RegisterView {
      * Creates a new RegisterView instance from a string or object.
      */
     static createFrom($$source: any = {}): RegisterView {
-        const $$createField0_0 = $$createType14;
-        const $$createField3_0 = $$createType16;
+        const $$createField0_0 = $$createType15;
+        const $$createField3_0 = $$createType17;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("check" in $$parsedSource) {
             $$parsedSource["check"] = $$createField0_0($$parsedSource["check"]);
@@ -731,7 +771,7 @@ export class SaveGameView {
      * Creates a new SaveGameView instance from a string or object.
      */
     static createFrom($$source: any = {}): SaveGameView {
-        const $$createField0_0 = $$createType14;
+        const $$createField0_0 = $$createType15;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("check" in $$parsedSource) {
             $$parsedSource["check"] = $$createField0_0($$parsedSource["check"]);
@@ -871,18 +911,19 @@ export class TransferView {
 // Private type creation functions
 const $$createType0 = DialogView.createFrom;
 const $$createType1 = $Create.Nullable($$createType0);
-const $$createType2 = CompareRow.createFrom;
-const $$createType3 = $Create.Array($$createType2);
-const $$createType4 = ActionView.createFrom;
-const $$createType5 = $Create.Array($$createType4);
-const $$createType6 = GameForm.createFrom;
-const $$createType7 = FieldCheck.createFrom;
-const $$createType8 = GameCard.createFrom;
-const $$createType9 = $Create.Array($$createType8);
-const $$createType10 = LegacyGameView.createFrom;
-const $$createType11 = $Create.Nullable($$createType10);
-const $$createType12 = $Create.Array($$createType10);
-const $$createType13 = syncore$0.Progress.createFrom;
-const $$createType14 = FormCheck.createFrom;
-const $$createType15 = LegacyView.createFrom;
-const $$createType16 = $Create.Nullable($$createType15);
+const $$createType2 = CheckView.createFrom;
+const $$createType3 = CompareRow.createFrom;
+const $$createType4 = $Create.Array($$createType3);
+const $$createType5 = ActionView.createFrom;
+const $$createType6 = $Create.Array($$createType5);
+const $$createType7 = GameForm.createFrom;
+const $$createType8 = FieldCheck.createFrom;
+const $$createType9 = GameCard.createFrom;
+const $$createType10 = $Create.Array($$createType9);
+const $$createType11 = LegacyGameView.createFrom;
+const $$createType12 = $Create.Nullable($$createType11);
+const $$createType13 = $Create.Array($$createType11);
+const $$createType14 = syncore$0.Progress.createFrom;
+const $$createType15 = FormCheck.createFrom;
+const $$createType16 = LegacyView.createFrom;
+const $$createType17 = $Create.Nullable($$createType16);
