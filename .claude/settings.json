@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(mise run:*)",
+      "PowerShell(mise run:*)"
+    ]
+  }
+}
