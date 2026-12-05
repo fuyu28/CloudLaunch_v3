@@ -640,7 +640,7 @@ export class ImportRow {
 }
 
 /**
- * ImportView は、まとめての取り込みの結果。Results が nil なら何も取り込んでおらず、Checks か Error に理由が入る。Checks と
+ * ImportView は、まとめての取り込みの結果。Results が空なら何も取り込んでおらず、Checks か Error に理由が入る。Checks と
  * Results は、渡した行と同じ順に並ぶ。
  */
 export class ImportView {

@@ -150,7 +150,8 @@
       chosen.forEach((g, i) => {
         if (v.checks?.[i]) checks[g.id] = v.checks[i];
       });
-      if (!v.results) {
+      // 生成したバインディングは Go の nil のスライスを [] にするので、件数で見分ける
+      if (!v.results.length) {
         error = v.error;
         return;
       }
