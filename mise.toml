@@ -5,6 +5,12 @@ lefthook = "2.2.2"
 bun = "1.3.14"
 "go:github.com/wailsapp/wails/v3/cmd/wails3" = "v3.1.0"
 
+# .env.op には 1Password の参照だけを書き、値を入れた .env はここで作る。mise は .env を読むだけで、参照を値に置き換えない。
+# op（1Password CLI）は、プロジェクトの [tools] ではなく PC に入れたものを使う
+[tasks.env]
+description = "1Password の値を入れた .env を、.env.op から作る（PC に入れた op と、そのサインインが要る）"
+run = "op inject --force --in-file .env.op --out-file .env"
+
 [tasks.check]
 description = "PR を出す前の確認を、CI と同じ組み合わせでまとめて行う（フォーマットの確認、両方の GOOS のリント、テスト、フロント）"
 depends = ["lint", "test", "front"]
@@ -31,7 +37,7 @@ hide = true
 env = { GOOS = "linux" }
 run = ["golangci-lint run --allow-serial-runners ./...", "golangci-lint fmt --diff ./..."]
 
-# .env に契約テストの接続先があれば objstore の契約テストも走るので、そのときは先に mise run versitygw で立てておく
+# .env に契約テストの接続先があれば、objstore の契約テストもその接続先に対して走る
 [tasks.test]
 description = "Go のテストを -race で走らせる。引数はそのまま go test に渡す（例: mise run test -- ./internal/syncore -run TestPush）"
 run = 'go test -race {{arg(name="args", var=true, default="./...")}}'
