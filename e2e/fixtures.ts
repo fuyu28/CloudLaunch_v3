@@ -21,12 +21,22 @@ const dummyPng = Buffer.from(
 
 type Remote = { endpoint: string; bucket: string };
 
-function remoteFromEnv(): Remote {
+// remoteFromEnv は、ふだんの置き場所に保存したバケットと同じなら止める。シナリオはふだんの資格情報で動くので、バケットを
+// 取り違えると、権限では止まらずに本番のバケットへダミーのゲームを書き込むため。
+async function remoteFromEnv(): Promise<Remote> {
   const endpoint = process.env.CLOUDLAUNCH_E2E_ENDPOINT ?? "";
   const bucket = process.env.CLOUDLAUNCH_E2E_BUCKET ?? "";
   if (endpoint === "" || bucket === "") {
     throw new Error(
       ".env に CLOUDLAUNCH_E2E_ENDPOINT と CLOUDLAUNCH_E2E_BUCKET を書いてください。シナリオはふだんのバケットを使わず、専用のバケットにつなぎます",
+    );
+  }
+  // --data-dir を付けないので、ふだんの置き場所を読む。接続情報が未設定でも config show は通り、バケットは「-」になる
+  const { stdout } = await execFileAsync(cliPath, ["config", "show"]);
+  const usual = /^バケット: (.*)$/m.exec(stdout)?.[1]?.trim();
+  if (usual === bucket) {
+    throw new Error(
+      `CLOUDLAUNCH_E2E_BUCKET（${bucket}）が、ふだん使うバケットと同じです。シナリオ専用のバケットを指定してください`,
     );
   }
   return { endpoint, bucket };
@@ -251,7 +261,7 @@ type Fixtures = { remote: Remote; pcA: PC; pcB: PC; games: Games };
 
 export const test = base.extend<Fixtures>({
   remote: async ({}, use) => {
-    await use(remoteFromEnv());
+    await use(await remoteFromEnv());
   },
   pcA: async ({ remote }, use, testInfo) => {
     const pc = await PC.create("A", remote);
