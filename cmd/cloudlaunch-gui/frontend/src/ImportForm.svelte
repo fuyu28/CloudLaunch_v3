@@ -7,7 +7,7 @@
   let list = $state<RemoteGamesView | null>(null);
   let loading = $state(false);
   let selected = $state<Record<string, boolean>>({});
-  // pending は、読み込み中の呼び出し。画面を離れたら取り消し、Go の側で設定の保存を待たせる読み込みを残さない
+  // pending は、読み込み中の呼び出し。画面を離れたら取り消し、もう見ていない一覧をリモートから読み続けない
   let pending: ReturnType<typeof ImportService.RemoteGames> | null = null;
 
   async function load() {
