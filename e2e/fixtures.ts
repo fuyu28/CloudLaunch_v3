@@ -67,10 +67,16 @@ export class PC {
 
   static async create(name: string, remote: Remote): Promise<PC> {
     const pc = new PC(name, await mkdtemp(path.join(tmpdir(), `cloudlaunch-e2e-${name}-`)));
-    await mkdir(pc.dataDir, { recursive: true });
-    // アクセスキーは渡さず、保存してある資格情報を使う。資格情報は置き場所によらず 1 件なので、入れるとふだんのものを書き換える
-    await pc.cli("config", "remote", "--endpoint", remote.endpoint, "--bucket", remote.bucket, "--region", "auto");
-    await pc.cli("config", "device-name", "--name", `e2e-${name}`);
+    // ここで落ちると fixture の後片付けに渡らないので、作った一時フォルダは自分で消す
+    try {
+      await mkdir(pc.dataDir, { recursive: true });
+      // アクセスキーは渡さず、保存してある資格情報を使う。資格情報は置き場所によらず 1 件なので、入れるとふだんのものを書き換える
+      await pc.cli("config", "remote", "--endpoint", remote.endpoint, "--bucket", remote.bucket, "--region", "auto");
+      await pc.cli("config", "device-name", "--name", `e2e-${name}`);
+    } catch (e) {
+      await rm(pc.dir, { recursive: true, force: true });
+      throw e;
+    }
     return pc;
   }
 
@@ -136,11 +142,14 @@ export class PC {
       await killTree(gui.proc);
     }
     this.guis.length = 0;
-    if (failed) await testInfo.attach(`${this.name}-gui.log`, { body: await this.log(), contentType: "text/plain" });
   }
 
   async dispose(testInfo: TestInfo): Promise<void> {
     await this.closeGuis(testInfo);
+    // closeGuis は games の後片付けからも呼ばれるので、ログは置き場所を消す直前に 1 回だけ添付する
+    if (testInfo.status !== testInfo.expectedStatus) {
+      await testInfo.attach(`${this.name}-gui.log`, { body: await this.log(), contentType: "text/plain" });
+    }
     // WebView2 のプロセスが止まりきるまで、フォルダのファイルが開いたままのことがあるので、何度か消し直す
     await rm(this.dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
   }
