@@ -72,6 +72,9 @@ type SyncService struct {
 	// remoteReads は、取り込みの画面がコアを借りてリモートを読んでいる操作を打ち切る関数。設定の保存と終了で打ち切る
 	remoteReads   map[uint64]context.CancelFunc
 	remoteReadSeq uint64
+	// imports は、走っている取り込みを打ち切る関数。終了でだけ打ち切り、設定の保存は拒む
+	imports   map[uint64]context.CancelFunc
+	importSeq uint64
 	// emitMu は、全ゲームの確認の結果のイベントを、複数の goroutine から重ねて送らないために使う
 	emitMu sync.Mutex
 	// writers は、走っている転送と設定の保存。終了のときに、DB を閉じる前に終わるのを待つ
@@ -162,6 +165,7 @@ func newSyncService(c cores, logger *slog.Logger, setup setupErrors) *SyncServic
 		ops:         map[string]*gameOp{},
 		checkAlls:   map[uint64]context.CancelFunc{},
 		remoteReads: map[uint64]context.CancelFunc{},
+		imports:     map[uint64]context.CancelFunc{},
 	}
 }
 
@@ -352,6 +356,10 @@ func (s *SyncService) beginReplace() string {
 			return "確認中か転送中のゲームがあるので、保存できません。終わってからもう一度保存してください"
 		}
 	}
+	// 古い接続先で登録している途中に、コアを差し替えない
+	if len(s.imports) > 0 {
+		return "リモートのゲームを取り込んでいるので、保存できません。終わってからもう一度保存してください"
+	}
 	// 全ゲームの確認と取り込みの画面の一覧の読み込みは、待つと接続先を直したいときに時間切れまで保存できないので、打ち切る。
 	// 打ち切った確認は、endReplace が ops を消すので結果を返さない。確かめ直しは、保存の後にフロントが頼む。一覧は、取り込みの
 	// 画面を開き直したときに読み直す
@@ -411,6 +419,33 @@ func (s *SyncService) endRemoteRead(id uint64) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	delete(s.remoteReads, id)
+}
+
+// beginImport は、取り込みにコアを貸す。貸せなければ、その理由の文言を返す。貸したら、endImport を呼ぶまで設定の保存を拒み、
+// 終了は cancel で打ち切って endImport まで待つ。
+func (s *SyncService) beginImport(cancel context.CancelFunc) (id uint64, c cores, refused string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return 0, cores{}, "終了しているところです"
+	}
+	if s.replacing {
+		return 0, cores{}, "設定を保存しているところです。保存が終わってからもう一度取り込んでください"
+	}
+	if !s.setup.ok() {
+		return 0, cores{}, setupMessage(s.setup) + "。「設定」から直してください"
+	}
+	s.importSeq++
+	s.imports[s.importSeq] = cancel
+	s.writers.Add(1)
+	return s.importSeq, s.cores, ""
+}
+
+func (s *SyncService) endImport(id uint64) {
+	defer s.writers.Done()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.imports, id)
 }
 
 // Transfer は、token が今の確認のものでなければ実行しない。確認し直した後に、古いダイアログから承認されたときに当たる。
@@ -493,6 +528,9 @@ func (s *SyncService) ServiceShutdown() error {
 		cancel()
 	}
 	for _, cancel := range s.remoteReads {
+		cancel()
+	}
+	for _, cancel := range s.imports {
 		cancel()
 	}
 	for _, op := range s.ops {
