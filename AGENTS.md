@@ -46,7 +46,7 @@ cmd/cloudlaunch-gui/   GUI のエントリポイント。Wails の配線と、�
   frontend/            Svelte のフロント。ビルド結果は //go:embed で取り込み、git には dist/.gitkeep と生成したバインディングだけを入れる
 internal/syncore/      セーブ同期のコア（仕様書 2・4〜7 章）。ゲームの tombstone とゲームの削除（8 章）もここが持つ
 internal/metasync/     メタ情報の同期（仕様書 8 章）
-internal/gamesync/     1 ゲームのセーブとメタ情報の同期の手順（仕様書 8-M1〜8-M3）。syncore と metasync を組み合わせる
+internal/gamesync/     1 ゲームのセーブとメタ情報の同期の手順（仕様書 8-M1〜8-M3）と、取り込み（8-N7）に渡すゲームの tombstone の読み手。syncore と metasync を組み合わせる
 internal/legacy/       旧版からのプレイ履歴の取り込み（仕様書 9 章）
 internal/settings/     R2 の接続情報と deviceName の読み書き（仕様書 3 章）。DB の設定と資格情報を、CLI と GUI で同じように読む。環境変数からは読まない
 internal/store/        SQLite（goose の migration を含む）
