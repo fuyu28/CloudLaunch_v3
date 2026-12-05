@@ -180,7 +180,8 @@
 
 {#snippet fieldNote(field: CheckField)}
   {@const c: FieldCheck | undefined = touched[field] ? check?.[field] : undefined}
-  {#if c?.error}<span class="error">{c.error}</span>{/if}
+  <!-- 文がなくても 1 行分の場所を取る。検査の応答で文が出入りして、押している間にボタンがずれないため（#201） -->
+  <span class="note error">{c?.error ?? ""}</span>
 {/snippet}
 
 <main>
@@ -353,6 +354,9 @@
   }
   .error {
     color: #b3261e;
+  }
+  .note {
+    min-height: 1lh;
   }
   .actions {
     display: flex;

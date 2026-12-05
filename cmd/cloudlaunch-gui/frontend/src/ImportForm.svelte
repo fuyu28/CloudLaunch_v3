@@ -121,8 +121,8 @@
       if (seq !== checkSeqs[gameId]) return;
       // touched は応答と一緒に立てる。呼ぶ前に立てると、前の検査の古い結果が離れた瞬間に出て画面の高さが変わり、
       // 押しているボタンがずれて押下が失われる（#201）
-      const fields = Object.fromEntries([...waiting[gameId]].map((f) => [f, true]));
-      touched[gameId] = { ...touched[gameId], ...fields };
+      touched[gameId] ??= {};
+      for (const w of waiting[gameId]) touched[gameId][w] = true;
       waiting[gameId].clear();
       checks[gameId] = c;
       checkError = "";
@@ -184,7 +184,8 @@
 
 {#snippet fieldNote(gameId: string, field: CheckField)}
   {@const c: FieldCheck | undefined = touched[gameId]?.[field] ? checks[gameId]?.[field] : undefined}
-  {#if c?.error}<span class="error">{c.error}</span>{/if}
+  <!-- 文がなくても 1 行分の場所を取る。検査の応答で文が出入りして、押している間にボタンがずれないため（#201） -->
+  <span class="note error">{c?.error ?? ""}</span>
 {/snippet}
 
 <main>
@@ -409,6 +410,9 @@
   }
   .error {
     color: #b3261e;
+  }
+  .note {
+    min-height: 1lh;
   }
   .actions {
     display: flex;
