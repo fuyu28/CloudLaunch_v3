@@ -41,13 +41,13 @@ AGENTS.md は、manifest の path の検証（仕様書 6 章「不正な manife
 ### 手元での探索
 
 - 事項: ランダムな探索をどう走らせるか
-- 決定内容: `mise.toml` に `fuzz` タスクを足し、`go test ./internal/syncore -run NONE -fuzz FuzzPull -fuzztime 5m` を走らせる。時間は `mise run fuzz -- -fuzztime 30m` のように、後ろにフラグを足して上書きする
+- 決定内容: `mise.toml` に `test-fuzz` タスクを足し、`go test ./internal/syncore -run NONE -fuzz FuzzPull -fuzztime 5m` を走らせる。時間は `mise run test-fuzz -- -fuzztime 30m` のように、後ろにフラグを足して上書きする
 - 判断理由: Windows の mise はタスクを cmd で実行する。cmd では `^` がエスケープの文字で、`'` も引用符として外れないので、`-run '^$'` のような書き方では意図どおりに動かない。記号を使わない形にすれば、Linux でも Windows でも同じ書き方で動く。`-fuzz` は正規表現で、このパッケージの fuzz 関数は 1 つなので、`FuzzPull` で一意に決まる。Go のフラグは後に書いたものが勝つので、後ろに足せば上書きできる
 
 ### Windows での探索
 
 - 事項: Windows 固有の穴（予約名や末尾の空白など、Windows のファイルシステムでだけ書けない名前）をどう探すか
-- 決定内容: 必要なとき（検証の規則を変えたときなど）に、Windows の実機で `mise run fuzz` を走らせる。CI の Windows では探索しない
+- 決定内容: 必要なとき（検証の規則を変えたときなど）に、Windows の実機で `mise run test-fuzz` を走らせる。CI の Windows では探索しない
 - 判断理由: PR の CI で探索すると、同じコードでも結果が変わり、必須チェックが不安定になる。手動や定期で走らせるワークフローを分ける案は、AGENTS.md の方針を変えることになり、規則がほぼ固まった今は、そこまで要る場面がない。限界として、手元の探索は Linux で行うので、Windows 固有の穴は、その名前がシードかコーパスに入るまで、Windows の CI でも見つからない
 
 ## 結果 / 影響
@@ -57,7 +57,7 @@ AGENTS.md は、manifest の path の検証（仕様書 6 章「不正な manife
 - Linux の手元で探索し、要素が 255 バイトを超える名前（`file name too long`）が、検証を通るのに手順 4 で失敗することが見つかった。仕様書に長さの規則がないので、11 章「未決事項」に挙げた（要素と path 全体の長さ）。決まるまで、fuzz の側で、要素が 255 バイトを超えるか、path 全体が PATH_MAX（4096 バイト）に近い入力を飛ばす。この入力はコーパスにコミットしていない（CI が失敗し続けるため）
 - 長さの入力を飛ばしたうえで 5 分（約 83 万回）探索し、ほかの穴は見つからなかった
 - 1 回ごとに DB を作り直して migration を流すので、1 秒に数百〜千数百回にとどまる。数分の探索には足りるので、DB の雛形を写すような速くする工夫はしていない
-- `mise run fuzz -- -fuzztime 10s` で、後ろに足したフラグが既定の 5 分を上書きすることを Linux で確かめた。Windows での動作は、実機で確かめる
+- `mise run test-fuzz -- -fuzztime 10s` で、後ろに足したフラグが既定の 5 分を上書きすることを Linux で確かめた。Windows での動作は、実機で確かめる
 
 ## 更新履歴
 

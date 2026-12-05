@@ -140,7 +140,7 @@ export class PC {
     const deadline = Date.now() + 30_000;
     for (;;) {
       if (gui.spawnError) {
-        throw new Error(`PC ${this.name}: GUI を起動できません。mise run e2e でビルドしてから走らせてください: ${gui.spawnError.message}`);
+        throw new Error(`PC ${this.name}: GUI を起動できません。mise run test-e2e でビルドしてから走らせてください: ${gui.spawnError.message}`);
       }
       if (gui.proc.exitCode !== null) {
         throw new Error(`PC ${this.name}: GUI が終了しました（終了コード ${gui.proc.exitCode}）。${this.logPath()} を見てください`);
