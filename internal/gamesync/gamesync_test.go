@@ -43,6 +43,7 @@ func isObjectKey(key string) bool {
 // env は、本物の syncore・metasync・store と、偽のリモートで組み立てた 1 台の PC。
 type env struct {
 	core    *gamesync.Core
+	save    *syncore.Core
 	store   *store.Store
 	remote  *memstore.Store
 	saveDir string
@@ -96,6 +97,7 @@ func newEnvOn(t *testing.T, remote *memstore.Store) *env {
 	meta := metasync.New(metasync.Config{Remote: remote, Local: s, Logger: logger, ImageDir: filepath.Join(dir, "images")})
 	return &env{
 		core:    gamesync.New(gamesync.Config{Save: save, Meta: meta, Logger: logger}),
+		save:    save,
 		store:   s,
 		remote:  remote,
 		saveDir: saveDir,
