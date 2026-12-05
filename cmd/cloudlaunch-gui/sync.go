@@ -69,6 +69,8 @@ type SyncService struct {
 	// checkAlls は、走っている全ゲームの確認を打ち切る関数。設定の保存と終了で打ち切り、残りのゲームを確かめさせない
 	checkAlls   map[uint64]context.CancelFunc
 	checkAllSeq uint64
+	// remoteOps は、取り込みの画面がコアを借りてリモートを読んでいる数。0 でない間は設定の保存を拒む
+	remoteOps int
 	// emitMu は、全ゲームの確認の結果のイベントを、複数の goroutine から重ねて送らないために使う
 	emitMu sync.Mutex
 	// writers は、走っている転送と設定の保存。終了のときに、DB を閉じる前に終わるのを待つ
@@ -348,6 +350,9 @@ func (s *SyncService) beginReplace() string {
 			return "確認中か転送中のゲームがあるので、保存できません。終わってからもう一度保存してください"
 		}
 	}
+	if s.remoteOps > 0 {
+		return "リモートのゲームを読み込んでいるところなので、保存できません。終わってからもう一度保存してください"
+	}
 	// 全ゲームの確認は、待つと接続先を直したいときに全ゲームの時間切れまで保存できないので、打ち切る。打ち切った確認は、
 	// endReplace が ops を消すので結果を返さない。確かめ直しは、保存の後にフロントが頼む
 	for _, cancel := range s.checkAlls {
@@ -375,6 +380,30 @@ func (s *SyncService) endReplace(c *cores, setup setupErrors) {
 		clear(s.ops)
 	}
 	s.replacing = false
+}
+
+// beginRemote は、取り込みの画面にコアを貸す。接続情報か deviceName を用意できていなければ setup に、ほかの理由で貸せなければ
+// refused に文言を返す。貸したら、endRemote を呼ぶまで設定の保存を拒み、古い接続先のコアを使っている間に差し替えない。
+func (s *SyncService) beginRemote() (c cores, setup, refused string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return cores{}, "", "終了しているところです"
+	}
+	if s.replacing {
+		return cores{}, "", "設定を保存しているところです。保存が終わってからもう一度読み込んでください"
+	}
+	if !s.setup.ok() {
+		return cores{}, setupMessage(s.setup), ""
+	}
+	s.remoteOps++
+	return s.cores, "", ""
+}
+
+func (s *SyncService) endRemote() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.remoteOps--
 }
 
 // Transfer は、token が今の確認のものでなければ実行しない。確認し直した後に、古いダイアログから承認されたときに当たる。
