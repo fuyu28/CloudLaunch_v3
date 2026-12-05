@@ -28,7 +28,10 @@ async function remoteFromEnv(): Promise<Remote> {
   const bucket = process.env.CLOUDLAUNCH_E2E_BUCKET ?? "";
   if (endpoint === "" || bucket === "") {
     throw new Error(
-      ".env に CLOUDLAUNCH_E2E_ENDPOINT と CLOUDLAUNCH_E2E_BUCKET を書いてください。シナリオはふだんのバケットを使わず、専用のバケットにつなぎます",
+      ".env に CLOUDLAUNCH_E2E_ENDPOINT と CLOUDLAUNCH_E2E_BUCKET がありません。mise run env で .env を作り直してください。" +
+        "worktree の .env は、worktree を作ったときにチェックアウトからコピーしたものなので、元のチェックアウトで作り直しても変わりません。" +
+        "worktree では、その worktree で mise run env を走らせてください。" +
+        "シナリオはふだんのバケットを使わず、専用のバケットにつなぎます",
     );
   }
   // --data-dir を付けないので、ふだんの置き場所を読む。接続情報が未設定でも config show は通り、バケットは「-」になる
@@ -57,6 +60,14 @@ async function freePort(): Promise<number> {
 async function killTree(proc: ChildProcess): Promise<void> {
   if (proc.pid === undefined || proc.exitCode !== null) return;
   await execFileAsync("taskkill", ["/PID", String(proc.pid), "/T", "/F"]).catch(() => {});
+}
+
+// list の reporter は、body で渡した添付のうち、画像は出さず、文字は中身を並べてパスを出さない。出力から場所をたどれるよう、
+// ファイルに書いて path で添付する
+async function attachFile(testInfo: TestInfo, name: string, body: string | Buffer): Promise<void> {
+  const file = testInfo.outputPath(name);
+  await writeFile(file, body);
+  await testInfo.attach(name, { path: file });
 }
 
 type Gui = { proc: ChildProcess; spawnError?: Error; browser?: Browser; page?: Page };
@@ -167,13 +178,29 @@ export class PC {
   async closeGuis(testInfo: TestInfo): Promise<void> {
     const failed = testInfo.status !== testInfo.expectedStatus;
     for (const [i, gui] of this.guis.entries()) {
-      if (failed) {
-        await gui.page?.screenshot({ path: testInfo.outputPath(`${this.name}-${i}.png`) }).catch(() => {});
-      }
+      if (failed) await this.attachScreen(testInfo, `${this.name}-${i}`, gui.page);
       await gui.browser?.close().catch(() => {});
       await killTree(gui.proc);
     }
     this.guis.length = 0;
+  }
+
+  // 取れなかったものは、材料がないことに気づかないまま調べ始めないよう、理由を添付する
+  private async attachScreen(testInfo: TestInfo, name: string, page: Page | undefined): Promise<void> {
+    if (!page) {
+      await attachFile(testInfo, `${name}-no-screen.txt`, "GUI の画面につながる前に落ちたので、画面を残せません");
+      return;
+    }
+    try {
+      await attachFile(testInfo, `${name}.png`, await page.screenshot());
+    } catch (e) {
+      await attachFile(testInfo, `${name}-screenshot-failed.txt`, String(e));
+    }
+    try {
+      await attachFile(testInfo, `${name}-aria.yml`, await page.locator("body").ariaSnapshot());
+    } catch (e) {
+      await attachFile(testInfo, `${name}-aria-failed.txt`, String(e));
+    }
   }
 
   async dispose(testInfo: TestInfo): Promise<void> {
@@ -181,7 +208,7 @@ export class PC {
     await this.closeGuis(testInfo);
     // closeGuis は games の後片付けからも呼ばれるので、ログは置き場所を消す直前に 1 回だけ添付する
     if (testInfo.status !== testInfo.expectedStatus) {
-      await testInfo.attach(`${this.name}-gui.log`, { body: await this.log(), contentType: "text/plain" });
+      await attachFile(testInfo, `${this.name}-gui.log`, await this.log());
     }
     // WebView2 のプロセスが止まりきるまで、フォルダのファイルが開いたままのことがあるので、何度か消し直す
     await rm(this.dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
@@ -292,6 +319,9 @@ export const test = base.extend<Fixtures>({
 });
 
 export { expect } from "@playwright/test";
+
+// R2 との往復を待つ呼び出し（転送、全ゲームの確認、起動時の確認、リモートの一覧）に明示する上限。画面の待ちの 10 秒では足りない
+export const remoteTimeout = 60_000;
 
 export async function openGame(page: Page, title: string): Promise<void> {
   await page.locator("button.card", { hasText: title }).click();
