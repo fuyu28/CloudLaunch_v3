@@ -5,30 +5,42 @@
   import { GameService } from "../bindings/github.com/fuyu28/CloudLaunch_v3/cmd/cloudlaunch-gui";
   import type { LegacyView, LinkView } from "../bindings/github.com/fuyu28/CloudLaunch_v3/cmd/cloudlaunch-gui";
 
+  // legacy は、まとめて取り込んだときに、ほかのゲームへ取り込んだ旧ゲームを親が除いて渡し直す。busy は、取り込みの間に親が
+  // 区画を閉じないよう、親に返す
   let {
     gameId,
     legacy,
+    busy = $bindable(false),
     onSkip,
     onLinked,
-  }: { gameId: string; legacy: LegacyView; onSkip: () => void; onLinked: () => void } = $props();
+  }: {
+    gameId: string;
+    legacy: LegacyView;
+    busy?: boolean;
+    onSkip: () => void;
+    onLinked: (legacyGameId: string) => void;
+  } = $props();
 
-  // 選択肢は開いたときから変わらないので、初めの値だけを使う
-  let selected = $state(untrack(() => legacy.suggested?.id ?? ""));
-  let busy = $state(false);
+  let options = $derived([...(legacy.suggested ? [legacy.suggested] : []), ...legacy.candidates]);
+  // 提案は開いたときに選んでおき、その後に legacy が渡し直されても選び直さない
+  let picked = $state(untrack(() => legacy.suggested?.id ?? ""));
+  // 選んでいた旧ゲームが選択肢から除かれたら、選んでいないことにする
+  let selected = $derived(options.some((o) => o.id === picked) ? picked : "");
   let linkResult = $state<LinkView | null>(null);
   // 取り込みに失敗しても、選び直すか取り込まずに済ませられるよう、選ぶ表示を残す
   let choosing = $derived(!linkResult?.status);
 
   async function link() {
+    const legacyGameId = selected;
     busy = true;
     try {
-      linkResult = await GameService.LinkLegacy(gameId, selected);
+      linkResult = await GameService.LinkLegacy(gameId, legacyGameId);
     } catch (e) {
       linkResult = { status: "", error: String(e) };
     } finally {
       busy = false;
     }
-    if (linkResult.status) onLinked();
+    if (linkResult.status) onLinked(legacyGameId);
   }
 </script>
 
@@ -39,10 +51,10 @@
     <p>旧版のプレイ履歴に、タイトルが一致するゲームがないか、複数あります。取り込むゲームを選ぶか、取り込まずに済ませてください。</p>
   {/if}
   <ul class="legacy">
-    {#each [...(legacy.suggested ? [legacy.suggested] : []), ...legacy.candidates] as g (g.id)}
+    {#each options as g (g.id)}
       <li>
         <label class="choice">
-          <input type="radio" name={`legacy-${gameId}`} value={g.id} bind:group={selected} />
+          <input type="radio" name={`legacy-${gameId}`} value={g.id} bind:group={picked} />
           <span>
             <span class="title">{g.title}</span>
             {#if g.id === legacy.suggested?.id}<span class="badge">一致</span>{/if}

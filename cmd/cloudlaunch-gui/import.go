@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"log/slog"
 
-	"github.com/fuyu28/CloudLaunch_v3/internal/legacy"
 	"github.com/fuyu28/CloudLaunch_v3/internal/store"
 )
 
@@ -158,12 +157,6 @@ func (s *ImportService) importOne(ctx context.Context, c cores, row ImportRow) I
 	v.Imported = true
 	v.Status = "取り込みました"
 	// 読み直した game.json のタイトルで照合する
-	m, err := legacy.Match(ctx, s.store, g.Title)
-	if err != nil {
-		s.logger.Error("match legacy sessions failed", "gameId", g.ID, "err", err)
-		v.Warning = "ゲームは取り込みましたが、旧版のプレイ履歴との照合に失敗しました: " + err.Error()
-		return v
-	}
-	v.Legacy = legacyView(m)
+	v.Legacy, v.Warning = matchLegacy(ctx, s.store, s.logger, g.ID, g.Title, "取り込み")
 	return v
 }

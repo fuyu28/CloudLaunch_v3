@@ -221,14 +221,18 @@ func (g *GameService) Register(ctx context.Context, form GameForm) RegisterView 
 	}
 
 	view := RegisterView{Check: check, GameID: info.ID}
-	m, err := legacy.Match(ctx, g.store, f.Title)
-	if err != nil {
-		g.logger.Error("match legacy sessions failed", "gameId", info.ID, "err", err)
-		view.Warning = "ゲームは登録しましたが、旧版のプレイ履歴との照合に失敗しました: " + err.Error()
-		return view
-	}
-	view.Legacy = legacyView(m)
+	view.Legacy, view.Warning = matchLegacy(ctx, g.store, g.logger, info.ID, f.Title, "登録")
 	return view
+}
+
+// matchLegacy は、照合に失敗したら、警告の文を返す。登録（verb）は取り消さない。
+func matchLegacy(ctx context.Context, st *store.Store, logger *slog.Logger, gameID, title, verb string) (*LegacyView, string) {
+	m, err := legacy.Match(ctx, st, title)
+	if err != nil {
+		logger.Error("match legacy sessions failed", "gameId", gameID, "err", err)
+		return nil, "ゲームは" + verb + "しましたが、旧版のプレイ履歴との照合に失敗しました: " + err.Error()
+	}
+	return legacyView(m), ""
 }
 
 func (g *GameService) cacheImage(path string) (string, error) {

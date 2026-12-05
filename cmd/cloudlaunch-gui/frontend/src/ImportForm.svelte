@@ -5,6 +5,8 @@
     FieldCheck,
     ImportCheck,
     ImportResultView,
+    ImportRow,
+    LegacyView,
     RemoteGameView,
     RemoteGamesView,
   } from "../bindings/github.com/fuyu28/CloudLaunch_v3/cmd/cloudlaunch-gui";
@@ -15,7 +17,7 @@
   let { onImported }: { onImported?: (gameIds: string[]) => void } = $props();
 
   type CheckField = keyof ImportCheck;
-  type Paths = { saveFolderPath: string; exePath: string };
+  type PathField = Exclude<keyof ImportRow, "gameId">;
 
   let stage = $state<"list" | "input" | "result">("list");
   let list = $state<RemoteGamesView | null>(null);
@@ -25,9 +27,9 @@
   let pending: ReturnType<typeof ImportService.RemoteGames> | null = null;
   let selectedCount = $derived(list?.games?.filter((g) => selected[g.id]).length ?? 0);
 
-  // chosen は、入力の段階に出すゲーム。paths は「選び直す」で一覧に戻っても残し、選び直したゲームの入力をやり直させない
+  // chosen は、入力の段階に出すゲーム。rows は「選び直す」で一覧に戻っても残し、選び直したゲームの入力をやり直させない
   let chosen = $state<RemoteGameView[]>([]);
-  let paths = $state<Record<string, Paths>>({});
+  let rows = $state<Record<string, ImportRow>>({});
   let checks = $state<Record<string, ImportCheck>>({});
   // 登録の画面と同じく、まだ触っていない空の欄に「入れてください」を出さないよう、触った欄の結果だけを出す
   let touched = $state<Record<string, Partial<Record<CheckField, boolean>>>>({});
@@ -39,10 +41,30 @@
   let busy = $state(false);
 
   let results = $state<ImportResultView[]>([]);
-  // skipped は旧履歴を取り込まないことにしたゲームで、区画を閉じる。linked は取り込んだゲームで、結果を出すために区画を残す
+  // skipped は旧履歴を取り込まないことにしたゲームで、区画を閉じる。linked は旧ゲームを取り込んだゲームとその旧ゲームで、
+  // 結果を出すために区画を残す。linking は、旧ゲームを取り込んでいる途中のゲーム
   let skipped = $state<Record<string, boolean>>({});
-  let linked = $state<Record<string, boolean>>({});
-  let undecided = $derived(results.some((r) => r.legacy && !skipped[r.gameId] && !linked[r.gameId]));
+  let linked = $state<Record<string, string>>({});
+  let linking = $state<Record<string, boolean>>({});
+  // choices は、ほかのゲームへ取り込んだ旧ゲームを除いた選択肢。旧ゲームの未紐付けのプレイ履歴は、取り込むと残らないため。
+  // 選択肢がなくなったゲームは区画を閉じる
+  let choices = $derived.by(() => {
+    const taken = new Set(Object.values(linked));
+    const out: Record<string, LegacyView> = {};
+    for (const r of results) {
+      if (!r.legacy || skipped[r.gameId]) continue;
+      if (linked[r.gameId]) {
+        out[r.gameId] = r.legacy;
+        continue;
+      }
+      const suggested = r.legacy.suggested && !taken.has(r.legacy.suggested.id) ? r.legacy.suggested : null;
+      const candidates = r.legacy.candidates.filter((c) => !taken.has(c.id));
+      if (suggested || candidates.length > 0) out[r.gameId] = { suggested, candidates };
+    }
+    return out;
+  });
+  let undecided = $derived(Object.keys(choices).some((id) => !linked[id]));
+  let anyLinking = $derived(Object.values(linking).some(Boolean));
   let titles = $derived(Object.fromEntries(chosen.map((g) => [g.id, g.title])));
   // 旧履歴を選び終えるまで戻らせない。戻ると 9-K1 の提案を見ないまま終わるため
   $effect(() => guardBack(() => busy || undecided));
@@ -75,7 +97,7 @@
 
   function startInput() {
     chosen = list?.games?.filter((g) => selected[g.id]) ?? [];
-    for (const g of chosen) paths[g.id] ??= { saveFolderPath: "", exePath: "" };
+    for (const g of chosen) rows[g.id] ??= { gameId: g.id, saveFolderPath: "", exePath: "" };
     error = "";
     checkError = "";
     stage = "input";
@@ -86,17 +108,13 @@
     load();
   }
 
-  function row(gameId: string) {
-    return { gameId, ...$state.snapshot(paths[gameId]) };
-  }
-
   // runCheck と pick は、取り込みの間は何もしない。取り込みの応答の欄ごとのエラーを、古い検査の応答で戻さないため
   async function runCheck(gameId: string, field: CheckField) {
     if (busy) return;
     touched[gameId] = { ...touched[gameId], [field]: true };
     const seq = (checkSeqs[gameId] = (checkSeqs[gameId] ?? 0) + 1);
     try {
-      const c = await ImportService.CheckRow(row(gameId));
+      const c = await ImportService.CheckRow($state.snapshot(rows[gameId]));
       if (seq !== checkSeqs[gameId]) return;
       checks[gameId] = c;
       checkError = "";
@@ -105,14 +123,14 @@
     }
   }
 
-  async function pick(gameId: string, field: keyof Paths, checkField: CheckField, call: (current: string) => Promise<string>) {
+  async function pick(gameId: string, field: PathField, checkField: CheckField, call: (current: string) => Promise<string>) {
     if (busy) return;
     try {
-      const path = await call(paths[gameId][field]);
+      const path = await call(rows[gameId][field]);
       checkError = "";
       // ダイアログを開いている間に取り込みを押されたら、選んだパスで取り込みの後の欄を書き換えない
       if (!path || busy) return;
-      paths[gameId][field] = path;
+      rows[gameId][field] = path;
       runCheck(gameId, checkField);
     } catch (e) {
       checkError = "選べませんでした: " + String(e);
@@ -128,7 +146,7 @@
       checkSeqs[g.id] = (checkSeqs[g.id] ?? 0) + 1;
     }
     try {
-      const v = await ImportService.Import(chosen.map((g) => row(g.id)));
+      const v = await ImportService.Import(chosen.map((g) => $state.snapshot(rows[g.id])));
       chosen.forEach((g, i) => {
         if (v.checks?.[i]) checks[g.id] = v.checks[i];
       });
@@ -148,7 +166,7 @@
   }
 
   function skipRest() {
-    for (const r of results) if (r.legacy && !linked[r.gameId]) skipped[r.gameId] = true;
+    for (const id of Object.keys(choices)) if (!linked[id]) skipped[id] = true;
   }
 </script>
 
@@ -224,7 +242,7 @@
             <label>
               セーブフォルダ
               <span class="path">
-                <input bind:value={paths[g.id].saveFolderPath} onblur={() => runCheck(g.id, "saveFolder")} />
+                <input bind:value={rows[g.id].saveFolderPath} onblur={() => runCheck(g.id, "saveFolder")} />
                 <button onclick={() => pick(g.id, "saveFolderPath", "saveFolder", GameService.PickSaveFolder)}>参照…</button>
               </span>
               {@render fieldNote(g.id, "saveFolder")}
@@ -232,7 +250,7 @@
             <label>
               実行ファイル
               <span class="path">
-                <input bind:value={paths[g.id].exePath} onblur={() => runCheck(g.id, "exe")} />
+                <input bind:value={rows[g.id].exePath} onblur={() => runCheck(g.id, "exe")} />
                 <button onclick={() => pick(g.id, "exePath", "exe", GameService.PickExe)}>参照…</button>
               </span>
               {@render fieldNote(g.id, "exe")}
@@ -259,21 +277,21 @@
         {/each}
       </ul>
     </section>
-    {#each results as r (r.gameId)}
-      {#if r.legacy && !skipped[r.gameId]}
-        <section>
-          <h2>「{titles[r.gameId]}」の旧版のプレイ履歴の取り込み</h2>
-          <LegacyChooser
-            gameId={r.gameId}
-            legacy={r.legacy}
-            onSkip={() => (skipped[r.gameId] = true)}
-            onLinked={() => (linked[r.gameId] = true)}
-          />
-        </section>
-      {/if}
+    {#each Object.entries(choices) as [gameId, legacy] (gameId)}
+      <section>
+        <h2>「{titles[gameId]}」の旧版のプレイ履歴の取り込み</h2>
+        <LegacyChooser
+          {gameId}
+          {legacy}
+          bind:busy={linking[gameId]}
+          onSkip={() => (skipped[gameId] = true)}
+          onLinked={(legacyGameId) => (linked[gameId] = legacyGameId)}
+        />
+      </section>
     {/each}
     <div class="actions">
-      {#if undecided}<button onclick={skipRest}>残りは取り込まない</button>{/if}
+      <!-- 取り込んでいる途中の区画を閉じると、その結果を出せない -->
+      {#if undecided}<button disabled={anyLinking} onclick={skipRest}>残りは取り込まない</button>{/if}
       <button class="primary" disabled={undecided} onclick={back}>ホームへ</button>
     </div>
   {/if}
