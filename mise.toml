@@ -18,16 +18,18 @@ run = "golangci-lint fmt ./..."
 description = "golangci-lint を GOOS=windows と GOOS=linux の両方でかけ、フォーマットの差分も確かめる"
 depends = ["lint-windows", "lint-linux"]
 
+# mise は depends を並行に走らせ、golangci-lint は同時に 2 つ動くとロックが取れずに落ちる。
+# --allow-serial-runners で、落ちずにロックを待って順に走るようにする
 [tasks.lint-windows]
 hide = true
 env = { GOOS = "windows" }
-run = "golangci-lint run ./..."
+run = "golangci-lint run --allow-serial-runners ./..."
 
 # run は formatters の差分を報告しないので、fmt --diff で別に確かめる。結果は GOOS に依らないため、こちらでだけ行う
 [tasks.lint-linux]
 hide = true
 env = { GOOS = "linux" }
-run = ["golangci-lint run ./...", "golangci-lint fmt --diff ./..."]
+run = ["golangci-lint run --allow-serial-runners ./...", "golangci-lint fmt --diff ./..."]
 
 # .env に契約テストの接続先があれば objstore の契約テストも走るので、そのときは先に mise run versitygw で立てておく
 [tasks.test]
