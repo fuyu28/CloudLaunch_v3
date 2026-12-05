@@ -156,6 +156,8 @@
         return;
       }
       results = v.results;
+      // 初期値を持つ bindable の prop に undefined をバインドすると、Svelte が描画の途中で例外を出す
+      linking = Object.fromEntries(v.results.filter((r) => r.legacy).map((r) => [r.gameId, false]));
       const ids = v.results.filter((r) => r.imported).map((r) => r.gameId);
       if (ids.length > 0) onImported?.(ids);
       stage = "result";
