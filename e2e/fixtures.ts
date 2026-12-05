@@ -192,27 +192,28 @@ export type DummyGame = { id: string; title: string };
 
 type GameFiles = { saveDir: string; exe: string };
 
+// makeGameFiles は、PC の一時フォルダにセーブフォルダとダミーの exe を作る。GUI で新しく登録するシナリオは、登録が PC の DB に
+// だけ書き、リモートに何も上げないので、Games を通さずにこれを直接使う
+export async function makeGameFiles(pc: PC, game: string, saves: Record<string, string>): Promise<GameFiles> {
+  const dir = path.join(pc.dir, "games", `${pc.name}-${game}`);
+  const saveDir = path.join(dir, "save");
+  const exe = path.join(dir, "game", "Dummy.exe");
+  await mkdir(saveDir, { recursive: true });
+  await mkdir(path.dirname(exe), { recursive: true });
+  // 実行中かどうかの確かめは、登録した実行ファイルがあることを前提にするので、中身のないファイルを置く
+  await writeFile(exe, "");
+  for (const [name, body] of Object.entries(saves)) await writeFile(path.join(saveDir, name), body);
+  return { saveDir, exe };
+}
+
 // Games は、シナリオで作ったダミーのゲームを覚えておき、後片付けでリモートから消す。消すときは、最後にタイトルを
 // 変えた PC から消す。game delete --remote は、その PC の登録のタイトルを --confirm-title で確かめるため。
 export class Games {
   private readonly games: { game: DummyGame; owner: PC }[] = [];
   private readonly files = new Map<string, GameFiles>();
 
-  private async makeFiles(pc: PC, game: string, saves: Record<string, string>): Promise<GameFiles> {
-    const dir = path.join(pc.dir, "games", game);
-    const saveDir = path.join(dir, "save");
-    const exe = path.join(dir, "game", "Dummy.exe");
-    await mkdir(saveDir, { recursive: true });
-    await mkdir(path.dirname(exe), { recursive: true });
-    // 実行中かどうかの確かめは、登録した実行ファイルがあることを前提にするので、中身のないファイルを置く
-    await writeFile(exe, "");
-    for (const [name, body] of Object.entries(saves)) await writeFile(path.join(saveDir, name), body);
-    return { saveDir, exe };
-  }
-
   async add(pc: PC, opts: { title: string; saves: Record<string, string> }): Promise<DummyGame> {
-    const key = `${pc.name}-${this.games.length}`;
-    const files = await this.makeFiles(pc, key, opts.saves);
+    const files = await makeGameFiles(pc, String(this.games.length), opts.saves);
     const out = await pc.cli("game", "add", "--title", opts.title, "--save-dir", files.saveDir, "--exe", files.exe);
     const game = { id: out.split(/\r?\n/)[0].trim(), title: opts.title };
     this.games.push({ game, owner: pc });
@@ -222,15 +223,9 @@ export class Games {
 
   // prepareImport は、取り込むときに入れる空のセーブフォルダとダミーの exe を、取り込む PC に作る
   async prepareImport(pc: PC, game: DummyGame): Promise<GameFiles> {
-    const files = await this.makeFiles(pc, `${pc.name}-${game.id}`, {});
+    const files = await makeGameFiles(pc, game.id, {});
     this.files.set(`${pc.name}/${game.id}`, files);
     return files;
-  }
-
-  // prepareRegister は、GUI で新しく登録するときに入れるセーブフォルダとダミーの exe を作る。登録は PC の DB にだけ書き、
-  // リモートには何も上げないので、リモートの後片付けには入れない
-  async prepareRegister(pc: PC, key: string): Promise<GameFiles> {
-    return this.makeFiles(pc, `${pc.name}-${key}`, {});
   }
 
   async importTo(pc: PC, game: DummyGame): Promise<void> {
