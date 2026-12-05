@@ -232,7 +232,12 @@ export class PC {
       await this.closeGuis(testInfo);
       // closeGuis は games の後片付けからも呼ばれるので、ログは置き場所を消す直前に 1 回だけ添付する
       if (testInfo.status !== testInfo.expectedStatus) {
-        await attachFile(testInfo, `${this.name}-gui.log`, await this.log());
+        // log() は読めないと空にするので、ここでは読めなかった理由を残すよう、直接読む
+        try {
+          await attachFile(testInfo, `${this.name}-gui.log`, await readFile(this.logPath(), "utf8"));
+        } catch (e) {
+          await attachFile(testInfo, `${this.name}-gui-log-failed.txt`, String(e));
+        }
       }
     } finally {
       // WebView2 のプロセスが止まりきるまで、フォルダのファイルが開いたままのことがあるので、何度か消し直す
