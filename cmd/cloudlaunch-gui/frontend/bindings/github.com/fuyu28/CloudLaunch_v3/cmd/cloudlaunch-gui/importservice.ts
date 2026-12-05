@@ -9,11 +9,33 @@ import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Cr
 // @ts-ignore: Unused imports
 import * as $models from "./models.js";
 
-export function RemoteGames(): $CancellablePromise<$models.RemoteGamesView> {
-    return $Call.ByID(1030920713).then(($result: any) => {
+/**
+ * CheckRow は、登録の画面と同じ検査をする。
+ */
+export function CheckRow(row: $models.ImportRow): $CancellablePromise<$models.ImportCheck> {
+    return $Call.ByID(908301240, row).then(($result: any) => {
         return $$createType0($result);
     });
 }
 
+/**
+ * Import は、全行を先に検査し、1 行でもエラーがあれば何も取り込まない。通れば 1 ゲームずつ順に取り込み、旧履歴と照合する。
+ * 失敗したゲームがあっても残りは続ける。登録の直前の読み直し（仕様書 8-N12）で止まったゲームは、同じ入力で押し直しても
+ * 取り込めないので、ほかのゲームを巻き添えにしない。
+ */
+export function Import(rows: $models.ImportRow[]): $CancellablePromise<$models.ImportView> {
+    return $Call.ByID(2998002137, rows).then(($result: any) => {
+        return $$createType1($result);
+    });
+}
+
+export function RemoteGames(): $CancellablePromise<$models.RemoteGamesView> {
+    return $Call.ByID(1030920713).then(($result: any) => {
+        return $$createType2($result);
+    });
+}
+
 // Private type creation functions
-const $$createType0 = $models.RemoteGamesView.createFrom;
+const $$createType0 = $models.ImportCheck.createFrom;
+const $$createType1 = $models.ImportView.createFrom;
+const $$createType2 = $models.RemoteGamesView.createFrom;
