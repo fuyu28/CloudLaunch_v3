@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 )
@@ -32,16 +33,22 @@ type RemoteGameView struct {
 }
 
 func (s *ImportService) RemoteGames(ctx context.Context) RemoteGamesView {
-	c, setup, refused := s.sync.beginRemote()
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	id, c, setup, refused := s.sync.beginRemoteRead(cancel)
 	if setup != "" {
 		return RemoteGamesView{Setup: setup}
 	}
 	if refused != "" {
 		return RemoteGamesView{Error: refused}
 	}
-	defer s.sync.endRemote()
+	defer s.sync.endRemoteRead(id)
 
 	res, err := c.meta.RemoteGames(ctx)
+	if errors.Is(err, context.Canceled) {
+		// 画面を離れたか、設定の保存か終了で打ち切った。画面を離れたなら、返しても誰も見ない
+		return RemoteGamesView{Error: "読み込みを打ち切りました。もう一度読み込んでください"}
+	}
 	if err != nil {
 		s.logger.Error("list remote games failed", "err", err)
 		return RemoteGamesView{Error: "リモートのゲームを読み込めませんでした: " + err.Error()}

@@ -69,8 +69,9 @@ type SyncService struct {
 	// checkAlls は、走っている全ゲームの確認を打ち切る関数。設定の保存と終了で打ち切り、残りのゲームを確かめさせない
 	checkAlls   map[uint64]context.CancelFunc
 	checkAllSeq uint64
-	// remoteOps は、取り込みの画面がコアを借りてリモートを読んでいる数。0 でない間は設定の保存を拒む
-	remoteOps int
+	// remoteReads は、取り込みの画面がコアを借りてリモートを読んでいる操作を打ち切る関数。設定の保存と終了で打ち切る
+	remoteReads   map[uint64]context.CancelFunc
+	remoteReadSeq uint64
 	// emitMu は、全ゲームの確認の結果のイベントを、複数の goroutine から重ねて送らないために使う
 	emitMu sync.Mutex
 	// writers は、走っている転送と設定の保存。終了のときに、DB を閉じる前に終わるのを待つ
@@ -158,8 +159,9 @@ func newSyncService(c cores, logger *slog.Logger, setup setupErrors) *SyncServic
 		emitChecked: func(e CheckedEvent) {
 			application.Get().Event.Emit(checkedEvent, e)
 		},
-		ops:       map[string]*gameOp{},
-		checkAlls: map[uint64]context.CancelFunc{},
+		ops:         map[string]*gameOp{},
+		checkAlls:   map[uint64]context.CancelFunc{},
+		remoteReads: map[uint64]context.CancelFunc{},
 	}
 }
 
@@ -350,12 +352,13 @@ func (s *SyncService) beginReplace() string {
 			return "確認中か転送中のゲームがあるので、保存できません。終わってからもう一度保存してください"
 		}
 	}
-	if s.remoteOps > 0 {
-		return "リモートのゲームを読み込んでいるところなので、保存できません。終わってからもう一度保存してください"
-	}
-	// 全ゲームの確認は、待つと接続先を直したいときに全ゲームの時間切れまで保存できないので、打ち切る。打ち切った確認は、
-	// endReplace が ops を消すので結果を返さない。確かめ直しは、保存の後にフロントが頼む
+	// 全ゲームの確認と取り込みの画面の一覧の読み込みは、待つと接続先を直したいときに時間切れまで保存できないので、打ち切る。
+	// 打ち切った確認は、endReplace が ops を消すので結果を返さない。確かめ直しは、保存の後にフロントが頼む。一覧は、取り込みの
+	// 画面を開き直したときに読み直す
 	for _, cancel := range s.checkAlls {
+		cancel()
+	}
+	for _, cancel := range s.remoteReads {
 		cancel()
 	}
 	for _, op := range s.ops {
@@ -382,28 +385,32 @@ func (s *SyncService) endReplace(c *cores, setup setupErrors) {
 	s.replacing = false
 }
 
-// beginRemote は、取り込みの画面にコアを貸す。接続情報か deviceName を用意できていなければ setup に、ほかの理由で貸せなければ
-// refused に文言を返す。貸したら、endRemote を呼ぶまで設定の保存を拒み、古い接続先のコアを使っている間に差し替えない。
-func (s *SyncService) beginRemote() (c cores, setup, refused string) {
+// beginRemoteRead は、取り込みの画面に、リモートを読むだけの操作のためにコアを貸す。接続情報か deviceName を用意できていなければ
+// setup に、ほかの理由で貸せなければ refused に文言を返す。貸したら、設定の保存と終了は cancel で打ち切り、終了は
+// endRemoteRead まで待つ。閉じた DB を読ませないため。
+func (s *SyncService) beginRemoteRead(cancel context.CancelFunc) (id uint64, c cores, setup, refused string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
-		return cores{}, "", "終了しているところです"
+		return 0, cores{}, "", "終了しているところです"
 	}
 	if s.replacing {
-		return cores{}, "", "設定を保存しているところです。保存が終わってからもう一度読み込んでください"
+		return 0, cores{}, "", "設定を保存しているところです。保存が終わってからもう一度読み込んでください"
 	}
 	if !s.setup.ok() {
-		return cores{}, setupMessage(s.setup), ""
+		return 0, cores{}, setupMessage(s.setup), ""
 	}
-	s.remoteOps++
-	return s.cores, "", ""
+	s.remoteReadSeq++
+	s.remoteReads[s.remoteReadSeq] = cancel
+	s.writers.Add(1)
+	return s.remoteReadSeq, s.cores, "", ""
 }
 
-func (s *SyncService) endRemote() {
+func (s *SyncService) endRemoteRead(id uint64) {
+	defer s.writers.Done()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.remoteOps--
+	delete(s.remoteReads, id)
 }
 
 // Transfer は、token が今の確認のものでなければ実行しない。確認し直した後に、古いダイアログから承認されたときに当たる。
@@ -483,6 +490,9 @@ func (s *SyncService) ServiceShutdown() error {
 	s.mu.Lock()
 	s.closed = true
 	for _, cancel := range s.checkAlls {
+		cancel()
+	}
+	for _, cancel := range s.remoteReads {
 		cancel()
 	}
 	for _, op := range s.ops {

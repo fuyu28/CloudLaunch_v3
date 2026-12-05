@@ -7,28 +7,34 @@
   let list = $state<RemoteGamesView | null>(null);
   let loading = $state(false);
   let selected = $state<Record<string, boolean>>({});
-  // loadSeq は、読み直した後に届いた古い応答で一覧を戻さないための番号。表示に使わないので $state にしない
-  let loadSeq = 0;
+  // pending は、読み込み中の呼び出し。画面を離れたら取り消し、Go の側で設定の保存を待たせる読み込みを残さない
+  let pending: ReturnType<typeof ImportService.RemoteGames> | null = null;
 
   async function load() {
-    const seq = ++loadSeq;
     loading = true;
     let v: RemoteGamesView;
     try {
-      v = await ImportService.RemoteGames();
+      pending = ImportService.RemoteGames();
+      v = await pending;
     } catch (e) {
       v = { setup: "", error: `リモートのゲームを読み込めませんでした: ${e}`, games: [], skipped: "" };
+    } finally {
+      pending = null;
     }
-    if (seq !== loadSeq) return;
     loading = false;
     list = v;
-    // 読み直した一覧にないゲームは、ほかの PC で削除されたか、取り込めなくなったゲームなので、チェックを外す
-    const ids = new Set(v.games?.map((g) => g.id) ?? []);
+    if (v.setup || v.error) return;
+    // 読み直した一覧にないゲームは、ほかの PC で削除されたか、取り込めなくなったゲームなので、チェックを外す。読めなかったときは
+    // 外さず、読み直せたときにチェックを残す
+    const ids = new Set(v.games.map((g) => g.id));
     selected = Object.fromEntries(Object.entries(selected).filter(([id, on]) => on && ids.has(id)));
   }
 
   // $effect で呼ぶと、load の中で読む selected が変わるたびに読み直すので、開いたときに 1 回だけ呼ぶ
-  onMount(load);
+  onMount(() => {
+    load();
+    return () => pending?.cancel();
+  });
 </script>
 
 <main>

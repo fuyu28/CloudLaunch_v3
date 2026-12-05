@@ -783,7 +783,7 @@ export class RemoteGameView {
 }
 
 /**
- * RemoteGamesView は、取り込めるリモートのゲームの一覧。Setup か Error があれば、Games を使わない。
+ * RemoteGamesView は、Setup か Error があれば Games を使わない。
  */
 export class RemoteGamesView {
     /**
