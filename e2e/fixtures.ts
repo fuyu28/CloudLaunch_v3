@@ -1,0 +1,299 @@
+// シナリオの準備と後片付け。一時フォルダに 2 つのデータの置き場所（PC A と PC B）を作ってシナリオ専用の R2 のバケットにつなぎ、
+// e2e のビルドの GUI を起動して CDP で操作する。後片付けは、シナリオが落ちても Playwright が走らせる。
+import { test as base, chromium, type Browser, type Page, type TestInfo } from "@playwright/test";
+import { execFile, spawn, type ChildProcess } from "node:child_process";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { promisify } from "node:util";
+
+const execFileAsync = promisify(execFile);
+const root = path.resolve(import.meta.dirname, "..");
+const cliPath = path.join(root, "bin", "cloudlaunch-cli.exe");
+const guiPath = path.join(root, "bin", "e2e", "cloudlaunch-gui.exe");
+
+// 1x1 の PNG。metasync は画像を読んで寸法を確かめるので、ダミーでも正しい PNG にする
+const dummyPng = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+  "base64",
+);
+
+type Remote = { endpoint: string; bucket: string };
+
+// remoteFromEnv は、ふだんの置き場所に保存したバケットと同じなら止める。シナリオはふだんの資格情報で動くので、バケットを
+// 取り違えると、権限では止まらずに本番のバケットへダミーのゲームを書き込むため。
+async function remoteFromEnv(): Promise<Remote> {
+  const endpoint = process.env.CLOUDLAUNCH_E2E_ENDPOINT ?? "";
+  const bucket = process.env.CLOUDLAUNCH_E2E_BUCKET ?? "";
+  if (endpoint === "" || bucket === "") {
+    throw new Error(
+      ".env に CLOUDLAUNCH_E2E_ENDPOINT と CLOUDLAUNCH_E2E_BUCKET を書いてください。シナリオはふだんのバケットを使わず、専用のバケットにつなぎます",
+    );
+  }
+  // --data-dir を付けないので、ふだんの置き場所を読む。接続情報が未設定でも config show は通り、バケットは「-」になる
+  const { stdout } = await execFileAsync(cliPath, ["config", "show"]);
+  const usual = /^バケット: (.*)$/m.exec(stdout)?.[1]?.trim();
+  if (usual === bucket) {
+    throw new Error(
+      `CLOUDLAUNCH_E2E_BUCKET（${bucket}）が、ふだん使うバケットと同じです。シナリオ専用のバケットを指定してください`,
+    );
+  }
+  return { endpoint, bucket };
+}
+
+async function freePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const server = createServer();
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      const address = server.address();
+      server.close(() => (typeof address === "object" && address ? resolve(address.port) : reject(new Error("no port"))));
+    });
+  });
+}
+
+// WebView2 は GUI の子プロセスで動くので、GUI だけを止めると残ることがある。プロセスのツリーごと止める
+async function killTree(proc: ChildProcess): Promise<void> {
+  if (proc.pid === undefined || proc.exitCode !== null) return;
+  await execFileAsync("taskkill", ["/PID", String(proc.pid), "/T", "/F"]).catch(() => {});
+}
+
+type Gui = { proc: ChildProcess; spawnError?: Error; browser?: Browser; page?: Page };
+
+export class PC {
+  readonly localAppData: string;
+  readonly dataDir: string;
+  private readonly guis: Gui[] = [];
+  private readonly clis = new Set<ChildProcess>();
+
+  private constructor(
+    readonly name: string,
+    readonly dir: string,
+  ) {
+    this.localAppData = path.join(dir, "LocalAppData");
+    // GUI は LOCALAPPDATA の下の CloudLaunch を置き場所にするので、CLI も同じ場所に向ける
+    this.dataDir = path.join(this.localAppData, "CloudLaunch");
+  }
+
+  static async create(name: string, remote: Remote): Promise<PC> {
+    const pc = new PC(name, await mkdtemp(path.join(tmpdir(), `cloudlaunch-e2e-${name}-`)));
+    // ここで落ちると fixture の後片付けに渡らないので、作った一時フォルダは自分で消す
+    try {
+      await mkdir(pc.dataDir, { recursive: true });
+      // アクセスキーは渡さず、保存してある資格情報を使う。資格情報は置き場所によらず 1 件なので、入れるとふだんのものを書き換える
+      await pc.cli("config", "remote", "--endpoint", remote.endpoint, "--bucket", remote.bucket, "--region", "auto");
+      await pc.cli("config", "device-name", "--name", `e2e-${name}`);
+    } catch (e) {
+      await rm(pc.dir, { recursive: true, force: true });
+      throw e;
+    }
+    return pc;
+  }
+
+  // テストが時間切れで打ち切られても CLI は止まらず、同期ロックと DB を持ったまま後片付けを邪魔するので、上限を設け、
+  // 動いているものを覚えておいて後片付けで止める
+  async cli(...args: string[]): Promise<string> {
+    return new Promise((resolve, reject) => {
+      const child = execFile(
+        cliPath,
+        [...args, "--data-dir", this.dataDir],
+        { timeout: 120_000 },
+        (err, stdout, stderr) => {
+          this.clis.delete(child);
+          if (err) {
+            reject(new Error(`PC ${this.name}: cloudlaunch-cli ${args.join(" ")} が失敗しました: ${stderr || err.message}`));
+          } else {
+            resolve(stdout);
+          }
+        },
+      );
+      this.clis.add(child);
+    });
+  }
+
+  async stopClis(): Promise<void> {
+    for (const child of this.clis) await killTree(child);
+    this.clis.clear();
+  }
+
+  async launch(): Promise<Page> {
+    const port = await freePort();
+    const proc = spawn(guiPath, [], {
+      env: { ...process.env, LOCALAPPDATA: this.localAppData, CLOUDLAUNCH_E2E_CDP_PORT: String(port) },
+      stdio: "ignore",
+    });
+    // つなぐ途中で落ちても closeGuis が止められるよう、起動した時点で覚える。exe がなくて起動できないと spawn は
+    // error を出し、受けないと Playwright のワーカーごと落ちる
+    const gui: Gui = { proc };
+    proc.once("error", (e) => (gui.spawnError = e));
+    this.guis.push(gui);
+    gui.browser = await this.connect(port, gui);
+    const context = gui.browser.contexts()[0];
+    if (!context) throw new Error(`PC ${this.name}: GUI の WebView2 に画面がありません`);
+    gui.page = context.pages()[0] ?? (await context.waitForEvent("page"));
+    return gui.page;
+  }
+
+  // GUI が開くまでデバッグポートにつなぎ直す。GUI が先に終わったら、待たずに gui.log を見るよう伝える
+  private async connect(port: number, gui: Gui): Promise<Browser> {
+    const deadline = Date.now() + 30_000;
+    for (;;) {
+      if (gui.spawnError) {
+        throw new Error(`PC ${this.name}: GUI を起動できません。mise run e2e でビルドしてから走らせてください: ${gui.spawnError.message}`);
+      }
+      if (gui.proc.exitCode !== null) {
+        throw new Error(`PC ${this.name}: GUI が終了しました（終了コード ${gui.proc.exitCode}）。${this.logPath()} を見てください`);
+      }
+      try {
+        return await chromium.connectOverCDP(`http://127.0.0.1:${port}`, { timeout: 2_000 });
+      } catch (e) {
+        if (Date.now() > deadline) {
+          throw new Error(`PC ${this.name}: GUI のデバッグポート ${port} につながりません。e2e のビルドか確かめてください: ${e}`);
+        }
+        await new Promise((r) => setTimeout(r, 300));
+      }
+    }
+  }
+
+  logPath(): string {
+    return path.join(this.dataDir, "logs", "gui.log");
+  }
+
+  async log(): Promise<string> {
+    return readFile(this.logPath(), "utf8").catch(() => "");
+  }
+
+  async closeGuis(testInfo: TestInfo): Promise<void> {
+    const failed = testInfo.status !== testInfo.expectedStatus;
+    for (const [i, gui] of this.guis.entries()) {
+      if (failed) {
+        await gui.page?.screenshot({ path: testInfo.outputPath(`${this.name}-${i}.png`) }).catch(() => {});
+      }
+      await gui.browser?.close().catch(() => {});
+      await killTree(gui.proc);
+    }
+    this.guis.length = 0;
+  }
+
+  async dispose(testInfo: TestInfo): Promise<void> {
+    await this.stopClis();
+    await this.closeGuis(testInfo);
+    // closeGuis は games の後片付けからも呼ばれるので、ログは置き場所を消す直前に 1 回だけ添付する
+    if (testInfo.status !== testInfo.expectedStatus) {
+      await testInfo.attach(`${this.name}-gui.log`, { body: await this.log(), contentType: "text/plain" });
+    }
+    // WebView2 のプロセスが止まりきるまで、フォルダのファイルが開いたままのことがあるので、何度か消し直す
+    await rm(this.dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
+  }
+}
+
+export type DummyGame = { id: string; title: string };
+
+type GameFiles = { saveDir: string; exe: string };
+
+// Games は、シナリオで作ったダミーのゲームを覚えておき、後片付けでリモートから消す。消すときは、最後にタイトルを
+// 変えた PC から消す。game delete --remote は、その PC の登録のタイトルを --confirm-title で確かめるため。
+export class Games {
+  private readonly games: { game: DummyGame; owner: PC }[] = [];
+  private readonly files = new Map<string, GameFiles>();
+
+  private async makeFiles(pc: PC, game: string, saves: Record<string, string>): Promise<GameFiles> {
+    const dir = path.join(pc.dir, "games", game);
+    const saveDir = path.join(dir, "save");
+    const exe = path.join(dir, "game", "Dummy.exe");
+    await mkdir(saveDir, { recursive: true });
+    await mkdir(path.dirname(exe), { recursive: true });
+    // 実行中かどうかの確かめは、登録した実行ファイルがあることを前提にするので、中身のないファイルを置く
+    await writeFile(exe, "");
+    for (const [name, body] of Object.entries(saves)) await writeFile(path.join(saveDir, name), body);
+    return { saveDir, exe };
+  }
+
+  async add(pc: PC, opts: { title: string; saves: Record<string, string> }): Promise<DummyGame> {
+    const key = `${pc.name}-${this.games.length}`;
+    const files = await this.makeFiles(pc, key, opts.saves);
+    const out = await pc.cli("game", "add", "--title", opts.title, "--save-dir", files.saveDir, "--exe", files.exe);
+    const game = { id: out.split(/\r?\n/)[0].trim(), title: opts.title };
+    this.games.push({ game, owner: pc });
+    this.files.set(`${pc.name}/${game.id}`, files);
+    return game;
+  }
+
+  // prepareImport は、取り込むときに入れる空のセーブフォルダとダミーの exe を、取り込む PC に作る
+  async prepareImport(pc: PC, game: DummyGame): Promise<GameFiles> {
+    const files = await this.makeFiles(pc, `${pc.name}-${game.id}`, {});
+    this.files.set(`${pc.name}/${game.id}`, files);
+    return files;
+  }
+
+  async importTo(pc: PC, game: DummyGame): Promise<void> {
+    const files = await this.prepareImport(pc, game);
+    await pc.cli("game", "import", "--game", game.id, "--save-dir", files.saveDir, "--exe", files.exe);
+  }
+
+  async rename(pc: PC, game: DummyGame, title: string): Promise<void> {
+    await pc.cli("game", "edit", "--game", game.id, "--title", title);
+    game.title = title;
+    const entry = this.games.find((g) => g.game.id === game.id);
+    if (entry) entry.owner = pc;
+  }
+
+  async setImage(pc: PC, game: DummyGame): Promise<void> {
+    const file = path.join(pc.dir, `${game.id}.png`);
+    await writeFile(file, dummyPng);
+    await pc.cli("game", "set-image", "--game", game.id, "--file", file);
+  }
+
+  saveDir(pc: PC, game: DummyGame): string {
+    const files = this.files.get(`${pc.name}/${game.id}`);
+    if (!files) throw new Error(`PC ${pc.name} に ${game.title} のファイルを作っていません`);
+    return files.saveDir;
+  }
+
+  // 消せなかったゲームがあれば、全部を試してからまとめてエラーにする。テストが通っても、後片付けの失敗として落とす
+  async removeAll(): Promise<void> {
+    const errors: string[] = [];
+    for (const { game, owner } of this.games) {
+      await owner
+        .cli("game", "delete", "--game", game.id, "--remote", "--confirm-title", game.title)
+        .catch((e) => errors.push(`${game.id}（${game.title}）: ${e}`));
+    }
+    if (errors.length > 0) throw new Error(`リモートからダミーのゲームを消せませんでした:\n${errors.join("\n")}`);
+  }
+}
+
+type Fixtures = { remote: Remote; pcA: PC; pcB: PC; games: Games };
+
+export const test = base.extend<Fixtures>({
+  remote: async ({}, use) => {
+    await use(await remoteFromEnv());
+  },
+  pcA: async ({ remote }, use, testInfo) => {
+    const pc = await PC.create("A", remote);
+    await use(pc);
+    await pc.dispose(testInfo);
+  },
+  pcB: async ({ remote }, use, testInfo) => {
+    const pc = await PC.create("B", remote);
+    await use(pc);
+    await pc.dispose(testInfo);
+  },
+  // 打ち切られたシナリオの CLI や開いたままの GUI は、後片付けの CLI と同じ置き場所と同期ロックを使うので、先に止めてから消す
+  games: async ({ pcA, pcB }, use, testInfo) => {
+    const games = new Games();
+    await use(games);
+    for (const pc of [pcA, pcB]) {
+      await pc.stopClis();
+      await pc.closeGuis(testInfo);
+    }
+    await games.removeAll();
+  },
+});
+
+export { expect } from "@playwright/test";
+
+export async function openGame(page: Page, title: string): Promise<void> {
+  await page.locator("button.card", { hasText: title }).click();
+  await page.getByRole("heading", { name: title }).waitFor();
+}

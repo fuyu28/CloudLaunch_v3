@@ -136,7 +136,8 @@ func (s *Settings) SavedRemote(ctx context.Context) (SavedRemote, error) {
 }
 
 // SaveRemote は、資格情報を書いてから DB の設定を書く。2 つは 1 つのトランザクションにできないので、DB の書き込みに失敗すると、
-// 新しい資格情報と古い DB の設定が残る。そのときはエラーを返し、もう一度保存すれば揃う。
+// 新しい資格情報と古い DB の設定が残る。そのときはエラーを返し、もう一度保存すれば揃う。シークレットが空なら、保存してある
+// 資格情報をそのまま使い、資格情報には書き込まない。
 func (s *Settings) SaveRemote(ctx context.Context, in RemoteInput) error {
 	endpoint := strings.TrimSpace(in.Endpoint)
 	region := strings.TrimSpace(in.Region)
@@ -153,7 +154,10 @@ func (s *Settings) SaveRemote(ctx context.Context, in RemoteInput) error {
 	if cred.AccessKeyID == "" {
 		return fmt.Errorf("%w: empty access key ID", ErrInvalidSettings)
 	}
-	if cred.SecretAccessKey == "" {
+	// 資格情報は置き場所によらず PC で 1 件なので、変えないときに書き直すと、読んでから書くまでの間に別の置き場所から
+	// 保存した資格情報を古い値で戻してしまう
+	keepCredential := cred.SecretAccessKey == ""
+	if keepCredential {
 		saved, ok, err := s.cfg.Credentials.Credential()
 		if err != nil {
 			return fmt.Errorf("read credential: %w", err)
@@ -165,10 +169,7 @@ func (s *Settings) SaveRemote(ctx context.Context, in RemoteInput) error {
 		if saved.AccessKeyID != cred.AccessKeyID {
 			return fmt.Errorf("%w: secret access key is required when the access key ID changes", ErrInvalidSettings)
 		}
-		cred.SecretAccessKey = saved.SecretAccessKey
-	}
-
-	if err := s.cfg.Credentials.SetCredential(cred); err != nil {
+	} else if err := s.cfg.Credentials.SetCredential(cred); err != nil {
 		return fmt.Errorf("write credential: %w", err)
 	}
 	if err := s.cfg.Local.SetSettings(ctx, map[string]string{keyEndpoint: endpoint, keyRegion: region, keyBucket: bucket}); err != nil {

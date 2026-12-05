@@ -404,6 +404,27 @@ func TestSaveRemoteFailure(t *testing.T) {
 		AccessKeyID: "new-key", SecretAccessKey: "new-secret",
 	}
 
+	t.Run("3章/接続情報/アクセスキー ID が同じでシークレットが空なら、資格情報を書き直さない", func(t *testing.T) {
+		f := newFixture(t)
+		save(t, f, savedInput)
+		f.creds.writeErr = errInjected
+		in := savedInput
+		in.Bucket, in.SecretAccessKey = "new-bucket", ""
+
+		if err := f.settings.SaveRemote(ctx, in); err != nil {
+			t.Fatalf("SaveRemote: %v", err)
+		}
+		got, err := f.settings.Remote(ctx)
+		if err != nil {
+			t.Fatalf("Remote: %v", err)
+		}
+		want := savedRemote
+		want.Bucket = "new-bucket"
+		if diff := cmp.Diff(want, got); diff != "" {
+			t.Errorf("Remote (-want +got):\n%s", diff)
+		}
+	})
+
 	t.Run("3章/接続情報/資格情報の書き込みに失敗したら、DB の設定を変えない", func(t *testing.T) {
 		f := newFixture(t)
 		save(t, f, savedInput)
