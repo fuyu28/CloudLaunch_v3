@@ -111,11 +111,13 @@
   // runCheck と pick は、取り込みの間は何もしない。取り込みの応答の欄ごとのエラーを、古い検査の応答で戻さないため
   async function runCheck(gameId: string, field: CheckField) {
     if (busy) return;
-    touched[gameId] = { ...touched[gameId], [field]: true };
     const seq = (checkSeqs[gameId] = (checkSeqs[gameId] ?? 0) + 1);
     try {
       const c = await ImportService.CheckRow($state.snapshot(rows[gameId]));
       if (seq !== checkSeqs[gameId]) return;
+      // touched は応答と一緒に立てる。呼ぶ前に立てると、前の検査の古い結果が離れた瞬間に出て画面の高さが変わり、
+      // 押しているボタンがずれて押下が失われる（#201）
+      touched[gameId] = { ...touched[gameId], [field]: true };
       checks[gameId] = c;
       checkError = "";
     } catch (e) {

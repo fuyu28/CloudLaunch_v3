@@ -90,12 +90,14 @@
   // 欄を無効にするだけでは、フォーカスのある欄が無効になったときの blur で呼ばれうるので、ここでも止める
   async function runCheck(field: CheckField) {
     if (busy) return;
-    touched[field] = true;
     const seq = ++checkSeq;
     try {
       const f = $state.snapshot(form);
       const c = await (editGameId ? GameService.CheckEdit(f) : GameService.CheckForm(f));
       if (seq !== checkSeq) return;
+      // touched は応答と一緒に立てる。呼ぶ前に立てると、前の検査の古い結果が離れた瞬間に出て画面の高さが変わり、
+      // 押しているボタンがずれて押下が失われる（#201）
+      touched[field] = true;
       check = c;
       checkError = "";
     } catch (e) {
