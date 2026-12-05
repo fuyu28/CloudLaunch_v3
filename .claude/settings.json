@@ -1,8 +1,24 @@
 {
   "permissions": {
     "allow": [
-      "Bash(mise run:*)",
-      "PowerShell(mise run:*)"
+      "Bash(mise run e2e:*)",
+      "Bash(mise run check:*)",
+      "Bash(mise run lint:*)",
+      "Bash(mise run test:*)",
+      "Bash(mise run front:*)",
+      "Bash(mise run cli-build:*)",
+      "Bash(mise run gui-build:*)",
+      "Bash(mise run gui-build-e2e:*)",
+      "Bash(mise run gui-bindings:*)",
+      "PowerShell(mise run e2e:*)",
+      "PowerShell(mise run check:*)",
+      "PowerShell(mise run lint:*)",
+      "PowerShell(mise run test:*)",
+      "PowerShell(mise run front:*)",
+      "PowerShell(mise run cli-build:*)",
+      "PowerShell(mise run gui-build:*)",
+      "PowerShell(mise run gui-build-e2e:*)",
+      "PowerShell(mise run gui-bindings:*)"
     ]
   }
 }
