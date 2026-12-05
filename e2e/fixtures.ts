@@ -49,7 +49,6 @@ async function killTree(proc: ChildProcess): Promise<void> {
   await execFileAsync("taskkill", ["/PID", String(proc.pid), "/T", "/F"]).catch(() => {});
 }
 
-// browser と page は、つなぎ終えるまで空のままにする
 type Gui = { proc: ChildProcess; spawnError?: Error; browser?: Browser; page?: Page };
 
 export class PC {
@@ -278,7 +277,6 @@ export const test = base.extend<Fixtures>({
 
 export { expect } from "@playwright/test";
 
-// openGame は、ホームのカードからゲームの詳細の画面に移る
 export async function openGame(page: Page, title: string): Promise<void> {
   await page.locator("button.card", { hasText: title }).click();
   await page.getByRole("heading", { name: title }).waitFor();
