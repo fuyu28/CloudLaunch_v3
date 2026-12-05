@@ -220,10 +220,16 @@ export class Games {
     return game;
   }
 
-  async importTo(pc: PC, game: DummyGame): Promise<void> {
+  // prepareImport は、取り込むときに入れる空のセーブフォルダとダミーの exe を、取り込む PC に作る
+  async prepareImport(pc: PC, game: DummyGame): Promise<GameFiles> {
     const files = await this.makeFiles(pc, `${pc.name}-${game.id}`, {});
-    await pc.cli("game", "import", "--game", game.id, "--save-dir", files.saveDir, "--exe", files.exe);
     this.files.set(`${pc.name}/${game.id}`, files);
+    return files;
+  }
+
+  async importTo(pc: PC, game: DummyGame): Promise<void> {
+    const files = await this.prepareImport(pc, game);
+    await pc.cli("game", "import", "--game", game.id, "--save-dir", files.saveDir, "--exe", files.exe);
   }
 
   async rename(pc: PC, game: DummyGame, title: string): Promise<void> {
