@@ -42,7 +42,7 @@
     <h1>リモートのゲームを取り込む</h1>
     <button onclick={back}>← 戻る</button>
   </div>
-  <!-- replace で移り、どちらの画面から戻ってもホームに戻るようにする -->
+  <!-- push にすると、登録と取り込みの画面が履歴に積まれ、戻ったときに使っていないほうの画面が開く -->
   <p class="switch"><button onclick={() => swap("/new")}>新しく登録する</button></p>
 
   <section>

@@ -195,7 +195,7 @@
     <button disabled={busy || choosingLegacy} onclick={close}>← 戻る</button>
   </div>
   {#if !editGameId && !gameId}
-    <!-- replace で移り、どちらの画面から戻ってもホームに戻るようにする -->
+    <!-- push にすると、登録と取り込みの画面が履歴に積まれ、戻ったときに使っていないほうの画面が開く -->
     <p class="switch">
       <button disabled={busy} onclick={() => swap("/import")}>リモートにあるゲームを取り込む</button>
     </p>
