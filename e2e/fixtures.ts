@@ -56,6 +56,7 @@ export class PC {
   readonly localAppData: string;
   readonly dataDir: string;
   private readonly guis: Gui[] = [];
+  private readonly clis = new Set<ChildProcess>();
 
   private constructor(
     readonly name: string,
@@ -81,14 +82,30 @@ export class PC {
     return pc;
   }
 
+  // テストが時間切れで打ち切られても CLI は止まらず、同期ロックと DB を持ったまま後片付けを邪魔するので、上限を設け、
+  // 動いているものを覚えておいて後片付けで止める
   async cli(...args: string[]): Promise<string> {
-    try {
-      const { stdout } = await execFileAsync(cliPath, [...args, "--data-dir", this.dataDir]);
-      return stdout;
-    } catch (e) {
-      const err = e as { stderr?: string; message: string };
-      throw new Error(`PC ${this.name}: cloudlaunch-cli ${args.join(" ")} が失敗しました: ${err.stderr || err.message}`);
-    }
+    return new Promise((resolve, reject) => {
+      const child = execFile(
+        cliPath,
+        [...args, "--data-dir", this.dataDir],
+        { timeout: 120_000 },
+        (err, stdout, stderr) => {
+          this.clis.delete(child);
+          if (err) {
+            reject(new Error(`PC ${this.name}: cloudlaunch-cli ${args.join(" ")} が失敗しました: ${stderr || err.message}`));
+          } else {
+            resolve(stdout);
+          }
+        },
+      );
+      this.clis.add(child);
+    });
+  }
+
+  async stopClis(): Promise<void> {
+    for (const child of this.clis) await killTree(child);
+    this.clis.clear();
   }
 
   async launch(): Promise<Page> {
@@ -151,6 +168,7 @@ export class PC {
   }
 
   async dispose(testInfo: TestInfo): Promise<void> {
+    await this.stopClis();
     await this.closeGuis(testInfo);
     // closeGuis は games の後片付けからも呼ばれるので、ログは置き場所を消す直前に 1 回だけ添付する
     if (testInfo.status !== testInfo.expectedStatus) {
@@ -246,12 +264,14 @@ export const test = base.extend<Fixtures>({
     await use(pc);
     await pc.dispose(testInfo);
   },
-  // GUI が開いたままだと、後片付けの CLI と同じ置き場所を同時に使うので、先に閉じてから消す
+  // 打ち切られたシナリオの CLI や開いたままの GUI は、後片付けの CLI と同じ置き場所と同期ロックを使うので、先に止めてから消す
   games: async ({ pcA, pcB }, use, testInfo) => {
     const games = new Games();
     await use(games);
-    await pcA.closeGuis(testInfo);
-    await pcB.closeGuis(testInfo);
+    for (const pc of [pcA, pcB]) {
+      await pc.stopClis();
+      await pc.closeGuis(testInfo);
+    }
     await games.removeAll();
   },
 });
