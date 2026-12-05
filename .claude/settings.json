@@ -10,6 +10,8 @@
       "Bash(mise run gui-build:*)",
       "Bash(mise run gui-build-e2e:*)",
       "Bash(mise run gui-bindings:*)",
+      "Bash(mise run fmt:*)",
+      "Bash(mise run spec-ids:*)",
       "PowerShell(mise run e2e:*)",
       "PowerShell(mise run check:*)",
       "PowerShell(mise run lint:*)",
@@ -18,7 +20,9 @@
       "PowerShell(mise run cli-build:*)",
       "PowerShell(mise run gui-build:*)",
       "PowerShell(mise run gui-build-e2e:*)",
-      "PowerShell(mise run gui-bindings:*)"
+      "PowerShell(mise run gui-bindings:*)",
+      "PowerShell(mise run fmt:*)",
+      "PowerShell(mise run spec-ids:*)"
     ]
   }
 }
