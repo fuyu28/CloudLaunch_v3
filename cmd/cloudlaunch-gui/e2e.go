@@ -1,0 +1,34 @@
+// シナリオ（e2e/）から GUI を操作するための、WebView2 のデバッグポートの設定。e2e のタグを付けたビルドでだけ効く。
+package main
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strconv"
+
+	"github.com/wailsapp/wails/v3/pkg/application"
+)
+
+// windowsOptions は、e2e のビルドで環境変数 CLOUDLAUNCH_E2E_CDP_PORT があるときだけ、そのポートで WebView2 のデバッグポートを開く。
+// Wails は起動時に WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS を空にするので、環境変数ではなく AdditionalBrowserArgs で渡す。
+// ユーザーデータのフォルダも置き場所の中に移す。既定の %APPDATA% のフォルダを 2 つの GUI で共有すると、2 つ目の GUI は
+// 1 つ目のブラウザのプロセスにつながり、渡したデバッグポートが効かないため。
+//
+// 処理をタグのファイルに置かないのは、golangci-lint がタグなしで解析するためである。e2eBuild が偽なら、コンパイラが分岐ごと消す。
+func windowsOptions(dir string) (application.WindowsOptions, error) {
+	if !e2eBuild {
+		return application.WindowsOptions{}, nil
+	}
+	port := os.Getenv("CLOUDLAUNCH_E2E_CDP_PORT")
+	if port == "" {
+		return application.WindowsOptions{}, nil
+	}
+	if _, err := strconv.ParseUint(port, 10, 16); err != nil {
+		return application.WindowsOptions{}, fmt.Errorf("CLOUDLAUNCH_E2E_CDP_PORT must be a port number: %q", port)
+	}
+	return application.WindowsOptions{
+		AdditionalBrowserArgs: []string{"--remote-debugging-port=" + port},
+		WebviewUserDataPath:   filepath.Join(dir, "webview"),
+	}, nil
+}

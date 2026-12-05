@@ -63,6 +63,10 @@ func runApp(dir, logPath string, logFile *os.File) error {
 	if _, err := fs.Stat(assets, "frontend/dist/index.html"); err != nil {
 		return errors.New("フロントをビルドしていません。mise run gui-build でビルドしてください")
 	}
+	winOpts, err := windowsOptions(dir)
+	if err != nil {
+		return err
+	}
 	ctx := context.Background()
 	logger := slog.New(slog.NewTextHandler(logFile, nil))
 
@@ -90,7 +94,8 @@ func runApp(dir, logPath string, logFile *os.File) error {
 	games := &GameService{store: s, meta: images, logger: logger}
 	syncs := newSyncService(c, logger, setup)
 	app := application.New(application.Options{
-		Name: "CloudLaunch",
+		Name:    "CloudLaunch",
+		Windows: winOpts,
 		Services: []application.Service{
 			application.NewService(&HomeService{store: s, sync: syncs, images: images, banner: recoverBanner(err, logPath)}),
 			application.NewService(syncs),

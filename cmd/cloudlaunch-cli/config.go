@@ -19,9 +19,12 @@ import (
 	"github.com/fuyu28/CloudLaunch_v3/internal/store"
 )
 
-func openSettings(ctx context.Context, name string, args []string) (*settings.Settings, *store.Store, error) {
+func openSettings(ctx context.Context, name string, args []string, addFlags func(*flag.FlagSet)) (*settings.Settings, *store.Store, error) {
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
 	dataDir := addDataDirFlag(fs)
+	if addFlags != nil {
+		addFlags(fs)
+	}
 	if err := fs.Parse(args); err != nil {
 		return nil, nil, err
 	}
@@ -104,12 +107,21 @@ func (p prompter) askSecret(label string, saved bool) (string, error) {
 }
 
 // configRemote は、全部を尋ね終えてから SaveRemote でまとめて検証して保存する。何も変えなければ保存しない。
+// --endpoint か --bucket を渡すと尋ねずに保存する。
 func configRemote(ctx context.Context, args []string, stdout io.Writer) error {
-	set, s, err := openSettings(ctx, "config remote", args)
+	var flags settings.RemoteInput
+	set, s, err := openSettings(ctx, "config remote", args, func(fs *flag.FlagSet) {
+		fs.StringVar(&flags.Endpoint, "endpoint", "", "エンドポイント。--endpoint か --bucket を渡すと、尋ねずに保存する")
+		fs.StringVar(&flags.Bucket, "bucket", "", "バケット")
+		fs.StringVar(&flags.Region, "region", "", "Region（R2 は auto）")
+	})
 	if err != nil {
 		return err
 	}
 	defer func() { _ = s.Close() }()
+	if flags.Endpoint != "" || flags.Bucket != "" {
+		return configRemoteFromFlags(ctx, set, flags, stdout)
+	}
 	p, err := newPrompter(stdout)
 	if err != nil {
 		return err
@@ -153,14 +165,47 @@ func configRemote(ctx context.Context, args []string, stdout io.Writer) error {
 	return err
 }
 
+// configRemoteFromFlags は、渡さなかったフラグの項目を今の値のままにする。アクセスキーはフラグで受け取らず、保存してあるものを
+// 使う。コマンドラインの引数はシェルの履歴やプロセスの一覧に残るので、シークレットは対話でだけ入れる。
+func configRemoteFromFlags(ctx context.Context, set *settings.Settings, flags settings.RemoteInput, stdout io.Writer) error {
+	saved, err := set.SavedRemote(ctx)
+	if err != nil {
+		return err
+	}
+	if saved.AccessKeyID == "" || !saved.HasSecret {
+		return errors.New("アクセスキーが保存されていません。先に、フラグを付けずに config remote を端末から実行してください")
+	}
+	in := settings.RemoteInput{Endpoint: saved.Endpoint, Bucket: saved.Bucket, Region: saved.Region, AccessKeyID: saved.AccessKeyID}
+	for _, f := range []struct{ src, dst *string }{{&flags.Endpoint, &in.Endpoint}, {&flags.Bucket, &in.Bucket}, {&flags.Region, &in.Region}} {
+		if *f.src != "" {
+			*f.dst = *f.src
+		}
+	}
+	if err := set.SaveRemote(ctx, in); err != nil {
+		return err
+	}
+	_, err = fmt.Fprintln(stdout, "保存しました")
+	return err
+}
+
 // configDeviceName は、何も変えなければ保存しない。保存していないときに出したホスト名を Enter だけで書くと、ホスト名を変えても
-// 古い名前が残るため。
+// 古い名前が残るため。--name を渡すと尋ねずに保存する。
 func configDeviceName(ctx context.Context, args []string, stdout io.Writer) error {
-	set, s, err := openSettings(ctx, "config device-name", args)
+	var flagName string
+	set, s, err := openSettings(ctx, "config device-name", args, func(fs *flag.FlagSet) {
+		fs.StringVar(&flagName, "name", "", "deviceName。渡すと、尋ねずに保存する")
+	})
 	if err != nil {
 		return err
 	}
 	defer func() { _ = s.Close() }()
+	if flagName != "" {
+		if err := set.SaveDeviceName(ctx, flagName); err != nil {
+			return err
+		}
+		_, err = fmt.Fprintln(stdout, "保存しました")
+		return err
+	}
 	p, err := newPrompter(stdout)
 	if err != nil {
 		return err
@@ -187,7 +232,7 @@ func configDeviceName(ctx context.Context, args []string, stdout io.Writer) erro
 
 // configShow は、シークレットを出さず、保存してあるかだけを出す。
 func configShow(ctx context.Context, args []string, stdout io.Writer) error {
-	set, s, err := openSettings(ctx, "config show", args)
+	set, s, err := openSettings(ctx, "config show", args, nil)
 	if err != nil {
 		return err
 	}

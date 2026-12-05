@@ -52,6 +52,7 @@ internal/settings/     R2 の接続情報と deviceName の読み書き（仕様
 internal/store/        SQLite（goose の migration を含む）
 internal/objstore/     S3 互換オブジェクトストアのクライアント
 internal/platform/     OS 固有の処理（PC 全体の同期ロックに使うファイルロック、reparse point の検出、プロセス検出、資格情報の置き場所）
+e2e/                   GUI の実機のシナリオ（Playwright Test）。e2e のビルドの GUI と CLI を、一時フォルダの置き場所とシナリオ専用の R2 のバケットで動かす
 ```
 
 - 理由: `docs/adr/2026-10-23_00-30_package-structure.md`・`docs/adr/2026-10-23_00-30_remote-object-store.md`・`docs/adr/2026-10-23_00-30_db-migration-goose.md`・`docs/adr/2026-11-04_15-21_sync-lock.md`（synclock を作らない）・`docs/adr/2026-11-16_23-47_game-sync-orchestration.md`（gamesync）・`docs/adr/2026-11-18_22-15_settings-connection.md`（settings）
@@ -94,6 +95,7 @@ internal/platform/     OS 固有の処理（PC 全体の同期ロックに使う
 - migration のテスト: 空の DB に最後まで適用できること
 - platform のテスト: 実装したあとで書く。Windows の振る舞いは Windows の CI で確かめる
 - CI のテストは Ubuntu・Windows とも `-race` で走らせる
+- GUI のシナリオ: `e2e/` の Playwright Test。e2e のビルドの GUI を CDP で操作し、画面（DOM）・`gui.log`・CLI の出力で判定する。手元の Windows で `mise run e2e` で走らせ、CI には入れない。ケース名は「画面や流れ/確かめること」にする（`docs/adr/2026-12-05_23-24_gui-e2e-scenarios.md`）
 - ここにない種類（CLI の E2E、プロパティベーステスト、ベンチマークなど）は、必要になったら PR で足す
 
 ## 開発環境
@@ -101,6 +103,7 @@ internal/platform/     OS 固有の処理（PC 全体の同期ロックに使う
 - lefthook を選んだ理由: `docs/adr/2026-10-23_00-30_git-hooks-lefthook.md`
 - ツールのバージョンは `mise.toml` で固定する。clone したら `mise install` と `lefthook install` を実行する
 - よく使うコマンドは `mise.toml` のタスクにまとめてある（一覧は `mise tasks`）。PR を出す前は `mise run check` で、CI と同じ組み合わせ（フォーマットの確認、両方の GOOS のリント、テスト、フロントの型検査とビルド）を確かめる。objstore の契約テストは `mise run test-contract` で、versitygw を立てるところから行う
+- GUI のシナリオは `mise run e2e` で、e2e のビルド（`bin/e2e/`）から走らせる。`mise run e2e -- tests/startup-check.spec.ts` のように、引数は Playwright Test に渡る。R2 にシナリオ専用のバケットを作り、`.env` に `CLOUDLAUNCH_E2E_ENDPOINT`・`CLOUDLAUNCH_E2E_BUCKET` を書いておく。アクセスキーは、`config remote` で保存してあるものを使う。ランナーは bun ではなく node で動く（bun では Playwright の CDP の接続が動かない）
 - GUI は `mise run gui` でビルドして起動する。Go のサービスやイベントを変えたら `mise run gui-bindings` でバインディングを生成し直してコミットする。Linux では、wails3 のインストールと GUI のビルドに GTK4 版の WebKitGTK（Ubuntu では `libgtk-4-dev`・`libwebkitgtk-6.0-dev`）が、日本語の表示にフォント（`fonts-noto-cjk`）が要る
 - リント（`.golangci.yml`）は、Wails の cgo を使わない実装（`purego` のタグ）で GUI のコードを型検査する。WebKitGTK のない CI の Ubuntu でも、Linux 向けの GUI のコードを検査するためである。CI の Ubuntu のテストは GUI のパッケージを外す。テストに `purego` を付けると、標準ライブラリの crypto もアセンブリのない実装に変わるためである（`docs/adr/2026-11-17_01-30_gui-skeleton.md`）
 - アプリ（CLI と GUI）は R2 だけにつなぎ、接続情報は GUI の設定画面か CLI の `config remote` で保存する。versitygw は objstore の契約テストだけで使う（`docs/adr/2026-11-27_00-38_settings-no-env.md`）
@@ -155,12 +158,8 @@ exported な識別子すべてへの godoc は必須にしない。
 - コミットの前に、差分を AGENTS.md の「コメント」「構成」「テスト」の節と照らし合わせ、外れているものを直してからコミットする
 - PR を作るときは、PR テンプレートのチェック項目を 1 つずつ確かめてから埋める
 - 同期コアや CLI の振る舞いを変えた PR は、出す前に、R2 の接続情報を保存したデータの置き場所で CLI を実際に動かし、変えた振る舞いを確かめる。実行したコマンドと結果は PR の「テスト計画」に書く。テストは偽のリモートと versitygw で走るので、本物の R2 との違いやつなぎ目の問題はそこでしか出ないため
-- Orca の computer use で GUI を操作して実機で確かめるときは、自分では操作せず、Orca のワーカーとして動く Codex に頼む（`orca orchestration worker-start --agent codex`）。頼むときは、確かめる操作と期待する結果、コードの編集・git の操作・push をしないことを伝える。結果は PR の「テスト計画」に書く
-  - GUI は先に `mise run gui-build` でビルドしておき、ビルドした exe のパスを伝える
-  - 実際のゲームのセーブを使わず、ダミーのゲーム（一時フォルダのセーブとダミーの exe）を作って確かめる
-  - 別の PC が要る確認は、環境変数 `LOCALAPPDATA` を一時フォルダに向けて起動した 2 つ目の GUI（または CLI）を「別の PC」として行う。deviceName は別の名前にする
-  - 転送中の画面を確かめるときは、ダミーのセーブに大きなファイル（100MB ほど）を足して、転送を長引かせる
-  - 終わったら、起動した GUI を閉じ、`game delete --remote` でダミーのゲームをリモートから消し、`%LOCALAPPDATA%\CloudLaunch\backups` に残ったダミーのゲームのバックアップを消す
+- GUI を変えた PR は、出す前に、テスト計画の実機の項目を `e2e/` のシナリオとして足すか直し、`mise run e2e` で走らせて、結果をテスト計画に書く。ダミーのゲーム・2 台目の置き場所・後片付けは、シナリオの fixture が用意する。シナリオは画面を文字で判定し、同じ確認を次の PR でも繰り返せるので、computer use で 1 操作ずつ画面を読むより、時間もトークンも少なく済むため
+- シナリオで扱えない項目（OS のファイルを選ぶダイアログ、見た目の崩れ）だけは、Orca の computer use で確かめる。自分では操作せず、Orca のワーカーとして動く Codex に頼む（`orca orchestration worker-start --agent codex`）。頼むときは、確かめる操作と期待する結果、コードの編集・git の操作・push をしないこと、実際のゲームのセーブではなくダミーのゲームを使うことを伝える。結果は PR の「テスト計画」に書く
 - コードを変えた PR は、出す前に、作業ブランチの dev からの差分に `/code-review high` をかける。指摘は次のように扱い、扱いを PR の説明に書く。テストは仕様書の行を検査するが、中止・中断・キャンセルの道筋のように、テストを書く側が想定しなかった問題はテストでは見つからないため
   - この PR の範囲の指摘は、直してからコミットに積む
   - 仕様書の判断が要る指摘は、仕様書の「未決事項」に挙げる

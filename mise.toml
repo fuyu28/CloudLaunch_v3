@@ -79,6 +79,25 @@ depends = ["front"]
 run = "go build -tags production -o bin/ ./cmd/cloudlaunch-gui"
 run_windows = "go build -tags production -ldflags=-H=windowsgui -o bin/ ./cmd/cloudlaunch-gui"
 
+# e2e のビルドは WebView2 のデバッグポートを開けるので、製品の exe と取り違えないよう bin/e2e/ に分ける
+[tasks.gui-build-e2e]
+description = "シナリオ（e2e/）用に、WebView2 のデバッグポートを開ける GUI をビルドして bin/e2e/ に置く"
+depends = ["front"]
+run = "go build -tags production,e2e -o bin/e2e/ ./cmd/cloudlaunch-gui"
+run_windows = "go build -tags production,e2e -ldflags=-H=windowsgui -o bin/e2e/ ./cmd/cloudlaunch-gui"
+
+# bunx は、--bun を付けなければ playwright を node で走らせる。bun では playwright の CDP の接続が動かない
+# （docs/adr/2026-12-05_23-24_gui-e2e-scenarios.md）
+[tasks.e2e]
+description = "GUI のシナリオ（e2e/）を走らせる。.env の CLOUDLAUNCH_E2E_ENDPOINT・CLOUDLAUNCH_E2E_BUCKET のバケットを使う。引数は playwright test に渡す（例: mise run e2e -- tests/startup-check.spec.ts）"
+depends = ["gui-build-e2e", "cli-build"]
+dir = "e2e"
+run = [
+  "bun install --frozen-lockfile",
+  "bunx tsc -p .",
+  "bunx playwright test",
+]
+
 # Windows の mise は cmd で実行し、/ で始まる部分をオプションとして読むので、パスを分ける
 [tasks.gui]
 description = "GUI をビルドして起動する"
