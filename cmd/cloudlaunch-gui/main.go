@@ -101,7 +101,7 @@ func runApp(dir, logPath string, logFile *os.File) error {
 			application.NewService(syncs),
 			application.NewService(backups),
 			application.NewService(games),
-			application.NewService(&ImportService{sync: syncs, logger: logger}),
+			application.NewService(&ImportService{sync: syncs, store: s, logger: logger}),
 			application.NewService(&SettingsService{settings: set, sync: syncs, open: open, logger: logger}),
 		},
 		Assets: application.AssetOptions{Handler: application.AssetFileServerFS(assets), Middleware: imageMiddleware(images)},

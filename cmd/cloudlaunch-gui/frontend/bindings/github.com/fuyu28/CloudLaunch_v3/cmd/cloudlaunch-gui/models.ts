@@ -518,6 +518,168 @@ export class HomeView {
     }
 }
 
+export class ImportCheck {
+    "saveFolder": FieldCheck;
+    "exe": FieldCheck;
+
+    /** Creates a new ImportCheck instance. */
+    constructor($$source: Partial<ImportCheck> = {}) {
+        if (!("saveFolder" in $$source)) {
+            this["saveFolder"] = (new FieldCheck());
+        }
+        if (!("exe" in $$source)) {
+            this["exe"] = (new FieldCheck());
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ImportCheck instance from a string or object.
+     */
+    static createFrom($$source: any = {}): ImportCheck {
+        const $$createField0_0 = $$createType8;
+        const $$createField1_0 = $$createType8;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("saveFolder" in $$parsedSource) {
+            $$parsedSource["saveFolder"] = $$createField0_0($$parsedSource["saveFolder"]);
+        }
+        if ("exe" in $$parsedSource) {
+            $$parsedSource["exe"] = $$createField1_0($$parsedSource["exe"]);
+        }
+        return new ImportCheck($$parsedSource as Partial<ImportCheck>);
+    }
+}
+
+/**
+ * ImportResultView は、1 ゲームの取り込みの結果。Imported が false なら Error に理由が入る。
+ */
+export class ImportResultView {
+    "gameId": string;
+    "imported": boolean;
+    "status": string;
+    "error": string;
+
+    /**
+     * Legacy は、未紐付けの旧履歴があるときだけ入る（仕様書 9-K4）
+     */
+    "legacy": LegacyView | null;
+
+    /**
+     * Warning は、取り込めたが、旧履歴と照合できなかったときに入る
+     */
+    "warning": string;
+
+    /** Creates a new ImportResultView instance. */
+    constructor($$source: Partial<ImportResultView> = {}) {
+        if (!("gameId" in $$source)) {
+            this["gameId"] = "";
+        }
+        if (!("imported" in $$source)) {
+            this["imported"] = false;
+        }
+        if (!("status" in $$source)) {
+            this["status"] = "";
+        }
+        if (!("error" in $$source)) {
+            this["error"] = "";
+        }
+        if (!("legacy" in $$source)) {
+            this["legacy"] = null;
+        }
+        if (!("warning" in $$source)) {
+            this["warning"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ImportResultView instance from a string or object.
+     */
+    static createFrom($$source: any = {}): ImportResultView {
+        const $$createField4_0 = $$createType12;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("legacy" in $$parsedSource) {
+            $$parsedSource["legacy"] = $$createField4_0($$parsedSource["legacy"]);
+        }
+        return new ImportResultView($$parsedSource as Partial<ImportResultView>);
+    }
+}
+
+/**
+ * ImportRow は、取り込むゲームごとに入力の段階で入れた値。
+ */
+export class ImportRow {
+    "gameId": string;
+    "saveFolderPath": string;
+    "exePath": string;
+
+    /** Creates a new ImportRow instance. */
+    constructor($$source: Partial<ImportRow> = {}) {
+        if (!("gameId" in $$source)) {
+            this["gameId"] = "";
+        }
+        if (!("saveFolderPath" in $$source)) {
+            this["saveFolderPath"] = "";
+        }
+        if (!("exePath" in $$source)) {
+            this["exePath"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ImportRow instance from a string or object.
+     */
+    static createFrom($$source: any = {}): ImportRow {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new ImportRow($$parsedSource as Partial<ImportRow>);
+    }
+}
+
+/**
+ * ImportView は、まとめての取り込みの結果。Results が空なら何も取り込んでおらず、Checks か Error に理由が入る。Checks と
+ * Results は、渡した行と同じ順に並ぶ。
+ */
+export class ImportView {
+    "checks": ImportCheck[];
+    "error": string;
+    "results": ImportResultView[];
+
+    /** Creates a new ImportView instance. */
+    constructor($$source: Partial<ImportView> = {}) {
+        if (!("checks" in $$source)) {
+            this["checks"] = [];
+        }
+        if (!("error" in $$source)) {
+            this["error"] = "";
+        }
+        if (!("results" in $$source)) {
+            this["results"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ImportView instance from a string or object.
+     */
+    static createFrom($$source: any = {}): ImportView {
+        const $$createField0_0 = $$createType14;
+        const $$createField2_0 = $$createType16;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("checks" in $$parsedSource) {
+            $$parsedSource["checks"] = $$createField0_0($$parsedSource["checks"]);
+        }
+        if ("results" in $$parsedSource) {
+            $$parsedSource["results"] = $$createField2_0($$parsedSource["results"]);
+        }
+        return new ImportView($$parsedSource as Partial<ImportView>);
+    }
+}
+
 export class LegacyGameView {
     "id": string;
     "title": string;
@@ -578,8 +740,8 @@ export class LegacyView {
      * Creates a new LegacyView instance from a string or object.
      */
     static createFrom($$source: any = {}): LegacyView {
-        const $$createField0_0 = $$createType12;
-        const $$createField1_0 = $$createType13;
+        const $$createField0_0 = $$createType18;
+        const $$createField1_0 = $$createType19;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("suggested" in $$parsedSource) {
             $$parsedSource["suggested"] = $$createField0_0($$parsedSource["suggested"]);
@@ -644,7 +806,7 @@ export class ProgressEvent {
      * Creates a new ProgressEvent instance from a string or object.
      */
     static createFrom($$source: any = {}): ProgressEvent {
-        const $$createField1_0 = $$createType14;
+        const $$createField1_0 = $$createType20;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("progress" in $$parsedSource) {
             $$parsedSource["progress"] = $$createField1_0($$parsedSource["progress"]);
@@ -696,8 +858,8 @@ export class RegisterView {
      * Creates a new RegisterView instance from a string or object.
      */
     static createFrom($$source: any = {}): RegisterView {
-        const $$createField0_0 = $$createType15;
-        const $$createField3_0 = $$createType17;
+        const $$createField0_0 = $$createType21;
+        const $$createField3_0 = $$createType12;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("check" in $$parsedSource) {
             $$parsedSource["check"] = $$createField0_0($$parsedSource["check"]);
@@ -824,7 +986,7 @@ export class RemoteGamesView {
      * Creates a new RemoteGamesView instance from a string or object.
      */
     static createFrom($$source: any = {}): RemoteGamesView {
-        const $$createField2_0 = $$createType19;
+        const $$createField2_0 = $$createType23;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("games" in $$parsedSource) {
             $$parsedSource["games"] = $$createField2_0($$parsedSource["games"]);
@@ -860,7 +1022,7 @@ export class SaveGameView {
      * Creates a new SaveGameView instance from a string or object.
      */
     static createFrom($$source: any = {}): SaveGameView {
-        const $$createField0_0 = $$createType15;
+        const $$createField0_0 = $$createType21;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("check" in $$parsedSource) {
             $$parsedSource["check"] = $$createField0_0($$parsedSource["check"]);
@@ -1009,12 +1171,16 @@ const $$createType7 = GameForm.createFrom;
 const $$createType8 = FieldCheck.createFrom;
 const $$createType9 = GameCard.createFrom;
 const $$createType10 = $Create.Array($$createType9);
-const $$createType11 = LegacyGameView.createFrom;
+const $$createType11 = LegacyView.createFrom;
 const $$createType12 = $Create.Nullable($$createType11);
-const $$createType13 = $Create.Array($$createType11);
-const $$createType14 = syncore$0.Progress.createFrom;
-const $$createType15 = FormCheck.createFrom;
-const $$createType16 = LegacyView.createFrom;
-const $$createType17 = $Create.Nullable($$createType16);
-const $$createType18 = RemoteGameView.createFrom;
-const $$createType19 = $Create.Array($$createType18);
+const $$createType13 = ImportCheck.createFrom;
+const $$createType14 = $Create.Array($$createType13);
+const $$createType15 = ImportResultView.createFrom;
+const $$createType16 = $Create.Array($$createType15);
+const $$createType17 = LegacyGameView.createFrom;
+const $$createType18 = $Create.Nullable($$createType17);
+const $$createType19 = $Create.Array($$createType17);
+const $$createType20 = syncore$0.Progress.createFrom;
+const $$createType21 = FormCheck.createFrom;
+const $$createType22 = RemoteGameView.createFrom;
+const $$createType23 = $Create.Array($$createType22);

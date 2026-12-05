@@ -107,7 +107,7 @@ e2e/                   GUI の実機のシナリオ（Playwright Test）。e2e �
 - GUI は `mise run gui` でビルドして起動する。Go のサービスやイベントを変えたら `mise run gui-bindings` でバインディングを生成し直してコミットする。Linux では、wails3 のインストールと GUI のビルドに GTK4 版の WebKitGTK（Ubuntu では `libgtk-4-dev`・`libwebkitgtk-6.0-dev`）が、日本語の表示にフォント（`fonts-noto-cjk`）が要る
 - リント（`.golangci.yml`）は、Wails の cgo を使わない実装（`purego` のタグ）で GUI のコードを型検査する。WebKitGTK のない CI の Ubuntu でも、Linux 向けの GUI のコードを検査するためである。CI の Ubuntu のテストは GUI のパッケージを外す。テストに `purego` を付けると、標準ライブラリの crypto もアセンブリのない実装に変わるためである（`docs/adr/2026-11-17_01-30_gui-skeleton.md`）
 - アプリ（CLI と GUI）は R2 だけにつなぎ、接続情報は GUI の設定画面か CLI の `config remote` で保存する。versitygw は objstore の契約テストだけで使う（`docs/adr/2026-11-27_00-38_settings-no-env.md`）
-- 契約テストの接続先などの環境変数は `.env` に書き、mise（`mise.toml` の `[env]`）で読み込む。`.env` は git に入れず、`.env.example` を写して作る
+- 契約テストの接続先などの環境変数は `.env` に置き、mise（`mise.toml` の `[env]`）で読み込む。値は 1Password の `Dev` の保管庫で管理し、`.env.op` にはその参照だけを書いてコミットする。`.env` は git に入れず、PC に入れた 1Password CLI（`op`）で `mise run env` を実行して作る。アプリ（CLI と GUI）は環境変数を読まないので、本番の接続情報は `.env` に置かない
 - コミット時に lefthook の pre-commit フックが走る
   - ステージした `.go` ファイルにフォーマッタ（gofmt・goimports）をかけ、直した結果をステージに戻す
   - モジュール全体に golangci-lint を `GOOS=windows` と `GOOS=linux` の両方でかける。golangci-lint は実行する OS 向けのファイルしか解析しないため、本番で動く Windows 向けのコードを検査するには `GOOS=windows` が要る

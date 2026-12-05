@@ -35,10 +35,10 @@ go build ./cmd/cloudlaunch-cli
 
 ### 接続先の設定
 
-`.env.example` を `.env` に写し、R2 のエンドポイント・バケット・アクセスキーを書く。mise が `.env` を環境変数として読み込む。
+R2 のエンドポイント・バケット・アクセスキーを、端末から対話で入れる。CLI と GUI は同じ設定を読む。
 
 ```sh
-cp .env.example .env
+cloudlaunch-cli config remote
 ```
 
 ### 使い方
@@ -76,8 +76,9 @@ mise install
 lefthook install
 ```
 
-テストは次で走らせる。objstore の契約テストを本物の S3 互換サーバーに対して走らせるときは、先に `docker compose up --wait` で versitygw を立てる（接続先は `.env.example` にある）。
+テストは次で走らせる。objstore の契約テストは、`mise run test-contract` で versitygw を立てて走らせる。R2 のテスト用のバケットに対しても走らせるときは、PC に入れた 1Password CLI（`op`）で `.env` を作っておく（`.env.op` の参照を値に置き換える）。
 
 ```sh
-go test -race ./...
+mise run env   # .env を作る（R2 に対しても契約テストを走らせるときだけ）
+mise run test
 ```

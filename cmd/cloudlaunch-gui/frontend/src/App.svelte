@@ -47,7 +47,7 @@
   const routes = {
     "/": Home,
     "/new": GameForm,
-    "/import": ImportForm,
+    "/import": wrap({ component: ImportForm, props: { onImported } }),
     "/game/:id": GameDetail,
     "/game/:id/edit": wrap({ component: GameForm, props: { onEdited } }),
     "/settings": wrap({ component: Settings, props: { onSaved: onSettingsSaved } }),
@@ -96,15 +96,25 @@
     if (router.location === "/") showHome();
   }
 
+  // importedIds は、取り込んだが、まだ確かめていないゲーム。表示に使わないので $state にしない
+  let importedIds: string[] = [];
+
+  // 取り込みの画面は、どの戻り方でも閉じられるので、取り込んだことは取り込んだときに受け取り、ホームを開いたときに確かめる
+  function onImported(gameIds: string[]) {
+    importedIds.push(...gameIds);
+  }
+
   // showHome は、ホームを開くたびに一覧を読み直す（DB を読むだけで通信しない）。設定を保存すると、Go は確認済みの plan を捨て、
   // 走っていた全ゲームの確認を打ち切る。古い「上書き…」から開いても承認は通らず、カードの判定も古いコアのものなので、どちらも
   // 消して確かめ直す。保存していなければ plan はまだ使えるので残す
   function showHome() {
     if (!recheckOnHome) {
-      loadHome();
+      loadHome().then(checkImported);
       return;
     }
     recheckOnHome = false;
+    // 全ゲームの確認に、取り込んだゲームも入る
+    importedIds = [];
     settingsGen++;
     dialog = null;
     dialogs = {};
@@ -191,15 +201,27 @@
   // ので $state にしない
   let checkAllRun = 0;
 
-  // checkAll は、起動時と一覧の更新と設定の保存の後に、全ゲームを確かめる（仕様書 7 章）。結果は SyncChecked で 1 ゲームずつ
-  // 届く。走っている確認があれば、それを捨てて始め直す。開いている確認ダイアログの plan を裏で置き換えないよう、そのゲームは
-  // 頼まない
-  async function checkAll() {
-    if (!view) return;
+  // checkAll は、起動時と一覧の更新と設定の保存の後に、全ゲームを確かめる（仕様書 7 章）
+  function checkAll() {
+    if (view) checkGames(view.games.map((g) => g.id));
+  }
+
+  // checkImported は、ホームを開いていなければ、次にホームを開いたときに回す。全ゲームの確認が走っていれば、その終わりに
+  // 回す。新しい確認を始めると、走っている確認の残りの結果を捨てるため
+  function checkImported() {
+    if (router.location !== "/" || refreshing || importedIds.length === 0) return;
+    const ids = importedIds;
+    importedIds = [];
+    checkGames(ids);
+  }
+
+  // checkGames は、結果を SyncChecked で 1 ゲームずつ受け取る。走っている確認があれば、それを捨てて始め直す。開いている確認
+  // ダイアログの plan を裏で置き換えないよう、そのゲームは頼まない
+  async function checkGames(gameIds: string[]) {
     const run = ++checkAllRun;
     refreshing = true;
     refreshError = "";
-    const ids = view.games.map((g) => g.id).filter((id) => id !== dialog?.gameId);
+    const ids = gameIds.filter((id) => id !== dialog?.gameId);
     pending = Object.fromEntries(ids.map((id) => [id, true]));
     try {
       await SyncService.CheckAll(ids, run);
@@ -211,6 +233,7 @@
     pending = {};
     // メタ情報の同期で変わったタイトル・ブランド・画像を、全部が終わってから 1 回だけ出す
     await loadHome();
+    checkImported();
   }
 
   Events.On(SyncChecked, (ev) => {

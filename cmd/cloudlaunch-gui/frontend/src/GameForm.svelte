@@ -7,9 +7,9 @@
     FormCheck,
     GameForm,
     LegacyView,
-    LinkView,
   } from "../bindings/github.com/fuyu28/CloudLaunch_v3/cmd/cloudlaunch-gui";
   import { back, gamePath, guardBack, swap } from "./nav";
+  import LegacyChooser from "./LegacyChooser.svelte";
 
   // params.id があれば編集の画面にする。onEdited は、編集を保存できたときに呼ぶ
   let {
@@ -76,10 +76,8 @@
   let gameId = $state("");
   let warning = $state("");
   let legacy = $state<LegacyView | null>(null);
-  let selectedLegacy = $state("");
-  let linkResult = $state<LinkView | null>(null);
-  // 取り込みに失敗しても、選び直すか取り込まずに済ませられるよう、選ぶ表示を残す
-  let choosingLegacy = $derived(!!legacy && !linkResult?.status);
+  let linked = $state(false);
+  let choosingLegacy = $derived(!!legacy && !linked);
   $effect(() => guardBack(() => busy || choosingLegacy, close));
 
   // close は、登録できた後は、登録したゲームの詳細に置き換える。履歴に登録の画面を残すと、詳細から戻ったときにまた開くため
@@ -140,7 +138,6 @@
       gameId = v.gameId;
       warning = v.warning;
       legacy = v.legacy;
-      selectedLegacy = v.legacy?.suggested?.id ?? "";
     } catch (e) {
       error = String(e);
     } finally {
@@ -166,17 +163,6 @@
       error = v.error;
     } catch (e) {
       error = String(e);
-    } finally {
-      busy = false;
-    }
-  }
-
-  async function link() {
-    busy = true;
-    try {
-      linkResult = await GameService.LinkLegacy(gameId, selectedLegacy);
-    } catch (e) {
-      linkResult = { status: "", error: String(e) };
     } finally {
       busy = false;
     }
@@ -284,34 +270,10 @@
     <section>
       <p class="status">登録しました</p>
       {#if warning}<p class="error">{warning}</p>{/if}
-      {#if choosingLegacy && legacy}
-        <h2>旧版のプレイ履歴の取り込み</h2>
-        {#if legacy.suggested}
-          <p>旧版のプレイ履歴に、タイトルが一致するゲームがあります。取り込みますか？</p>
-        {:else}
-          <p>旧版のプレイ履歴に、タイトルが一致するゲームがないか、複数あります。取り込むゲームを選ぶか、取り込まずに済ませてください。</p>
-        {/if}
-        <ul class="legacy">
-          {#each [...(legacy.suggested ? [legacy.suggested] : []), ...legacy.candidates] as g (g.id)}
-            <li>
-              <label class="choice">
-                <input type="radio" name="legacy" value={g.id} bind:group={selectedLegacy} />
-                <span>
-                  <span class="title">{g.title}</span>
-                  {#if g.id === legacy.suggested?.id}<span class="badge">一致</span>{/if}
-                  <span class="hint">{g.summary}（旧版の gameId: {g.id}）</span>
-                </span>
-              </label>
-            </li>
-          {/each}
-        </ul>
-        <div class="actions">
-          <button disabled={busy} onclick={close}>取り込まない</button>
-          <button class="primary" disabled={busy || !selectedLegacy} onclick={link}>取り込む</button>
-        </div>
+      {#if legacy}
+        {#if choosingLegacy}<h2>旧版のプレイ履歴の取り込み</h2>{/if}
+        <LegacyChooser {gameId} {legacy} onSkip={close} onLinked={() => (linked = true)} />
       {/if}
-      {#if linkResult?.status}<p class="status">{linkResult.status}</p>{/if}
-      {#if linkResult?.error}<p class="error">{linkResult.error}</p>{/if}
     </section>
   {/if}
 </main>
@@ -391,27 +353,9 @@
   .primary {
     font-weight: 600;
   }
-  .legacy {
-    list-style: none;
-    padding: 0;
-    margin: 0;
-    display: grid;
-    gap: 8px;
-  }
   .choice {
     display: flex;
     align-items: flex-start;
     gap: 8px;
-  }
-  .choice > span {
-    display: grid;
-    gap: 2px;
-  }
-  .title {
-    font-weight: 600;
-  }
-  .badge {
-    font-size: 0.75em;
-    color: #1d5fbf;
   }
 </style>
