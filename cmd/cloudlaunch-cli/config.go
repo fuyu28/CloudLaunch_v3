@@ -106,12 +106,21 @@ func (p prompter) askSecret(label string, saved bool) (string, error) {
 	return strings.TrimSpace(string(b)), nil
 }
 
+// passedFlags は、値ではなく渡したかどうかで見る。空の値を渡して項目を空にできるようにするため。
+func passedFlags(fs *flag.FlagSet) map[string]bool {
+	passed := map[string]bool{}
+	fs.Visit(func(f *flag.Flag) { passed[f.Name] = true })
+	return passed
+}
+
 // configRemote は、全部を尋ね終えてから SaveRemote でまとめて検証して保存する。何も変えなければ保存しない。
-// --endpoint か --bucket を渡すと尋ねずに保存する。
+// --endpoint・--bucket・--region のどれかを渡すと尋ねずに保存する。
 func configRemote(ctx context.Context, args []string, stdout io.Writer) error {
 	var flags settings.RemoteInput
+	var fset *flag.FlagSet
 	set, s, err := openSettings(ctx, "config remote", args, func(fs *flag.FlagSet) {
-		fs.StringVar(&flags.Endpoint, "endpoint", "", "エンドポイント。--endpoint か --bucket を渡すと、尋ねずに保存する")
+		fset = fs
+		fs.StringVar(&flags.Endpoint, "endpoint", "", "エンドポイント。--endpoint・--bucket・--region のどれかを渡すと、尋ねずに保存する")
 		fs.StringVar(&flags.Bucket, "bucket", "", "バケット")
 		fs.StringVar(&flags.Region, "region", "", "Region（R2 は auto）")
 	})
@@ -119,8 +128,8 @@ func configRemote(ctx context.Context, args []string, stdout io.Writer) error {
 		return err
 	}
 	defer func() { _ = s.Close() }()
-	if flags.Endpoint != "" || flags.Bucket != "" {
-		return configRemoteFromFlags(ctx, set, flags, stdout)
+	if passed := passedFlags(fset); passed["endpoint"] || passed["bucket"] || passed["region"] {
+		return configRemoteFromFlags(ctx, set, flags, passed, stdout)
 	}
 	p, err := newPrompter(stdout)
 	if err != nil {
@@ -167,7 +176,7 @@ func configRemote(ctx context.Context, args []string, stdout io.Writer) error {
 
 // configRemoteFromFlags は、渡さなかったフラグの項目を今の値のままにする。アクセスキーはフラグで受け取らず、保存してあるものを
 // 使う。コマンドラインの引数はシェルの履歴やプロセスの一覧に残るので、シークレットは対話でだけ入れる。
-func configRemoteFromFlags(ctx context.Context, set *settings.Settings, flags settings.RemoteInput, stdout io.Writer) error {
+func configRemoteFromFlags(ctx context.Context, set *settings.Settings, flags settings.RemoteInput, passed map[string]bool, stdout io.Writer) error {
 	saved, err := set.SavedRemote(ctx)
 	if err != nil {
 		return err
@@ -175,11 +184,17 @@ func configRemoteFromFlags(ctx context.Context, set *settings.Settings, flags se
 	if saved.AccessKeyID == "" || !saved.HasSecret {
 		return errors.New("アクセスキーが保存されていません。先に、フラグを付けずに config remote を端末から実行してください")
 	}
-	in := settings.RemoteInput{Endpoint: saved.Endpoint, Bucket: saved.Bucket, Region: saved.Region, AccessKeyID: saved.AccessKeyID}
-	for _, f := range []struct{ src, dst *string }{{&flags.Endpoint, &in.Endpoint}, {&flags.Bucket, &in.Bucket}, {&flags.Region, &in.Region}} {
-		if *f.src != "" {
-			*f.dst = *f.src
+	pick := func(name, flagValue, savedValue string) string {
+		if passed[name] {
+			return flagValue
 		}
+		return savedValue
+	}
+	in := settings.RemoteInput{
+		Endpoint:    pick("endpoint", flags.Endpoint, saved.Endpoint),
+		Bucket:      pick("bucket", flags.Bucket, saved.Bucket),
+		Region:      pick("region", flags.Region, saved.Region),
+		AccessKeyID: saved.AccessKeyID,
 	}
 	if err := set.SaveRemote(ctx, in); err != nil {
 		return err
@@ -192,14 +207,16 @@ func configRemoteFromFlags(ctx context.Context, set *settings.Settings, flags se
 // 古い名前が残るため。--name を渡すと尋ねずに保存する。
 func configDeviceName(ctx context.Context, args []string, stdout io.Writer) error {
 	var flagName string
+	var fset *flag.FlagSet
 	set, s, err := openSettings(ctx, "config device-name", args, func(fs *flag.FlagSet) {
+		fset = fs
 		fs.StringVar(&flagName, "name", "", "deviceName。渡すと、尋ねずに保存する")
 	})
 	if err != nil {
 		return err
 	}
 	defer func() { _ = s.Close() }()
-	if flagName != "" {
+	if passedFlags(fset)["name"] {
 		if err := set.SaveDeviceName(ctx, flagName); err != nil {
 			return err
 		}

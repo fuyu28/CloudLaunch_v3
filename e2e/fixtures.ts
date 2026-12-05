@@ -49,7 +49,8 @@ async function killTree(proc: ChildProcess): Promise<void> {
   await execFileAsync("taskkill", ["/PID", String(proc.pid), "/T", "/F"]).catch(() => {});
 }
 
-type Gui = { proc: ChildProcess; browser: Browser; page: Page };
+// browser と page は、つなぎ終えるまで空のままにする
+type Gui = { proc: ChildProcess; spawnError?: Error; browser?: Browser; page?: Page };
 
 export class PC {
   readonly localAppData: string;
@@ -96,25 +97,32 @@ export class PC {
       env: { ...process.env, LOCALAPPDATA: this.localAppData, CLOUDLAUNCH_E2E_CDP_PORT: String(port) },
       stdio: "ignore",
     });
-    const browser = await this.connect(port, proc);
-    const context = browser.contexts()[0];
-    const page = context.pages()[0] ?? (await context.waitForEvent("page"));
-    this.guis.push({ proc, browser, page });
-    return page;
+    // つなぐ途中で落ちても closeGuis が止められるよう、起動した時点で覚える。exe がなくて起動できないと spawn は
+    // error を出し、受けないと Playwright のワーカーごと落ちる
+    const gui: Gui = { proc };
+    proc.once("error", (e) => (gui.spawnError = e));
+    this.guis.push(gui);
+    gui.browser = await this.connect(port, gui);
+    const context = gui.browser.contexts()[0];
+    if (!context) throw new Error(`PC ${this.name}: GUI の WebView2 に画面がありません`);
+    gui.page = context.pages()[0] ?? (await context.waitForEvent("page"));
+    return gui.page;
   }
 
   // GUI が開くまでデバッグポートにつなぎ直す。GUI が先に終わったら、待たずに gui.log を見るよう伝える
-  private async connect(port: number, proc: ChildProcess): Promise<Browser> {
+  private async connect(port: number, gui: Gui): Promise<Browser> {
     const deadline = Date.now() + 30_000;
     for (;;) {
-      if (proc.exitCode !== null) {
-        throw new Error(`PC ${this.name}: GUI が終了しました（終了コード ${proc.exitCode}）。${this.logPath()} を見てください`);
+      if (gui.spawnError) {
+        throw new Error(`PC ${this.name}: GUI を起動できません。mise run e2e でビルドしてから走らせてください: ${gui.spawnError.message}`);
+      }
+      if (gui.proc.exitCode !== null) {
+        throw new Error(`PC ${this.name}: GUI が終了しました（終了コード ${gui.proc.exitCode}）。${this.logPath()} を見てください`);
       }
       try {
         return await chromium.connectOverCDP(`http://127.0.0.1:${port}`, { timeout: 2_000 });
       } catch (e) {
         if (Date.now() > deadline) {
-          await killTree(proc);
           throw new Error(`PC ${this.name}: GUI のデバッグポート ${port} につながりません。e2e のビルドか確かめてください: ${e}`);
         }
         await new Promise((r) => setTimeout(r, 300));
@@ -134,11 +142,9 @@ export class PC {
     const failed = testInfo.status !== testInfo.expectedStatus;
     for (const [i, gui] of this.guis.entries()) {
       if (failed) {
-        await gui.page
-          .screenshot({ path: testInfo.outputPath(`${this.name}-${i}.png`) })
-          .catch(() => {});
+        await gui.page?.screenshot({ path: testInfo.outputPath(`${this.name}-${i}.png`) }).catch(() => {});
       }
-      await gui.browser.close().catch(() => {});
+      await gui.browser?.close().catch(() => {});
       await killTree(gui.proc);
     }
     this.guis.length = 0;

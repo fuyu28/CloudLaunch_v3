@@ -15,5 +15,7 @@ test("起動時の確認/B で変えたタイトルと画像が、A の起動時
   const card = a.locator("button.card", { hasText: game.title });
   await expect(card).toBeVisible();
   await expect(card.locator("img.thumb")).toHaveAttribute("src", /.+/);
-  await expect.poll(() => pcA.log()).toContain("checked all games");
+  // 全ゲームの確認は、取り消されても同じ行を出すので、取り消されずに終わったことまで確かめる
+  await expect.poll(() => pcA.log()).toMatch(/msg="checked all games" .*canceled=false/);
+  expect(await pcA.log()).not.toContain("level=ERROR");
 });

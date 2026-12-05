@@ -3,6 +3,8 @@ go = "1.27.3"
 golangci-lint = "2.15.0"
 lefthook = "2.2.2"
 bun = "1.3.14"
+# GUI のシナリオ（e2e/）のランナーだけが使う。bun では Playwright の CDP の接続が動かない
+node = "26.13.1"
 "go:github.com/wailsapp/wails/v3/cmd/wails3" = "v3.1.0"
 
 [tasks.check]
@@ -86,8 +88,8 @@ depends = ["front"]
 run = "go build -tags production,e2e -o bin/e2e/ ./cmd/cloudlaunch-gui"
 run_windows = "go build -tags production,e2e -ldflags=-H=windowsgui -o bin/e2e/ ./cmd/cloudlaunch-gui"
 
-# bunx は、--bun を付けなければ playwright を node で走らせる。bun では playwright の CDP の接続が動かない
-# （docs/adr/2026-12-05_23-24_gui-e2e-scenarios.md）
+# Playwright は node で走らせる。bun では CDP の接続が動かない（docs/adr/2026-12-05_23-24_gui-e2e-scenarios.md）。
+# bunx に任せると node がないときに黙って bun で走るので、node を明示する
 [tasks.e2e]
 description = "GUI のシナリオ（e2e/）を走らせる。.env の CLOUDLAUNCH_E2E_ENDPOINT・CLOUDLAUNCH_E2E_BUCKET のバケットを使う。引数は playwright test に渡す（例: mise run e2e -- tests/startup-check.spec.ts）"
 depends = ["gui-build-e2e", "cli-build"]
@@ -95,7 +97,7 @@ dir = "e2e"
 run = [
   "bun install --frozen-lockfile",
   "bunx tsc -p .",
-  "bunx playwright test",
+  "node node_modules/@playwright/test/cli.js test",
 ]
 
 # Windows の mise は cmd で実行し、/ で始まる部分をオプションとして読むので、パスを分ける
