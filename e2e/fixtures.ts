@@ -227,6 +227,12 @@ export class Games {
     return files;
   }
 
+  // prepareRegister は、GUI で新しく登録するときに入れるセーブフォルダとダミーの exe を作る。登録は PC の DB にだけ書き、
+  // リモートには何も上げないので、リモートの後片付けには入れない
+  async prepareRegister(pc: PC, key: string): Promise<GameFiles> {
+    return this.makeFiles(pc, `${pc.name}-${key}`, {});
+  }
+
   async importTo(pc: PC, game: DummyGame): Promise<void> {
     const files = await this.prepareImport(pc, game);
     await pc.cli("game", "import", "--game", game.id, "--save-dir", files.saveDir, "--exe", files.exe);
