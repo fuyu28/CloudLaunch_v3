@@ -4,12 +4,14 @@
 import * as BackupService from "./backupservice.js";
 import * as GameService from "./gameservice.js";
 import * as HomeService from "./homeservice.js";
+import * as ImportService from "./importservice.js";
 import * as SettingsService from "./settingsservice.js";
 import * as SyncService from "./syncservice.js";
 export {
     BackupService,
     GameService,
     HomeService,
+    ImportService,
     SettingsService,
     SyncService
 };
@@ -33,6 +35,8 @@ export {
     ProgressEvent,
     RegisterView,
     RemoteForm,
+    RemoteGameView,
+    RemoteGamesView,
     SaveGameView,
     SaveView,
     SettingsView,

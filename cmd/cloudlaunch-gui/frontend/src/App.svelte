@@ -22,6 +22,7 @@
   import SyncDialog from "./SyncDialog.svelte";
   import Settings from "./Settings.svelte";
   import GameForm from "./GameForm.svelte";
+  import ImportForm from "./ImportForm.svelte";
 
   let view = $state<HomeView | null>(null);
   let loadError = $state("");
@@ -46,6 +47,7 @@
   const routes = {
     "/": Home,
     "/new": GameForm,
+    "/import": ImportForm,
     "/game/:id": GameDetail,
     "/game/:id/edit": wrap({ component: GameForm, props: { onEdited } }),
     "/settings": wrap({ component: Settings, props: { onSaved: onSettingsSaved } }),

@@ -96,6 +96,7 @@ func runApp(dir, logPath string, logFile *os.File) error {
 			application.NewService(syncs),
 			application.NewService(backups),
 			application.NewService(games),
+			application.NewService(&ImportService{sync: syncs, logger: logger}),
 			application.NewService(&SettingsService{settings: set, sync: syncs, open: open, logger: logger}),
 		},
 		Assets: application.AssetOptions{Handler: application.AssetFileServerFS(assets), Middleware: imageMiddleware(images)},
@@ -121,6 +122,8 @@ func runApp(dir, logPath string, logFile *os.File) error {
 type cores struct {
 	save  *syncore.Core
 	games *gamesync.Core
+	// meta は、リモートのゲームの取り込みが使う
+	meta *metasync.Core
 }
 
 // setupErrors は、コアを用意できなかった理由を、接続情報と deviceName に分けて持つ。errors.Join でまとめると、帯で
@@ -166,8 +169,12 @@ func openCores(ctx context.Context, dir string, s *store.Store, logger *slog.Log
 		metaCfg.Remote = remote
 	}
 	save := syncore.New(cfg)
-	games := gamesync.New(gamesync.Config{Save: save, Meta: metasync.New(metaCfg), Logger: logger})
-	return cores{save: save, games: games}, setupErrors{remote: remoteErr, device: deviceErr}
+	if remoteErr == nil {
+		metaCfg.Tombstones = gamesync.TombstoneReader{Save: save}
+	}
+	meta := metasync.New(metaCfg)
+	games := gamesync.New(gamesync.Config{Save: save, Meta: meta, Logger: logger})
+	return cores{save: save, games: games, meta: meta}, setupErrors{remote: remoteErr, device: deviceErr}
 }
 
 // imageDir は、同期のコアと登録の画面のコアで、画像のキャッシュの置き場所を食い違わせないために 1 か所で決める。

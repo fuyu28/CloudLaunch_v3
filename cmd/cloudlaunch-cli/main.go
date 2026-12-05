@@ -431,7 +431,7 @@ func openCores(ctx context.Context, dataDir string, mode connectMode) (cores, er
 	}
 	core := syncore.New(cfg)
 	if remote != nil {
-		metaCfg.Tombstones = tombstoneReader{core}
+		metaCfg.Tombstones = gamesync.TombstoneReader{Save: core}
 	}
 	return cores{sync: core, meta: metasync.New(metaCfg), store: s, logger: logger, dataDir: dataDir}, nil
 }
@@ -451,20 +451,6 @@ func openRemote(ctx context.Context, set *settings.Settings) (*objstore.S3, erro
 		AccessKeyID:     r.AccessKeyID,
 		SecretAccessKey: r.SecretAccessKey,
 	})
-}
-
-// tombstoneReader は、metasync の取り込みに syncore の tombstone の確認を渡す。metasync は syncore を import できないので、
-// 不正な tombstone のエラーをここで metasync のものに包み直す。
-type tombstoneReader struct {
-	core *syncore.Core
-}
-
-func (r tombstoneReader) RemoteTombstoneExists(ctx context.Context, gameID string) (bool, error) {
-	_, ok, err := r.core.ReadRemoteTombstone(ctx, gameID)
-	if errors.Is(err, syncore.ErrInvalidTombstone) {
-		return false, fmt.Errorf("%w: %w", metasync.ErrInvalidTombstone, err)
-	}
-	return ok, err
 }
 
 func newLogger() *slog.Logger {

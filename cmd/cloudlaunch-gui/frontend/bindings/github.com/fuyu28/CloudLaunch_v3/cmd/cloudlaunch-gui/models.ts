@@ -749,6 +749,90 @@ export class RemoteForm {
     }
 }
 
+export class RemoteGameView {
+    "id": string;
+    "title": string;
+    "brand": string;
+    "updatedAt": string;
+
+    /** Creates a new RemoteGameView instance. */
+    constructor($$source: Partial<RemoteGameView> = {}) {
+        if (!("id" in $$source)) {
+            this["id"] = "";
+        }
+        if (!("title" in $$source)) {
+            this["title"] = "";
+        }
+        if (!("brand" in $$source)) {
+            this["brand"] = "";
+        }
+        if (!("updatedAt" in $$source)) {
+            this["updatedAt"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new RemoteGameView instance from a string or object.
+     */
+    static createFrom($$source: any = {}): RemoteGameView {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new RemoteGameView($$parsedSource as Partial<RemoteGameView>);
+    }
+}
+
+/**
+ * RemoteGamesView は、Setup か Error があれば Games を使わない。
+ */
+export class RemoteGamesView {
+    /**
+     * Setup は、接続情報か deviceName を用意できていないときに入り、設定画面へ移らせる
+     */
+    "setup": string;
+    "error": string;
+
+    /**
+     * Games は gameId の順に並ぶ
+     */
+    "games": RemoteGameView[];
+
+    /**
+     * Skipped は、取り込めないゲームがあるときに入る（仕様書 8-N10）
+     */
+    "skipped": string;
+
+    /** Creates a new RemoteGamesView instance. */
+    constructor($$source: Partial<RemoteGamesView> = {}) {
+        if (!("setup" in $$source)) {
+            this["setup"] = "";
+        }
+        if (!("error" in $$source)) {
+            this["error"] = "";
+        }
+        if (!("games" in $$source)) {
+            this["games"] = [];
+        }
+        if (!("skipped" in $$source)) {
+            this["skipped"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new RemoteGamesView instance from a string or object.
+     */
+    static createFrom($$source: any = {}): RemoteGamesView {
+        const $$createField2_0 = $$createType19;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("games" in $$parsedSource) {
+            $$parsedSource["games"] = $$createField2_0($$parsedSource["games"]);
+        }
+        return new RemoteGamesView($$parsedSource as Partial<RemoteGamesView>);
+    }
+}
+
 /**
  * SaveGameView は、編集の保存の結果。Saved が false なら、Check か Error に理由が入る。
  */
@@ -932,3 +1016,5 @@ const $$createType14 = syncore$0.Progress.createFrom;
 const $$createType15 = FormCheck.createFrom;
 const $$createType16 = LegacyView.createFrom;
 const $$createType17 = $Create.Nullable($$createType16);
+const $$createType18 = RemoteGameView.createFrom;
+const $$createType19 = $Create.Array($$createType18);

@@ -194,6 +194,12 @@
     <!-- 登録した後は、旧履歴を取り込むかを選ぶまで戻らせない。戻ると 9-K1 の提案を見ないまま終わるため -->
     <button disabled={busy || choosingLegacy} onclick={close}>← 戻る</button>
   </div>
+  {#if !editGameId && !gameId}
+    <!-- push にすると、登録と取り込みの画面が履歴に積まれ、戻ったときに使っていないほうの画面が開く -->
+    <p class="switch">
+      <button disabled={busy} onclick={() => swap("/import")}>リモートにあるゲームを取り込む</button>
+    </p>
+  {/if}
 
   {#if loadError}
     <p class="error">{loadError}</p>
@@ -319,6 +325,9 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
+  }
+  .switch {
+    margin: 0 0 12px;
   }
   section {
     display: grid;
