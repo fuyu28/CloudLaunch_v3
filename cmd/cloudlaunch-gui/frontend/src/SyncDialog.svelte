@@ -51,9 +51,11 @@
   .error {
     color: #b3261e;
   }
+  /* z-index を持つヘッダー（PageHeader.svelte）も覆う */
   .backdrop {
     position: fixed;
     inset: 0;
+    z-index: 2;
     display: grid;
     place-items: center;
     background: rgb(0 0 0 / 0.3);

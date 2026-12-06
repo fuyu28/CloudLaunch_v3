@@ -159,7 +159,7 @@ export class PC {
     if (!context) throw new Error(`PC ${this.name}: GUI の WebView2 に画面がありません`);
     gui.page = context.pages()[0] ?? (await context.waitForEvent("page", { timeout: startupTimeout }));
     // 最初の描画までを起動に含め、シナリオの最初の操作を、画面の待ちの 10 秒で待てるようにする
-    await gui.page.getByRole("heading", { name: "ゲーム", level: 1 }).waitFor({ timeout: startupTimeout });
+    await gui.page.getByRole("heading", { name: "CloudLaunch", level: 1 }).waitFor({ timeout: startupTimeout });
     return gui.page;
   }
 
@@ -270,9 +270,10 @@ export class Games {
   private readonly games: { game: DummyGame; owner: PC }[] = [];
   private readonly files = new Map<string, GameFiles>();
 
-  async add(pc: PC, opts: { title: string; saves: Record<string, string> }): Promise<DummyGame> {
+  async add(pc: PC, opts: { title: string; brand?: string; saves: Record<string, string> }): Promise<DummyGame> {
     const files = await makeGameFiles(pc, String(this.games.length), opts.saves);
-    const out = await pc.cli("game", "add", "--title", opts.title, "--save-dir", files.saveDir, "--exe", files.exe);
+    const brand = opts.brand === undefined ? [] : ["--brand", opts.brand];
+    const out = await pc.cli("game", "add", "--title", opts.title, ...brand, "--save-dir", files.saveDir, "--exe", files.exe);
     const game = { id: out.split(/\r?\n/)[0].trim(), title: opts.title };
     this.games.push({ game, owner: pc });
     this.files.set(`${pc.name}/${game.id}`, files);

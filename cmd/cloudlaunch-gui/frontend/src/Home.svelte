@@ -1,11 +1,27 @@
 <script lang="ts">
+  import Plus from "@lucide/svelte/icons/plus";
+  import RefreshCw from "@lucide/svelte/icons/refresh-cw";
+  import Settings from "@lucide/svelte/icons/settings";
   import { getHome } from "./home";
   import { gamePath, go } from "./nav";
+  import PageHeader from "./PageHeader.svelte";
 
   const app = getHome();
 </script>
 
+<PageHeader>
+  {#snippet start()}<h1>CloudLaunch</h1>{/snippet}
+  {#snippet end()}
+    <button disabled={app.refreshing || !app.view} onclick={app.checkAll}>
+      <RefreshCw size={16} />{app.refreshing ? "更新中…" : "更新"}
+    </button>
+    <button class="primary" onclick={() => go("/new")}><Plus size={16} />ゲームを登録</button>
+    <button onclick={() => go("/settings")}><Settings size={16} />設定</button>
+  {/snippet}
+</PageHeader>
+
 <main>
+
   {#if app.view?.banner}
     <div class="banner" role="alert">{app.view.banner}</div>
   {/if}
@@ -18,15 +34,6 @@
       <button onclick={() => go("/settings")}>設定を開く</button>
     </div>
   {/if}
-
-  <div class="top">
-    <h1>ゲーム</h1>
-    <div class="buttons">
-      <button disabled={app.refreshing || !app.view} onclick={app.checkAll}>{app.refreshing ? "更新中…" : "更新"}</button>
-      <button onclick={() => go("/new")}>ゲームを登録</button>
-      <button onclick={() => go("/settings")}>設定</button>
-    </div>
-  </div>
 
   {#if app.refreshError}<p class="error">{app.refreshError}</p>{/if}
   {#if app.loadError}
@@ -52,11 +59,13 @@
               <span class="title">{game.title}</span>
               {#if game.brand}<span class="brand">{game.brand}</span>{/if}
               {#if transfer}
-                <progress max="100" value={transfer.progress?.percent ?? 0}></progress>
-                <span class="status">{transfer.progress?.text ?? "準備中…"}</span>
+                <span class="status">
+                  <progress max="100" value={transfer.progress?.percent ?? 0}></progress>
+                  <span>{transfer.progress?.text ?? "準備中…"}</span>
+                </span>
               {:else if card}
                 <span class="status">
-                  {#if card.error}<span class="error">{card.error}</span>{:else}{card.status}{/if}
+                  {#if card.error}<span class="error">{card.error}</span>{:else}<span>{card.status}</span>{/if}
                   {#if card.metaError}<span>{card.metaError}</span>{/if}
                 </span>
               {/if}
@@ -70,81 +79,82 @@
 
 <style>
   main {
-    padding: 16px 24px 80px;
+    padding: var(--space-5) var(--space-6);
   }
   .banner {
-    margin: -16px -24px 16px;
-    padding: 8px 24px;
-    background: #fff4d6;
-    border-bottom: 1px solid #e8c766;
+    margin-bottom: var(--space-4);
+    padding: var(--space-3) var(--space-4);
+    background: var(--color-warning-soft);
+    border: 1px solid var(--color-warning);
+    border-radius: var(--radius-field);
   }
   .settings-notice {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
-  }
-  .top {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-  }
-  .error {
-    color: #b3261e;
+    gap: var(--space-3);
   }
   .games {
-    list-style: none;
-    padding: 0;
     display: grid;
-    gap: 8px;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: var(--space-5);
+    margin: 0;
+    padding: 0;
+    list-style: none;
   }
   .card {
     display: flex;
-    align-items: center;
-    gap: 12px;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    gap: 0;
     width: 100%;
-    padding: 12px 16px;
-    font: inherit;
-    color: inherit;
+    height: 100%;
+    padding: 0;
     text-align: left;
-    background: #fff;
-    border: 1px solid #e0e0e3;
-    border-radius: 8px;
-    cursor: pointer;
+    border-radius: var(--radius-box);
+    overflow: hidden;
   }
-  .card:hover {
-    border-color: #b0b0b5;
+  .card:hover:not(:disabled) {
+    background: var(--color-surface);
+    border-color: var(--color-border);
+    box-shadow: var(--shadow-md);
+  }
+  /* カードが列の幅に合わせて伸びても、画像の縦横比は変えない */
+  .thumb {
+    width: 100%;
+    aspect-ratio: 11 / 8;
+    object-fit: cover;
+    background: var(--color-bg);
   }
   .body {
     display: flex;
-    flex: 1;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--space-1);
     min-width: 0;
+    padding: var(--space-3);
+    overflow-wrap: anywhere;
   }
   .title {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
     font-weight: 600;
-  }
-  .thumb {
-    flex: none;
-    width: 96px;
-    height: 54px;
-    object-fit: cover;
-    border-radius: 4px;
-    background: #ececef;
-  }
-  .buttons {
-    display: flex;
-    gap: 8px;
   }
   .brand,
   .status {
-    font-size: 0.875em;
-    color: #6e6e73;
+    font-size: var(--text-xs);
+    color: var(--color-muted);
   }
   .status {
     display: flex;
-    gap: 12px;
+    flex-direction: column;
+    gap: var(--space-1);
+    margin-top: var(--space-1);
+    padding-top: var(--space-2);
+    border-top: 1px solid var(--color-border);
   }
   progress {
     width: 100%;

@@ -110,10 +110,15 @@ func runApp(dir, logPath string, logFile *os.File) error {
 	})
 	backups.openFolder = func(dir string) error { return app.Env.OpenFileManager(dir, false) }
 	win := app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Title:  "CloudLaunch",
-		Width:  1000,
-		Height: 700,
-		URL:    "/",
+		Title: "CloudLaunch",
+		// ホームのカード（Home.svelte の最小 200px の列）がちょうど 4 列並び、2 段目まで見える大きさ。4 列になる幅の
+		// 範囲の真ん中に置き、窓の枠やスクロールバーの幅が変わっても 3 列や 5 列にならないようにする
+		Width:  1080,
+		Height: 740,
+		// これより狭い幅で崩れないことまでは確かめない（docs/adr/2026-12-07_01-44_gui-look-and-screens.md）
+		MinWidth:  720,
+		MinHeight: 520,
+		URL:       "/",
 	})
 	games.pick = func(opts *application.OpenFileDialogOptions) (string, error) {
 		// 窓に結び付けないと、ダイアログが窓の裏に開くことがある

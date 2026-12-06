@@ -37,6 +37,7 @@ Go（同期コア + CLI）と Wails（UI）で作る。
    - 同期の状態・判定・画面に出すデータの組み立ては Go に置き、Svelte は表示と、表示のための状態（ダイアログの開閉、入力中の値、進捗の表示など）だけを持つ
    - Go の型と API は `wails3 generate bindings` で生成した TS をそのまま使い、Go の型を TS で書き直す層や、Go の API を包む層を作らない
    - 理由: `docs/adr/2026-10-23_00-30_gui-frontend.md`・`docs/adr/2026-11-15_01-56_gui-svelte-wails3.md`
+   - `cmd/cloudlaunch-gui/frontend/` のファイルを触る前に、`cmd/cloudlaunch-gui/frontend/AGENTS.md`（見た目・アイコン・モーダルの決まり）を読む
 
 ## 構成
 

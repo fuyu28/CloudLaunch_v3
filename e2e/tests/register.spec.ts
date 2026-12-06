@@ -40,7 +40,10 @@ test("登録の画面/エラーの出ている実行ファイルの欄を直し�
 
   // 人の押下は、押してから離すまでに 100 ms 前後かかる。その間に検査の応答が届いてエラーの文が消えても、ボタンが動かないことを
   // 確かめるため、Playwright の click（約 2.5 ms で離す）ではなく、押す・待つ・離すに分ける
-  const box = await a.getByRole("button", { name: "登録", exact: true }).boundingBox();
+  // mouse は画面の外の座標を押せないので、ボタンが窓の下にはみ出していれば、測る前に画面に入れる
+  const register = a.getByRole("button", { name: "登録", exact: true });
+  await register.scrollIntoViewIfNeeded();
+  const box = await register.boundingBox();
   if (!box) throw new Error("「登録」のボタンが見えません");
   await a.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await a.mouse.down();

@@ -29,6 +29,7 @@
   let cards = $state<Record<string, CardState>>({});
   let checking = $state<Record<string, boolean>>({});
   let transfers = $state<Record<string, Transfer>>({});
+  let transfersHeight = $state(0);
   // dialogs は、最後の確認で受け取ったダイアログ。変更なしのときは開かずに持ち、詳細の「上書き…」から開く
   let dialogs = $state<Record<string, DialogView>>({});
   let dialog = $state<{ gameId: string; title: string; view: DialogView } | null>(null);
@@ -365,11 +366,13 @@
 <Router {routes} {onRouteLoading} />
 
 {#if Object.keys(transfers).length > 0}
-  <footer class="transfers">
+  <!-- 帯は画面の下に固定するので、帯の高さだけ場所を取り、どのページの最後の行も帯の上までスクロールできるようにする -->
+  <div style:height={`${transfersHeight}px`}></div>
+  <footer class="transfers" bind:offsetHeight={transfersHeight}>
     {#each Object.entries(transfers) as [gameId, t] (gameId)}
       <div class="transfer">
         <span class="title">{t.title}</span>
-        <span>{t.progress?.text ?? "準備中…"}</span>
+        <span class="progress">{t.progress?.text ?? "準備中…"}</span>
         <button onclick={() => cancel(gameId)}>キャンセル</button>
       </div>
       {#if t.cancelError}<div class="error">{t.cancelError}</div>{/if}
@@ -382,33 +385,34 @@
 {/if}
 
 <style>
-  :global(body) {
-    margin: 0;
-    font-family: system-ui, "Yu Gothic UI", "Noto Sans CJK JP", sans-serif;
-    background: #f6f6f7;
-    color: #1d1d1f;
-  }
-  .error {
-    color: #b3261e;
-  }
-  .title {
-    font-weight: 600;
-  }
   .transfers {
     position: fixed;
     left: 0;
     right: 0;
     bottom: 0;
-    padding: 8px 24px;
-    background: #fff;
-    border-top: 1px solid #e0e0e3;
+    display: grid;
+    gap: var(--space-2);
+    max-height: 35dvh;
+    overflow: auto;
+    padding: var(--space-3) var(--space-6);
+    background: var(--color-surface);
+    border-top: 1px solid var(--color-border);
+    box-shadow: var(--shadow-md);
   }
   .transfer {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 12px;
+    gap: var(--space-3);
   }
-  .transfer > span:nth-child(2) {
+  .title {
+    max-width: 30%;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+  .progress {
     flex: 1;
+    min-width: 120px;
+    color: var(--color-muted);
   }
 </style>
