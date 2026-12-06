@@ -66,7 +66,7 @@
                 <span class="brand">{game.brand}</span>
                 <StatusBadge
                   badge={card?.badge}
-                  checking={!!app.checking[game.id] || !!app.pending[game.id]}
+                  checking={app.isChecking(game.id)}
                   {transfer}
                 />
               </span>

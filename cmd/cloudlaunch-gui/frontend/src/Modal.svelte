@@ -10,14 +10,19 @@
   // unmounting は、呼ぶ側が先に外したときに、外すために閉じた close で onClose を呼び直さないために使う
   let unmounting = false;
 
-  // showModal は、フォーカスを中に閉じ込め、Esc で閉じ、閉じたら開く前の要素にフォーカスを戻す。背景のクリックでは閉じない
+  // showModal は、フォーカスを中に閉じ込め、Esc で閉じ、閉じたら開く前の要素にフォーカスを戻す。背景のクリックでは閉じない。
+  // 呼ぶ側が先に外したとき（やめる・承認）は、外す時点で <dialog> がもう DOM にないので標準の戻し方が効かず、自分で戻す
+  // 中の autofocus が当たる前に読む
+  const opener = document.activeElement;
   onMount(() => {
     dialog.showModal();
     const unregister = registerModal(() => dialog.close());
     return () => {
       unregister();
       unmounting = true;
-      if (dialog.open) dialog.close();
+      if (!dialog.open) return;
+      dialog.close();
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
     };
   });
 </script>

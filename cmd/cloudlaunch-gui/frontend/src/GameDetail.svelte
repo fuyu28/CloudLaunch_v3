@@ -15,7 +15,7 @@
   let card = $derived(app.cards[gameId]);
   let transfer = $derived(app.transfers[gameId]);
   let note = $derived(app.backupNotes[gameId]);
-  let checking = $derived(!!app.checking[gameId] || !!app.pending[gameId]);
+  let checking = $derived(app.isChecking(gameId));
   let busy = $derived(!!app.checking[gameId] || !!transfer);
 </script>
 

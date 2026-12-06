@@ -9,7 +9,7 @@
     SyncService,
   } from "../bindings/github.com/fuyu28/CloudLaunch_v3/cmd/cloudlaunch-gui";
   import {
-    BadgeKind,
+    Badge,
     type BackupView,
     type DialogView,
     type HomeView,
@@ -59,6 +59,8 @@
   function onEdited(gameId: string) {
     // 直した実行ファイルのエラーを、確認し直すまで出し続けない
     if (cards[gameId]?.exeNotFound) delete cards[gameId];
+    // 持っているダイアログの見出しは古いタイトルなので、次の「同期…」で確かめ直す
+    delete dialogs[gameId];
     // 編集を閉じると詳細に戻り、詳細は一覧にゲームがあれば読み直さないので、変えたタイトル・ブランド・画像をここで読む
     loadHome();
   }
@@ -324,15 +326,10 @@
     }
   }
 
-  // failedCard は、Go の呼び出しそのものが失敗し、Go の組み立てた判定を受け取れなかったときに使う
+  // failedCard は、Go の呼び出しそのものが失敗し、Go の組み立てた判定を受け取れなかったときに使う。バッジの文言は Go が
+  // 持つので、ここでは作らずにバッジを出さない。エラーの文言は詳細に出る
   function failedCard(e: unknown): CardState {
-    return {
-      status: "",
-      badge: { kind: BadgeKind.BadgeError, label: "エラー" },
-      error: String(e),
-      exeNotFound: false,
-      metaError: "",
-    };
+    return { status: "", badge: new Badge(), error: String(e), exeNotFound: false, metaError: "" };
   }
 
   function sync(gameId: string, title: string) {
@@ -358,12 +355,6 @@
     get transfers() {
       return transfers;
     },
-    get dialogs() {
-      return dialogs;
-    },
-    get pending() {
-      return pending;
-    },
     get backupNotes() {
       return backupNotes;
     },
@@ -379,6 +370,7 @@
     get removedNotice() {
       return removedNotice;
     },
+    isChecking: (gameId) => !!checking[gameId] || !!pending[gameId],
     checkAll,
     check,
     openBackups,

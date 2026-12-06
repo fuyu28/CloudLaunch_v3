@@ -55,7 +55,9 @@
     {/each}
   </div>
   <div class="actions">
-    <button onclick={onClose}>やめる</button>
+    <!-- おすすめがない（競合・変更なし）ときは、Enter の押し直しで上書きが始まらないよう、やめるにフォーカスを当てる -->
+    <!-- svelte-ignore a11y_autofocus -->
+    <button autofocus={!view.sides.some((s) => s.recommended)} onclick={onClose}>やめる</button>
   </div>
 </Modal>
 

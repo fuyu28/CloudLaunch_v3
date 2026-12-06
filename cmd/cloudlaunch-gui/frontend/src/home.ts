@@ -4,7 +4,6 @@ import { createContext } from "svelte";
 import type {
   BackupView,
   Badge,
-  DialogView,
   HomeView,
   ProgressEvent,
   TransferDirection,
@@ -19,14 +18,14 @@ export type HomeContext = {
   readonly cards: Record<string, CardState>;
   readonly checking: Record<string, boolean>;
   readonly transfers: Record<string, Transfer>;
-  readonly dialogs: Record<string, DialogView>;
-  readonly pending: Record<string, boolean>;
   readonly backupNotes: Record<string, BackupView>;
   readonly openingBackups: Record<string, boolean>;
   readonly refreshing: boolean;
   readonly refreshError: string;
   // removedNotice は、詳細で開いていたゲームが一覧から消えてホームに戻したときに、ホームの帯に出す文言
   readonly removedNotice: string;
+  // isChecking は、手動か全ゲームのどちらかの確認の結果を待っているかを返す。バッジに「確認中」を出すのに使う
+  isChecking: (gameId: string) => boolean;
   checkAll: () => void;
   // check は確かめ直すだけで、ダイアログを開かない。sync は、最後の確認の結果からダイアログを開き、なければ確認から始める
   check: (gameId: string, title: string) => void;

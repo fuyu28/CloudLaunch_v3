@@ -280,8 +280,9 @@ func (s *SyncService) endCheckAll(id uint64) {
 func (s *SyncService) check(ctx context.Context, gameID string, op *gameOp, c cores) CheckView {
 	defer s.writers.Done()
 	plan, res, err := c.games.CheckWithMeta(ctx, gameID)
+	// 見出しはダイアログを作るときにだけ要る。DB はロックの外で読む
 	var title string
-	if err == nil && plan.RemoteDeleted == nil {
+	if err == nil && ctx.Err() == nil && plan.RemoteDeleted == nil && (plan.Local.Hash != "" || plan.Remote.Hash != "") {
 		title = s.gameTitle(ctx, gameID)
 	}
 
