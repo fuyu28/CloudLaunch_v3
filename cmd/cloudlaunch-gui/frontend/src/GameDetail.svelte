@@ -3,6 +3,7 @@
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
   import { getHome } from "./home";
   import { back, gamePath, go } from "./nav";
+  import PageHeader from "./PageHeader.svelte";
 
   let { params }: { params?: { id?: string } } = $props();
 
@@ -14,15 +15,38 @@
   let note = $derived(app.backupNotes[gameId]);
 </script>
 
-<main>
-  <div class="top">
-    <button class="ghost" onclick={back}><ArrowLeft size={16} />戻る</button>
-  </div>
+<PageHeader>
+  {#snippet start()}
+    <button class="ghost icon" aria-label="戻る" onclick={back}><ArrowLeft size={20} /></button>
+    <h1 title={game?.title}>{game?.title ?? "ゲーム"}</h1>
+  {/snippet}
+  {#snippet end()}
+    {#if game}
+      <!-- popover は、外側のクリックと Esc で閉じる。項目を選んだときは popovertargetaction="hide" で閉じる -->
+      <button class="ghost icon more" aria-label="その他の操作" popovertarget="game-actions"><Ellipsis size={20} /></button>
+      <div id="game-actions" class="menu" popover="auto" role="group" aria-label="その他の操作">
+        <button
+          class="ghost"
+          popovertarget="game-actions"
+          popovertargetaction="hide"
+          onclick={() => go(`${gamePath(game.id)}/edit`)}>編集</button
+        >
+        <button
+          class="ghost"
+          popovertarget="game-actions"
+          popovertargetaction="hide"
+          disabled={app.openingBackups[game.id]}
+          onclick={() => app.openBackups(game.id)}>バックアップ</button
+        >
+      </div>
+    {/if}
+  {/snippet}
+</PageHeader>
 
+<main>
   <!-- 読み直しに失敗しても、前に読んだ一覧にゲームがあれば、操作を出し続ける -->
   {#if app.loadError}<p class="error">一覧を読み込めませんでした: {app.loadError}</p>{/if}
   {#if !game}
-    <h1>ゲーム</h1>
     {#if !app.loadError}<p>読み込み中…</p>{/if}
   {:else}
     <section>
@@ -30,26 +54,6 @@
         {#if game.imageUrl}<img src={game.imageUrl} alt="" />{/if}
       </div>
       <div class="info">
-        <div class="heading">
-          <h1>{game.title}</h1>
-          <!-- popover は、外側のクリックと Esc で閉じる。項目を選んだときは popovertargetaction="hide" で閉じる -->
-          <button class="ghost more" aria-label="その他の操作" popovertarget="game-actions"><Ellipsis size={20} /></button>
-          <div id="game-actions" class="menu" popover="auto" role="group" aria-label="その他の操作">
-            <button
-              class="ghost"
-              popovertarget="game-actions"
-              popovertargetaction="hide"
-              onclick={() => go(`${gamePath(game.id)}/edit`)}>編集</button
-            >
-            <button
-              class="ghost"
-              popovertarget="game-actions"
-              popovertargetaction="hide"
-              disabled={app.openingBackups[game.id]}
-              onclick={() => app.openBackups(game.id)}>バックアップ</button
-            >
-          </div>
-        </div>
         {#if game.brand}<div class="brand">{game.brand}</div>{/if}
 
         <div class="buttons">
@@ -89,9 +93,6 @@
     margin: 0 auto;
     padding: var(--space-5) var(--space-6);
   }
-  .top {
-    margin-bottom: var(--space-4);
-  }
   section {
     display: grid;
     grid-template-columns: 320px minmax(0, 1fr);
@@ -120,30 +121,28 @@
     min-width: 0;
     overflow-wrap: anywhere;
   }
-  .heading {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: var(--space-3);
-  }
+  /* ヘッダーの高さに収めるので、長いタイトルは 1 行で切り、全体は title 属性で見せる */
   h1 {
     min-width: 0;
     margin: 0;
-    font-size: var(--text-xl);
+    overflow: hidden;
+    font-size: var(--text-lg);
+    white-space: nowrap;
+    text-overflow: ellipsis;
   }
-  .more {
+  .icon {
     flex-shrink: 0;
     width: 36px;
     padding: 0;
+  }
+  .more {
     anchor-name: --game-actions;
   }
-  /* メニューは top layer に出るので、ボタンの位置は anchor で取り、右端を揃える。狭い窓でボタンが下端に近いと
-     下に収まらないので、そのときはボタンの上に出す */
+  /* メニューは top layer に出るので、ボタンの位置は anchor で取り、右端を揃える */
   .menu {
     position: fixed;
     position-anchor: --game-actions;
     position-area: block-end span-inline-start;
-    position-try-fallbacks: flip-block;
     inset: auto;
     width: 180px;
     margin: var(--space-1) 0;
@@ -169,9 +168,6 @@
     align-items: center;
     gap: var(--space-2);
   }
-  .buttons {
-    margin: var(--space-2) 0;
-  }
   .status {
     color: var(--color-muted);
   }
@@ -183,9 +179,10 @@
     section {
       grid-template-columns: minmax(0, 1fr);
     }
+    /* 最小の高さ（520px）でも、画像の下の同期の操作が窓に入る大きさにとどめる */
     .artwork {
       width: 100%;
-      max-width: 480px;
+      max-width: 320px;
     }
   }
 </style>

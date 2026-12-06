@@ -17,11 +17,11 @@ test("詳細/「⋯」メニューから編集の画面を開ける", async ({ p
   await expect(a.getByRole("heading", { name: "ゲームを編集" })).toBeVisible();
 });
 
-test("詳細/最小の大きさの窓でも、下端に近い「⋯」メニューの項目が窓の中に出る", async ({ pcA }) => {
+test("詳細/最小の大きさの窓でも、ヘッダーの「⋯」メニューの項目が窓の中に出る", async ({ pcA }) => {
   const title = "E2E 狭い窓のメニュー";
   await addLocalGame(pcA, title);
   const a = await pcA.launch();
-  // 最小の大きさ（main.go）では、詳細は画像の下に情報を回すので、「⋯」が窓の下端の近くに来る
+  // 最小の大きさは main.go で決めている。メニューはヘッダーの右端の「⋯」に右端を揃えて出すので、窓の右にはみ出しうる
   await a.setViewportSize({ width: 720, height: 520 });
   await openGame(a, title);
 
