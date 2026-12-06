@@ -61,7 +61,7 @@ func run() error {
 func runApp(dir, logPath string, logFile *os.File) error {
 	// go build だけでは dist に .gitkeep しかなく、白い画面のバイナリが黙ってできるので、起動の前に止める
 	if _, err := fs.Stat(assets, "frontend/dist/index.html"); err != nil {
-		return errors.New("フロントをビルドしていません。mise run gui-build でビルドしてください")
+		return errors.New("フロントをビルドしていません。mise run build-gui でビルドしてください")
 	}
 	winOpts, err := windowsOptions(dir)
 	if err != nil {
