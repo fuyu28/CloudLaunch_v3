@@ -79,8 +79,18 @@ test("確認ダイアログ/開いている間は、Tab で裏の画面へフォ
   await expect(a.getByRole("dialog")).toBeVisible({ timeout: remoteTimeout });
 
   // ダイアログの中の操作は多くても 3 つ（2 つのカードとやめる）なので、一周より多く押す
+  // Chromium は、最後の操作の次の Tab で、フォーカスを文書の外（activeElement は body）に出し、次の Tab で先頭に戻す。
+  // 裏の画面は inert なので、ダイアログの外の要素にフォーカスが当たらないことを確かめる
+  let inside = 0;
   for (let i = 0; i < 8; i++) {
     await a.keyboard.press("Tab");
-    expect(await a.evaluate(() => document.activeElement?.closest("dialog") !== null), `${i + 1} 回目の Tab`).toBe(true);
+    const where = await a.evaluate(() => {
+      const el = document.activeElement;
+      if (el === null || el === document.body) return "none";
+      return el.closest("dialog") ? "dialog" : "behind";
+    });
+    expect(where, `${i + 1} 回目の Tab`).not.toBe("behind");
+    if (where === "dialog") inside++;
   }
+  expect(inside).toBeGreaterThan(0);
 });
