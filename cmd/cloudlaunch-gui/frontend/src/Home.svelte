@@ -4,21 +4,23 @@
   import Settings from "@lucide/svelte/icons/settings";
   import { getHome } from "./home";
   import { gamePath, go } from "./nav";
+  import PageHeader from "./PageHeader.svelte";
 
   const app = getHome();
 </script>
 
+<PageHeader>
+  {#snippet start()}<h1>CloudLaunch</h1>{/snippet}
+  {#snippet end()}
+    <button disabled={app.refreshing || !app.view} onclick={app.checkAll}>
+      <RefreshCw size={16} />{app.refreshing ? "更新中…" : "更新"}
+    </button>
+    <button class="primary" onclick={() => go("/new")}><Plus size={16} />ゲームを登録</button>
+    <button onclick={() => go("/settings")}><Settings size={16} />設定</button>
+  {/snippet}
+</PageHeader>
+
 <main>
-  <div class="top">
-    <h1>CloudLaunch</h1>
-    <div class="buttons">
-      <button disabled={app.refreshing || !app.view} onclick={app.checkAll}>
-        <RefreshCw size={16} />{app.refreshing ? "更新中…" : "更新"}
-      </button>
-      <button class="primary" onclick={() => go("/new")}><Plus size={16} />ゲームを登録</button>
-      <button onclick={() => go("/settings")}><Settings size={16} />設定</button>
-    </div>
-  </div>
 
   {#if app.view?.banner}
     <div class="banner" role="alert">{app.view.banner}</div>
@@ -79,22 +81,9 @@
   main {
     padding: var(--space-5) var(--space-6);
   }
-  .top {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    align-items: center;
-    gap: var(--space-4);
-    margin-bottom: var(--space-5);
-  }
   h1 {
     margin: 0;
-    font-size: var(--text-xl);
-  }
-  .buttons {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-2);
+    font-size: var(--text-lg);
   }
   .banner {
     margin-bottom: var(--space-4);
@@ -111,8 +100,7 @@
   }
   .games {
     display: grid;
-    grid-template-columns: repeat(auto-fill, 220px);
-    align-items: start;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
     gap: var(--space-5);
     margin: 0;
     padding: 0;
@@ -125,7 +113,7 @@
     justify-content: flex-start;
     gap: 0;
     width: 100%;
-    min-height: 280px;
+    height: 100%;
     padding: 0;
     text-align: left;
     border-radius: var(--radius-box);
@@ -136,9 +124,10 @@
     border-color: var(--color-border);
     box-shadow: var(--shadow-md);
   }
+  /* カードが列の幅に合わせて伸びても、画像の縦横比は変えない */
   .thumb {
     width: 100%;
-    height: 160px;
+    aspect-ratio: 11 / 8;
     object-fit: cover;
     background: var(--color-bg);
   }
