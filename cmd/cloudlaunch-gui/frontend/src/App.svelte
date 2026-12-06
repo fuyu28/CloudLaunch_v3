@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { Button } from "$lib/components/ui/button";
+  import { Progress } from "$lib/components/ui/progress";
   import { untrack } from "svelte";
   import { Events } from "@wailsio/runtime";
   import Router, { router, type RouteDetail } from "svelte-spa-router";
@@ -370,8 +372,9 @@
       <div class="transfer">
         <span class="title">{t.title}</span>
         <span>{t.progress?.text ?? "準備中…"}</span>
-        <button onclick={() => cancel(gameId)}>キャンセル</button>
+        <Button variant="outline" size="sm" onclick={() => cancel(gameId)}>キャンセル</Button>
       </div>
+      <Progress value={t.progress?.percent ?? 0} class="mt-2" />
       {#if t.cancelError}<div class="error">{t.cancelError}</div>{/if}
     {/each}
   </footer>
@@ -385,11 +388,11 @@
   :global(body) {
     margin: 0;
     font-family: system-ui, "Yu Gothic UI", "Noto Sans CJK JP", sans-serif;
-    background: #f6f6f7;
-    color: #1d1d1f;
+    background: var(--background);
+    color: var(--foreground);
   }
   .error {
-    color: #b3261e;
+    color: var(--destructive);
   }
   .title {
     font-weight: 600;
@@ -399,9 +402,11 @@
     left: 0;
     right: 0;
     bottom: 0;
-    padding: 8px 24px;
-    background: #fff;
-    border-top: 1px solid #e0e0e3;
+    padding: 16px 32px;
+    background: var(--card);
+    border-top: 1px solid var(--border);
+    box-shadow: 0 -4px 20px rgb(30 25 55 / 0.06);
+    z-index: 20;
   }
   .transfer {
     display: flex;

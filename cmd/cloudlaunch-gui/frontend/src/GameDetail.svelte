@@ -1,4 +1,8 @@
 <script lang="ts">
+  import { Button } from "$lib/components/ui/button";
+  import * as Card from "$lib/components/ui/card";
+  import * as DropdownMenu from "$lib/components/ui/dropdown-menu";
+  import { Progress } from "$lib/components/ui/progress";
   import { getHome } from "./home";
   import { back, gamePath, go } from "./nav";
 
@@ -14,8 +18,7 @@
 
 <main>
   <div class="top">
-    <h1>{game?.title ?? "ゲーム"}</h1>
-    <button onclick={back}>← 戻る</button>
+    <Button variant="ghost" onclick={back}>← 戻る</Button>
   </div>
 
   <!-- 読み直しに失敗しても、前に読んだ一覧にゲームがあれば、操作を出し続ける -->
@@ -23,23 +26,32 @@
   {#if !game}
     {#if !app.loadError}<p>読み込み中…</p>{/if}
   {:else}
-    <section>
-      {#if game.imageUrl}<img class="image" src={game.imageUrl} alt="" />{/if}
+    <Card.Root class="detail-card">
+      {#if game.imageUrl}<img class="image" src={game.imageUrl} alt="" />{:else}<div class="image placeholder"></div>{/if}
+      <Card.Content class="detail-body">
+      <div class="heading">
+        <h1>{game.title}</h1>
+        <DropdownMenu.Root>
+          <DropdownMenu.Trigger aria-label="その他の操作" class="more">⋯</DropdownMenu.Trigger>
+          <DropdownMenu.Content align="end">
+            <DropdownMenu.Item onclick={() => go(`${gamePath(game.id)}/edit`)}>編集</DropdownMenu.Item>
+            <DropdownMenu.Item disabled={app.openingBackups[game.id]} onclick={() => app.openBackups(game.id)}>バックアップ</DropdownMenu.Item>
+          </DropdownMenu.Content>
+        </DropdownMenu.Root>
+      </div>
       {#if game.brand}<div class="brand">{game.brand}</div>{/if}
 
       <div class="buttons">
-        <button disabled={app.checking[game.id] || !!transfer} onclick={() => app.check(game.id, game.title)}>
+        <Button disabled={app.checking[game.id] || !!transfer} onclick={() => app.check(game.id, game.title)}>
           {app.checking[game.id] ? "確認中…" : "確認"}
-        </button>
+        </Button>
         {#if !transfer && app.dialogs[game.id] && !app.checking[game.id] && !app.pending[game.id]}
-          <button onclick={() => app.openDialog(game.id, game.title)}>上書き…</button>
+          <Button variant="outline" onclick={() => app.openDialog(game.id, game.title)}>上書き…</Button>
         {/if}
-        <button onclick={() => go(`${gamePath(game.id)}/edit`)}>編集</button>
-        <button disabled={app.openingBackups[game.id]} onclick={() => app.openBackups(game.id)}>バックアップ</button>
       </div>
 
       {#if transfer}
-        <progress max="100" value={transfer.progress?.percent ?? 0}></progress>
+        <Progress value={transfer.progress?.percent ?? 0} />
         <div class="status">{transfer.progress?.text ?? "準備中…"}</div>
       {:else if card}
         {#if card.status}<div class="status">{card.status}</div>{/if}
@@ -48,43 +60,50 @@
           <div class="error-row">
             <span class="error">{card.error}</span>
             {#if card.exeNotFound}
-              <button onclick={() => go(`${gamePath(game.id)}/edit?focus=exe`)}>実行ファイルを直す</button>
+              <Button variant="outline" onclick={() => go(`${gamePath(game.id)}/edit?focus=exe`)}>実行ファイルを直す</Button>
             {/if}
           </div>
         {/if}
       {/if}
       {#if note?.status}<div class="status">{note.status}</div>{/if}
       {#if note?.error}<div class="error">{note.error}</div>{/if}
-    </section>
+      </Card.Content>
+    </Card.Root>
   {/if}
 </main>
 
 <style>
   main {
-    padding: 16px 24px 80px;
-    max-width: 720px;
+    padding: 24px 32px 100px;
+    max-width: 1200px;
   }
   .top {
     display: flex;
     justify-content: space-between;
     align-items: center;
   }
-  section {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 8px;
-    padding: 12px 16px;
-    background: #fff;
-    border: 1px solid #e0e0e3;
-    border-radius: 8px;
+  :global(.detail-card) {
+    margin-top: 24px;
+    display: grid;
+    grid-template-columns: minmax(220px, 42%) minmax(0, 1fr);
+    padding: 24px;
+    gap: 32px;
+  }
+  :global(.detail-body) { padding: 0; display: flex; flex-direction: column; gap: 16px; }
+  .heading { display: flex; align-items: flex-start; gap: 16px; }
+  h1 { flex: 1; font-size: 1.875rem; font-weight: 700; overflow-wrap: anywhere; }
+  :global(.more) { padding: 4px 12px; border-radius: 0.5rem; font-size: 24px; cursor: pointer; }
+  :global(.more:hover) { background: var(--muted); }
+  .placeholder { background: var(--muted); }
+  @media (max-width: 680px) {
+    :global(.detail-card) { grid-template-columns: 1fr; }
   }
   .image {
     width: 100%;
     max-width: 480px;
     aspect-ratio: 16 / 9;
     object-fit: cover;
-    border-radius: 4px;
+    border-radius: 0.5rem;
   }
   .buttons,
   .error-row {
@@ -93,14 +112,11 @@
     gap: 8px;
   }
   .error {
-    color: #b3261e;
+    color: var(--destructive);
   }
   .brand,
   .status {
     font-size: 0.875em;
-    color: #6e6e73;
-  }
-  progress {
-    width: 100%;
+    color: var(--muted-foreground);
   }
 </style>

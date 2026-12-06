@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Button } from "$lib/components/ui/button";
   import { getHome } from "./home";
   import { gamePath, go } from "./nav";
 
@@ -20,11 +21,11 @@
   {/if}
 
   <div class="top">
-    <h1>ゲーム</h1>
+    <h1>CloudLaunch</h1>
     <div class="buttons">
-      <button disabled={app.refreshing || !app.view} onclick={app.checkAll}>{app.refreshing ? "更新中…" : "更新"}</button>
-      <button onclick={() => go("/new")}>ゲームを登録</button>
-      <button onclick={() => go("/settings")}>設定</button>
+      <Button variant="outline" disabled={app.refreshing || !app.view} onclick={app.checkAll}>{app.refreshing ? "更新中…" : "更新"}</Button>
+      <Button onclick={() => go("/new")}>ゲームを登録</Button>
+      <Button variant="ghost" onclick={() => go("/settings")}>設定</Button>
     </div>
   </div>
 
@@ -70,7 +71,7 @@
 
 <style>
   main {
-    padding: 16px 24px 80px;
+    padding: 32px 32px 100px;
   }
   .banner {
     margin: -16px -24px 16px;
@@ -85,35 +86,40 @@
     gap: 12px;
   }
   .top {
+    margin-bottom: 32px;
     display: flex;
     justify-content: space-between;
     align-items: center;
   }
   .error {
-    color: #b3261e;
+    color: var(--destructive);
   }
   .games {
     list-style: none;
     padding: 0;
     display: grid;
-    gap: 8px;
+    grid-template-columns: repeat(auto-fill, 220px);
+    gap: 24px;
   }
   .card {
     display: flex;
-    align-items: center;
-    gap: 12px;
+    flex-direction: column;
+    overflow: hidden;
     width: 100%;
-    padding: 12px 16px;
+    padding: 0;
     font: inherit;
     color: inherit;
     text-align: left;
-    background: #fff;
-    border: 1px solid #e0e0e3;
-    border-radius: 8px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: 0 2px 6px rgb(30 25 55 / 0.05);
+    transition: box-shadow 160ms, transform 160ms;
     cursor: pointer;
   }
   .card:hover {
-    border-color: #b0b0b5;
+    box-shadow: 0 10px 24px rgb(30 25 55 / 0.13);
+    transform: translateY(-2px);
   }
   .body {
     display: flex;
@@ -121,17 +127,24 @@
     flex-direction: column;
     gap: 4px;
     min-width: 0;
+    width: 100%;
+    padding: 16px;
   }
   .title {
     font-weight: 600;
+    min-height: 3em;
+    line-height: 1.5;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
   }
   .thumb {
     flex: none;
-    width: 96px;
-    height: 54px;
+    width: 100%;
+    height: 160px;
     object-fit: cover;
-    border-radius: 4px;
-    background: #ececef;
+    background: var(--muted);
   }
   .buttons {
     display: flex;
@@ -140,11 +153,12 @@
   .brand,
   .status {
     font-size: 0.875em;
-    color: #6e6e73;
+    color: var(--muted-foreground);
   }
   .status {
     display: flex;
-    gap: 12px;
+    flex-direction: column;
+    gap: 4px;
   }
   progress {
     width: 100%;

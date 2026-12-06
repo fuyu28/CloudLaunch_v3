@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { Button } from "$lib/components/ui/button";
+  import * as Dialog from "$lib/components/ui/dialog";
   import type {
     DialogView,
     TransferDirection,
@@ -17,9 +19,12 @@
   } = $props();
 </script>
 
-<div class="backdrop">
-  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title">
-    <h2 id="dialog-title">{title}: {view.title}</h2>
+<Dialog.Root open={true} onOpenChange={(open) => { if (!open) onClose(); }}>
+  <Dialog.Content class="sync-dialog" showCloseButton={false}>
+    <Dialog.Header>
+      <Dialog.Title>{title}: {view.title}</Dialog.Title>
+      <Dialog.Description>この PC とリモートを比較し、同期の向きを選んでください。</Dialog.Description>
+    </Dialog.Header>
     {#if view.warning}<p class="error">{view.warning}</p>{/if}
     <table>
       <thead>
@@ -34,45 +39,28 @@
     <ul class="choices">
       {#each view.actions as action (action.direction)}
         <li>
-          <button class:primary={action.primary} disabled={action.disabled} onclick={() => onApprove(action.direction)}>
+          <Button variant={action.primary ? "default" : "outline"} disabled={action.disabled} onclick={() => onApprove(action.direction)}>
             {action.label}
-          </button>
+          </Button>
           <span class="note">{action.note}</span>
         </li>
       {/each}
     </ul>
     <div class="actions">
-      <button onclick={onClose}>やめる</button>
+      <Button variant="ghost" onclick={onClose}>やめる</Button>
     </div>
-  </div>
-</div>
+  </Dialog.Content>
+</Dialog.Root>
 
 <style>
   .error {
-    color: #b3261e;
+    color: var(--destructive);
   }
-  .backdrop {
-    position: fixed;
-    inset: 0;
-    display: grid;
-    place-items: center;
-    background: rgb(0 0 0 / 0.3);
-  }
-  .dialog {
-    min-width: 360px;
-    padding: 16px 20px;
-    background: #fff;
-    border-radius: 8px;
-  }
-  .dialog h2 {
-    margin-top: 0;
-    font-size: 1.1em;
-  }
-  .dialog th {
-    padding-right: 16px;
+  th {
+    padding: 12px;
     text-align: left;
     font-weight: normal;
-    color: #6e6e73;
+    color: var(--muted-foreground);
   }
   .actions {
     display: flex;
@@ -80,12 +68,9 @@
     gap: 8px;
     margin-top: 16px;
   }
-  .primary {
-    font-weight: 600;
-  }
-  .dialog td {
-    padding-right: 16px;
-  }
+  td { padding: 12px; overflow-wrap: anywhere; }
+  table { width: 100%; font-size: 0.875rem; }
+  tr { border-bottom: 1px solid var(--border); }
   .choices {
     list-style: none;
     padding: 0;
@@ -100,6 +85,6 @@
   }
   .note {
     font-size: 0.875em;
-    color: #6e6e73;
+    color: var(--muted-foreground);
   }
 </style>

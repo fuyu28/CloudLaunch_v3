@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { Button } from "$lib/components/ui/button";
+  import { Input } from "$lib/components/ui/input";
   import { tick } from "svelte";
   import { router } from "svelte-spa-router";
   import { GameService } from "../bindings/github.com/fuyu28/CloudLaunch_v3/cmd/cloudlaunch-gui";
@@ -178,12 +180,12 @@
   <div class="top">
     <h1>{editGameId ? "ゲームを編集" : "ゲームを登録"}</h1>
     <!-- 登録した後は、旧履歴を取り込むかを選ぶまで戻らせない。戻ると 9-K1 の提案を見ないまま終わるため -->
-    <button disabled={busy || choosingLegacy} onclick={close}>← 戻る</button>
+    <Button variant="ghost" disabled={busy || choosingLegacy} onclick={close}>← 戻る</Button>
   </div>
   {#if !editGameId && !gameId}
     <!-- push にすると、登録と取り込みの画面が履歴に積まれ、戻ったときに使っていないほうの画面が開く -->
     <p class="switch">
-      <button disabled={busy} onclick={() => swap("/import")}>リモートにあるゲームを取り込む</button>
+      <Button variant="outline" disabled={busy} onclick={() => swap("/import")}>リモートにあるゲームを取り込む</Button>
     </p>
   {/if}
 
@@ -194,14 +196,14 @@
   {:else if !gameId}
     <section>
       <fieldset disabled={busy}>
-      <label>
+      <label for="game-title">
         タイトル
-        <input bind:value={form.title} onblur={() => runCheck("title")} />
+        <Input id="game-title" bind:value={form.title} onblur={() => runCheck("title")} />
         {@render fieldNote("title")}
       </label>
-      <label>
+      <label for="game-brand">
         ブランド（任意）
-        <input bind:value={form.brand} />
+        <Input id="game-brand" bind:value={form.brand} />
       </label>
       {#if editGameId}
         <div class="field">
@@ -210,20 +212,20 @@
           <span class="hint">セーブフォルダは編集では変えられません</span>
         </div>
       {:else}
-        <label>
+        <label for="game-save">
           セーブフォルダ
           <span class="path">
-            <input bind:value={form.saveFolderPath} onblur={() => runCheck("saveFolder")} />
-            <button onclick={() => pick("saveFolderPath", "saveFolder", GameService.PickSaveFolder)}>参照…</button>
+            <Input id="game-save" bind:value={form.saveFolderPath} onblur={() => runCheck("saveFolder")} />
+            <Button variant="outline" onclick={() => pick("saveFolderPath", "saveFolder", GameService.PickSaveFolder)}>参照…</Button>
           </span>
           {@render fieldNote("saveFolder")}
         </label>
       {/if}
-      <label>
+      <label for="game-exe">
         実行ファイル
         <span class="path">
-          <input bind:this={exeInput} bind:value={form.exePath} onblur={() => runCheck("exe")} />
-          <button onclick={() => pick("exePath", "exe", GameService.PickExe)}>参照…</button>
+          <input id="game-exe" bind:this={exeInput} bind:value={form.exePath} onblur={() => runCheck("exe")} />
+          <Button variant="outline" onclick={() => pick("exePath", "exe", GameService.PickExe)}>参照…</Button>
         </span>
         <span class="hint">
           ランチャーではなく、ゲーム本体の exe を選んでください。ランチャーを選ぶと、実行中かどうかを見分けられず、遊んでいる間のセーブを同期してしまうことがあります
@@ -244,11 +246,11 @@
           </label>
         </div>
       {/if}
-      <label>
+      <label for="game-image">
         {editGameId ? "新しい画像（任意）" : "画像（任意）"}
         <span class="path">
-          <input bind:value={form.imagePath} onblur={() => runCheck("image")} />
-          <button onclick={() => pick("imagePath", "image", GameService.PickImage)}>参照…</button>
+          <Input id="game-image" bind:value={form.imagePath} onblur={() => runCheck("image")} />
+          <Button variant="outline" onclick={() => pick("imagePath", "image", GameService.PickImage)}>参照…</Button>
         </span>
         <span class="hint">
           PNG・JPEG・WebP で、10 MiB まで{editGameId ? "。選ぶと今の画像と差し替えます。保存するまで表示しません" : ""}
@@ -258,9 +260,9 @@
       </fieldset>
       <div class="actions">
         {#if editGameId}
-          <button class="primary" disabled={busy} onclick={save}>{busy ? "保存中…" : "保存"}</button>
+          <Button disabled={busy} onclick={save}>{busy ? "保存中…" : "保存"}</Button>
         {:else}
-          <button class="primary" disabled={busy} onclick={register}>{busy ? "登録中…" : "登録"}</button>
+          <Button disabled={busy} onclick={register}>{busy ? "登録中…" : "登録"}</Button>
         {/if}
       </div>
       {#if checkError}<p class="error">{checkError}</p>{/if}
@@ -280,10 +282,11 @@
 
 <style>
   main {
-    padding: 16px 24px 80px;
-    max-width: 720px;
+    padding: 32px 32px 100px;
+    max-width: 880px;
   }
   .top {
+    margin-bottom: 24px;
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -293,11 +296,12 @@
   }
   section {
     display: grid;
-    gap: 12px;
-    padding: 12px 16px;
-    background: #fff;
-    border: 1px solid #e0e0e3;
-    border-radius: 8px;
+    gap: 24px;
+    padding: 28px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: 0 2px 8px rgb(30 25 55 / 0.04);
   }
   h2 {
     margin: 0;
@@ -305,7 +309,7 @@
   }
   fieldset {
     display: grid;
-    gap: 12px;
+    gap: 24px;
     margin: 0;
     padding: 0;
     border: none;
@@ -313,7 +317,7 @@
   label,
   .field {
     display: grid;
-    gap: 4px;
+    gap: 8px;
   }
   .readonly {
     padding: 4px 0;
@@ -327,31 +331,26 @@
   .removed {
     opacity: 0.3;
   }
-  input {
-    padding: 4px 6px;
-  }
   .path {
     display: flex;
     gap: 8px;
   }
-  .path input {
+  .path :global(input) {
     flex: 1;
   }
   .hint,
   .status {
     font-size: 0.875em;
-    color: #6e6e73;
+    color: var(--muted-foreground);
+    line-height: 1.7;
   }
   .error {
-    color: #b3261e;
+    color: var(--destructive);
   }
   .actions {
     display: flex;
     justify-content: flex-end;
     gap: 8px;
-  }
-  .primary {
-    font-weight: 600;
   }
   .choice {
     display: flex;
