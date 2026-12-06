@@ -23,7 +23,7 @@
 
 <Modal title={view.title} {onClose}>
   <p class="situation">{view.situation}</p>
-  {#if view.warning}<p class="error">{view.warning}</p>{/if}
+  {#if view.warning}<p class="error warning">{view.warning}</p>{/if}
   <div class="sides">
     {#each view.sides as side (side.direction)}
       <!-- 名前だけを読ませ、中身は説明として読ませる。中身をすべて名前にすると、カードを名前で探せない -->
@@ -35,14 +35,14 @@
         disabled={side.disabled}
         autofocus={side.recommended}
         aria-label={side.name}
-        aria-describedby={`${id}-${side.direction}`}
+        aria-describedby={`${id}-${side.direction}-tag ${id}-${side.direction}`}
         onclick={() => onApprove(side.direction)}
       >
         <span class="head">
           {#if side.direction === TransferDirection.TransferUpload}<Monitor size={18} />{:else}<Cloud size={18} />{/if}
           <span class="name">{side.name}</span>
           {#if side.tag}
-            <span class="tag">
+            <span class="tag" id={`${id}-${side.direction}-tag`}>
               {#if !side.recommended}<TriangleAlert size={14} />{/if}{side.tag}
             </span>
           {/if}
@@ -71,7 +71,7 @@
     margin: 0 0 var(--space-4);
     color: var(--color-muted);
   }
-  .error {
+  .warning {
     margin: 0 0 var(--space-4);
   }
   .sides {
