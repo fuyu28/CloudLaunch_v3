@@ -96,7 +96,6 @@ func localSide(plan syncore.Plan) SideView {
 	return s
 }
 
-// remoteSide は、remote が「なし」なら選べなくする（7-O4）。
 func remoteSide(plan syncore.Plan) SideView {
 	s := SideView{Direction: TransferDownload, Name: "リモート", Action: "ダウンロード"}
 	if plan.Remote.Hash == "" {
