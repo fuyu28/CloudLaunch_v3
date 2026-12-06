@@ -382,14 +382,9 @@
 {/if}
 
 <style>
-  :global(body) {
-    margin: 0;
-    font-family: system-ui, "Yu Gothic UI", "Noto Sans CJK JP", sans-serif;
-    background: #f6f6f7;
-    color: #1d1d1f;
-  }
   .error {
-    color: #b3261e;
+    color: var(--color-error);
+    overflow-wrap: anywhere;
   }
   .title {
     font-weight: 600;
@@ -399,16 +394,29 @@
     left: 0;
     right: 0;
     bottom: 0;
-    padding: 8px 24px;
-    background: #fff;
-    border-top: 1px solid #e0e0e3;
+    z-index: 20;
+    display: grid;
+    gap: 8px;
+    max-height: 35dvh;
+    overflow: auto;
+    padding: 12px 32px;
+    background: var(--color-surface);
+    border-top: 1px solid var(--color-border);
+    box-shadow: var(--shadow-md);
   }
   .transfer {
     display: flex;
     align-items: center;
     gap: 12px;
+    flex-wrap: wrap;
+    font-size: 13px;
+  }
+  .transfer .title {
+    max-width: 30%;
+    overflow-wrap: anywhere;
   }
   .transfer > span:nth-child(2) {
     flex: 1;
+    min-width: 120px;
   }
 </style>

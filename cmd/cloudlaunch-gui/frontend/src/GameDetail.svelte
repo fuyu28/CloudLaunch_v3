@@ -14,8 +14,8 @@
 
 <main>
   <div class="top">
-    <h1>{game?.title ?? "ゲーム"}</h1>
     <button onclick={back}>← 戻る</button>
+    <span>ゲームの詳細</span>
   </div>
 
   <!-- 読み直しに失敗しても、前に読んだ一覧にゲームがあれば、操作を出し続ける -->
@@ -24,18 +24,27 @@
     {#if !app.loadError}<p>読み込み中…</p>{/if}
   {:else}
     <section>
-      {#if game.imageUrl}<img class="image" src={game.imageUrl} alt="" />{/if}
+      <div class="artwork">
+        {#if game.imageUrl}<img class="image" src={game.imageUrl} alt="" />{/if}
+      </div>
+      <div class="info">
+      <div class="heading">
+        <h1>{game.title}</h1>
+        <button class="ghost more" aria-label="その他の操作" popovertarget="game-actions">⋯</button>
+        <div id="game-actions" class="menu" popover="auto" role="group" aria-label="その他の操作">
+          <button class="ghost" popovertarget="game-actions" popovertargetaction="hide" onclick={() => go(`${gamePath(game.id)}/edit`)}>編集</button>
+          <button class="ghost" popovertarget="game-actions" popovertargetaction="hide" disabled={app.openingBackups[game.id]} onclick={() => app.openBackups(game.id)}>バックアップ</button>
+        </div>
+      </div>
       {#if game.brand}<div class="brand">{game.brand}</div>{/if}
 
       <div class="buttons">
-        <button disabled={app.checking[game.id] || !!transfer} onclick={() => app.check(game.id, game.title)}>
+        <button class="primary" disabled={app.checking[game.id] || !!transfer} onclick={() => app.check(game.id, game.title)}>
           {app.checking[game.id] ? "確認中…" : "確認"}
         </button>
         {#if !transfer && app.dialogs[game.id] && !app.checking[game.id] && !app.pending[game.id]}
           <button onclick={() => app.openDialog(game.id, game.title)}>上書き…</button>
         {/if}
-        <button onclick={() => go(`${gamePath(game.id)}/edit`)}>編集</button>
-        <button disabled={app.openingBackups[game.id]} onclick={() => app.openBackups(game.id)}>バックアップ</button>
       </div>
 
       {#if transfer}
@@ -55,52 +64,117 @@
       {/if}
       {#if note?.status}<div class="status">{note.status}</div>{/if}
       {#if note?.error}<div class="error">{note.error}</div>{/if}
+      </div>
     </section>
   {/if}
 </main>
 
 <style>
   main {
-    padding: 16px 24px 80px;
-    max-width: 720px;
+    padding: 28px 32px 120px;
+    max-width: 1200px;
+    margin: 0 auto;
   }
   .top {
     display: flex;
-    justify-content: space-between;
     align-items: center;
+    gap: 16px;
+    margin-bottom: 24px;
+    color: var(--color-muted);
   }
   section {
+    display: grid;
+    grid-template-columns: 320px minmax(0, 1fr);
+    gap: 24px;
+    padding: 28px;
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-box);
+    box-shadow: var(--shadow-md);
+  }
+  .artwork {
+    aspect-ratio: 4 / 3;
+    background: var(--color-bg);
+    border-radius: var(--radius-field);
+    overflow: hidden;
+  }
+  .info {
     display: flex;
     flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  h1 {
+    margin: 0;
+    font-size: 30px;
+    line-height: 1.3;
+    min-width: 0;
+  }
+  .heading {
+    display: flex;
     align-items: flex-start;
-    gap: 8px;
-    padding: 12px 16px;
-    background: #fff;
-    border: 1px solid #e0e0e3;
-    border-radius: 8px;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .more {
+    anchor-name: --game-actions;
+    flex-shrink: 0;
+    width: 38px;
+    padding: 0;
+    font-size: 24px;
+  }
+  .menu {
+    position: fixed;
+    position-anchor: --game-actions;
+    inset: auto;
+    top: calc(anchor(bottom) + 6px);
+    left: anchor(right);
+    translate: -100% 0;
+    width: 180px;
+    margin: 0;
+    padding: 6px;
+    background: var(--color-surface);
+    color: var(--color-text);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-field);
+    box-shadow: var(--shadow-md);
+  }
+  .menu button {
+    width: 100%;
+    justify-content: flex-start;
   }
   .image {
     width: 100%;
-    max-width: 480px;
-    aspect-ratio: 16 / 9;
-    object-fit: cover;
-    border-radius: 4px;
+    height: 100%;
+    object-fit: contain;
   }
   .buttons,
   .error-row {
     display: flex;
     align-items: center;
     gap: 8px;
+    flex-wrap: wrap;
+  }
+  .buttons {
+    margin: 8px 0;
   }
   .error {
-    color: #b3261e;
+    color: var(--color-error);
   }
   .brand,
   .status {
     font-size: 0.875em;
-    color: #6e6e73;
+    color: var(--color-muted);
+  }
+  .brand {
+    font-size: 18px;
   }
   progress {
     width: 100%;
+  }
+  @media (max-width: 850px) {
+    section { grid-template-columns: minmax(0, 1fr); padding: 20px; }
+    .artwork { max-width: 480px; width: 100%; }
   }
 </style>

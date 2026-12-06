@@ -49,57 +49,90 @@
 
 <style>
   .error {
-    color: #b3261e;
+    color: var(--color-error);
+    background: var(--color-error-soft);
+    padding: 12px;
+    border-radius: var(--radius-field);
+    overflow-wrap: anywhere;
   }
   .backdrop {
     position: fixed;
     inset: 0;
+    z-index: 100;
     display: grid;
     place-items: center;
-    background: rgb(0 0 0 / 0.3);
+    padding: 24px;
+    background: oklch(30% 0.03 281 / 0.4);
   }
   .dialog {
-    min-width: 360px;
-    padding: 16px 20px;
-    background: #fff;
-    border-radius: 8px;
+    width: min(680px, 100%);
+    max-height: calc(100dvh - 48px);
+    overflow: auto;
+    padding: 28px;
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-box);
+    box-shadow: var(--shadow-lg);
   }
   .dialog h2 {
     margin-top: 0;
-    font-size: 1.1em;
+    font-size: 20px;
+    overflow-wrap: anywhere;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+    font-size: 13px;
+  }
+  .dialog th,
+  .dialog td {
+    padding: 12px;
+    border-bottom: 1px solid var(--color-border);
+    overflow-wrap: anywhere;
+    vertical-align: top;
+  }
+  thead {
+    background: var(--color-bg);
   }
   .dialog th {
-    padding-right: 16px;
     text-align: left;
     font-weight: normal;
-    color: #6e6e73;
+    color: var(--color-muted);
   }
   .actions {
     display: flex;
     justify-content: flex-end;
     gap: 8px;
-    margin-top: 16px;
+    margin-top: 24px;
+    padding-top: 16px;
+    border-top: 1px solid var(--color-border);
   }
   .primary {
     font-weight: 600;
   }
-  .dialog td {
-    padding-right: 16px;
-  }
   .choices {
     list-style: none;
     padding: 0;
-    margin: 16px 0 0;
+    margin: 24px 0 0;
     display: grid;
-    gap: 8px;
+    gap: 12px;
   }
   .choices li {
-    display: flex;
+    display: grid;
+    grid-template-columns: minmax(140px, auto) 1fr;
     align-items: center;
     gap: 12px;
   }
   .note {
     font-size: 0.875em;
-    color: #6e6e73;
+    color: var(--color-muted);
+    overflow-wrap: anywhere;
+  }
+  @media (max-width: 520px) {
+    .backdrop { padding: 12px; }
+    .dialog { padding: 16px; max-height: calc(100dvh - 24px); }
+    .choices li { grid-template-columns: 1fr; gap: 6px; }
+    .dialog th, .dialog td { padding: 8px 4px; }
   }
 </style>

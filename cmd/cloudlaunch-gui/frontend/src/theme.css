@@ -1,0 +1,142 @@
+/* 画面全体で使う色・角丸・影の値と、ボタン・入力欄などの共通の見た目。値は v2 のテーマ（cloudlaunch）から移した */
+:root {
+  --color-bg: oklch(96.5% 0.006 286);
+  --color-surface: oklch(99% 0.003 285);
+  --color-border: oklch(91.5% 0.011 286);
+  --color-text: oklch(30% 0.03 281);
+  --color-muted: oklch(30% 0.03 281 / 0.62);
+  --color-primary: oklch(56% 0.2 285);
+  --color-primary-hover: oklch(50% 0.2 285);
+  --color-primary-soft: oklch(56% 0.2 285 / 0.1);
+  --color-on-primary: oklch(98% 0.012 285);
+  --color-success: oklch(64% 0.14 152);
+  --color-warning: oklch(80% 0.13 78);
+  --color-warning-soft: oklch(80% 0.13 78 / 0.18);
+  --color-error: oklch(61% 0.2 25);
+  --color-error-soft: oklch(61% 0.2 25 / 0.1);
+
+  --radius-field: 0.5rem;
+  --radius-box: 0.9rem;
+  --shadow-sm: 0 1px 2px oklch(30% 0.03 281 / 0.06), 0 1px 3px oklch(30% 0.03 281 / 0.08);
+  --shadow-md: 0 4px 12px oklch(30% 0.03 281 / 0.1), 0 2px 4px oklch(30% 0.03 281 / 0.06);
+  --shadow-lg: 0 16px 40px oklch(30% 0.03 281 / 0.18);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: "Segoe UI Variable Text", "Segoe UI", "Yu Gothic UI", "Noto Sans CJK JP", system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  background: var(--color-bg);
+  color: var(--color-text);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3 {
+  letter-spacing: -0.01em;
+}
+
+button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 8px 14px;
+  font: inherit;
+  font-weight: 500;
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-field);
+  box-shadow: var(--shadow-sm);
+  cursor: pointer;
+  line-height: 1.4;
+  transition:
+    background-color 0.15s,
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+button:hover:not(:disabled) {
+  background: var(--color-bg);
+  border-color: oklch(84% 0.015 286);
+}
+button:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+button.primary {
+  color: var(--color-on-primary);
+  background: var(--color-primary);
+  border-color: transparent;
+}
+button.primary:hover:not(:disabled) {
+  background: var(--color-primary-hover);
+  border-color: transparent;
+}
+button.ghost {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+button.ghost:hover:not(:disabled) {
+  background: var(--color-primary-soft);
+}
+
+input:not([type="checkbox"], [type="radio"]) {
+  min-height: 38px;
+  padding: 0 10px;
+  font: inherit;
+  color: inherit;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-field);
+  box-sizing: border-box;
+}
+input:focus-visible {
+  outline: 2px solid var(--color-primary-soft);
+  border-color: var(--color-primary);
+}
+input[type="checkbox"] {
+  accent-color: var(--color-primary);
+}
+input[type="radio"] {
+  accent-color: var(--color-primary);
+}
+input:disabled {
+  background: var(--color-bg);
+  color: var(--color-muted);
+}
+
+progress {
+  appearance: none;
+  height: 6px;
+  border: none;
+  border-radius: 999px;
+  background: var(--color-border);
+  overflow: hidden;
+}
+progress::-webkit-progress-bar {
+  background: var(--color-border);
+}
+progress::-webkit-progress-value {
+  background: var(--color-primary);
+  border-radius: 999px;
+  transition: width 0.2s;
+}
+
+.error {
+  color: var(--color-error);
+}

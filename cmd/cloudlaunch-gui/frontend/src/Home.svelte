@@ -20,10 +20,10 @@
   {/if}
 
   <div class="top">
-    <h1>ゲーム</h1>
+    <h1>CloudLaunch</h1>
     <div class="buttons">
       <button disabled={app.refreshing || !app.view} onclick={app.checkAll}>{app.refreshing ? "更新中…" : "更新"}</button>
-      <button onclick={() => go("/new")}>ゲームを登録</button>
+      <button class="primary" onclick={() => go("/new")}>ゲームを登録</button>
       <button onclick={() => go("/settings")}>設定</button>
     </div>
   </div>
@@ -70,13 +70,14 @@
 
 <style>
   main {
-    padding: 16px 24px 80px;
+    padding: 28px 32px 120px;
   }
   .banner {
-    margin: -16px -24px 16px;
-    padding: 8px 24px;
-    background: #fff4d6;
-    border-bottom: 1px solid #e8c766;
+    margin-bottom: 16px;
+    padding: 12px 16px;
+    background: var(--color-warning-soft);
+    border: 1px solid var(--color-warning);
+    border-radius: var(--radius-field);
   }
   .settings-notice {
     display: flex;
@@ -88,32 +89,51 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+    margin-bottom: 24px;
+  }
+  h1 {
+    margin: 0;
+    font-size: 28px;
+    font-weight: 700;
   }
   .error {
-    color: #b3261e;
+    color: var(--color-error);
   }
   .games {
     list-style: none;
     padding: 0;
     display: grid;
-    gap: 8px;
+    grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 220px));
+    gap: 20px;
+    margin: 0;
+    align-items: start;
   }
   .card {
     display: flex;
-    align-items: center;
-    gap: 12px;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    gap: 0;
     width: 100%;
-    padding: 12px 16px;
+    height: auto;
+    min-height: 284px;
+    padding: 0;
     font: inherit;
     color: inherit;
     text-align: left;
-    background: #fff;
-    border: 1px solid #e0e0e3;
-    border-radius: 8px;
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-box);
+    box-shadow: var(--shadow-sm);
+    overflow: hidden;
     cursor: pointer;
   }
   .card:hover {
-    border-color: #b0b0b5;
+    background: var(--color-surface);
+    border-color: var(--color-border);
+    box-shadow: var(--shadow-md);
   }
   .body {
     display: flex;
@@ -121,30 +141,44 @@
     flex-direction: column;
     gap: 4px;
     min-width: 0;
+    padding: 12px;
   }
   .title {
     font-weight: 600;
+    font-size: 15px;
+    line-height: 1.4;
+    min-height: 42px;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    overflow-wrap: anywhere;
   }
   .thumb {
     flex: none;
-    width: 96px;
-    height: 54px;
+    width: 100%;
+    height: 160px;
     object-fit: cover;
-    border-radius: 4px;
-    background: #ececef;
+    background: var(--color-bg);
   }
   .buttons {
     display: flex;
     gap: 8px;
+    flex-wrap: wrap;
   }
   .brand,
   .status {
     font-size: 0.875em;
-    color: #6e6e73;
+    color: var(--color-muted);
+    overflow-wrap: anywhere;
   }
   .status {
     display: flex;
-    gap: 12px;
+    flex-direction: column;
+    gap: 4px;
+    margin-top: 6px;
+    padding-top: 8px;
+    border-top: 1px solid var(--color-border);
   }
   progress {
     width: 100%;

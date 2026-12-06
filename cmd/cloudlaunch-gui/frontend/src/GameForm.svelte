@@ -280,24 +280,33 @@
 
 <style>
   main {
-    padding: 16px 24px 80px;
-    max-width: 720px;
+    padding: 28px 32px 120px;
+    max-width: 820px;
+    margin: 0 auto;
   }
   .top {
     display: flex;
     justify-content: space-between;
     align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+    margin-bottom: 24px;
+  }
+  h1 {
+    font-size: 26px;
+    margin: 0;
   }
   .switch {
-    margin: 0 0 12px;
+    margin: 0 0 20px;
   }
   section {
     display: grid;
-    gap: 12px;
-    padding: 12px 16px;
-    background: #fff;
-    border: 1px solid #e0e0e3;
-    border-radius: 8px;
+    gap: 20px;
+    padding: 28px;
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-box);
+    box-shadow: var(--shadow-sm);
   }
   h2 {
     margin: 0;
@@ -305,7 +314,8 @@
   }
   fieldset {
     display: grid;
-    gap: 12px;
+    gap: 20px;
+    min-width: 0;
     margin: 0;
     padding: 0;
     border: none;
@@ -313,22 +323,26 @@
   label,
   .field {
     display: grid;
-    gap: 4px;
+    gap: 8px;
+    min-width: 0;
+    font-weight: 500;
   }
   .readonly {
-    padding: 4px 0;
+    padding: 10px 12px;
     word-break: break-all;
+    background: var(--color-bg);
+    border-radius: var(--radius-field);
+    font-weight: 400;
   }
   .current {
     max-width: 240px;
     max-height: 135px;
     object-fit: contain;
+    border-radius: var(--radius-field);
+    background: var(--color-bg);
   }
   .removed {
     opacity: 0.3;
-  }
-  input {
-    padding: 4px 6px;
   }
   .path {
     display: flex;
@@ -336,19 +350,30 @@
   }
   .path input {
     flex: 1;
+    min-width: 0;
+    width: 100%;
+  }
+  .path button {
+    flex-shrink: 0;
   }
   .hint,
   .status {
     font-size: 0.875em;
-    color: #6e6e73;
+    color: var(--color-muted);
+    font-weight: 400;
+    line-height: 1.7;
   }
   .error {
-    color: #b3261e;
+    color: var(--color-error);
+    font-weight: 400;
+    overflow-wrap: anywhere;
   }
   .actions {
     display: flex;
     justify-content: flex-end;
     gap: 8px;
+    border-top: 1px solid var(--color-border);
+    padding-top: 20px;
   }
   .primary {
     font-weight: 600;
@@ -357,5 +382,9 @@
     display: flex;
     align-items: flex-start;
     gap: 8px;
+  }
+  @media (max-width: 520px) {
+    main { padding: 20px 16px 120px; }
+    section { padding: 20px; }
   }
 </style>
