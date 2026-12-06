@@ -78,6 +78,8 @@ test("詳細/判定が最新でも、「同期…」から逆向きの上書き�
   const remote = dialog.getByRole("button", { name: "リモート" });
   await expect(dialog.getByRole("button", { name: "この PC" })).toContainText("上書き");
   await expect(remote).toContainText("上書き");
+  // おすすめがないので、Enter の押し直しで上書きが始まらないよう、開いた直後はやめるにフォーカスが当たる
+  await expect(dialog.getByRole("button", { name: "やめる" })).toBeFocused();
   await remote.click();
   // local と remote が同じなので、上書きでも転送しない（仕様書 7-O5）
   await expect(a.getByText("local と remote が同じなので、転送しませんでした")).toBeVisible({ timeout: remoteTimeout });

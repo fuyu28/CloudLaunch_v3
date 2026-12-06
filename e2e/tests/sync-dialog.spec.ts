@@ -10,9 +10,11 @@ test("確認ダイアログ/この PC とリモートのカードが並び、判
 
   const a = await pcA.launch();
   await openGame(a, game.title);
+  // 確認を待つ間は「同期…」が無効になってフォーカスを失い、閉じた後に戻す先がないので、起動時の確認が届いてから押す
+  await expect(a.locator("main .badge")).toHaveText("アップロード", { timeout: remoteTimeout });
   await a.getByRole("button", { name: "同期…" }).click();
   const dialog = a.getByRole("dialog");
-  await expect(dialog.getByRole("heading", { name: `${game.title} のセーブ` })).toBeVisible({ timeout: remoteTimeout });
+  await expect(dialog.getByRole("heading", { name: `${game.title} のセーブ` })).toBeVisible();
   await expect(dialog).toContainText("この PC のほうが新しい");
 
   const local = dialog.getByRole("button", { name: "この PC" });
@@ -23,6 +25,12 @@ test("確認ダイアログ/この PC とリモートのカードが並び、判
   await expect(remote).toContainText("e2e-A");
   await expect(local).toBeEnabled();
   await expect(remote).toBeEnabled();
+  await expect(local).toBeFocused();
+
+  // やめるで閉じると、開いた「同期…」にフォーカスが戻る
+  await dialog.getByRole("button", { name: "やめる" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(a.getByRole("button", { name: "同期…" })).toBeFocused();
 });
 
 test("確認ダイアログ/選べない側のカードは押せず、理由が出る", async ({ pcA, games }) => {
