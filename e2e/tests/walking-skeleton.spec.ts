@@ -20,10 +20,7 @@ test("一番細い道/A で上げたゲームを B で取り込み、ダウン�
   await b.getByRole("checkbox", { name: game.title }).check({ timeout: remoteTimeout });
   await b.getByRole("button", { name: "選んだ 1 件を取り込む" }).click();
   await b.getByRole("textbox", { name: "セーブフォルダ" }).fill(files.saveDir);
-  const exe = b.getByRole("textbox", { name: "実行ファイル" });
-  await exe.fill(files.exe);
-  // 欄にいたまま押すと、1 回目の押下が失われる（#201）。直ったらこの Tab を外す
-  await exe.press("Tab");
+  await b.getByRole("textbox", { name: "実行ファイル" }).fill(files.exe);
   await b.getByRole("button", { name: "取り込む", exact: true }).click();
   await b.getByRole("button", { name: "ホームへ" }).click({ timeout: remoteTimeout });
 

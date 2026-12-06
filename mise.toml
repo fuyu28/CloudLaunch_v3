@@ -7,15 +7,17 @@ bun = "1.3.14"
 node = "26.13.1"
 "go:github.com/wailsapp/wails/v3/cmd/wails3" = "v3.1.0"
 
+# タスク名は「操作-対象」。全体に対する操作は check・fmt・lint・test のように操作だけにする。
+
 # .env.op には 1Password の参照だけを書き、値を入れた .env はここで作る。mise は .env を読むだけで、参照を値に置き換えない。
 # op（1Password CLI）は、プロジェクトの [tools] ではなく PC に入れたものを使う
-[tasks.env]
+[tasks.generate-env]
 description = "1Password の値を入れた .env を、.env.op から作る（PC に入れた op と、そのサインインが要る）"
 run = "op inject --force --in-file .env.op --out-file .env"
 
 [tasks.check]
 description = "PR を出す前の確認を、CI と同じ組み合わせでまとめて行う（フォーマットの確認、両方の GOOS のリント、テスト、フロント）"
-depends = ["lint", "test", "front"]
+depends = ["lint", "test", "check-frontend"]
 
 [tasks.fmt]
 description = "Go のファイルにフォーマッタ（gofmt・goimports）をかけて直す"
@@ -45,60 +47,60 @@ description = "Go のテストを -race で走らせる。引数はそのまま 
 run = 'go test -race {{arg(name="args", var=true, default="./...")}}'
 
 # compose のプロジェクト名は既定でフォルダ名になり、worktree ごとに別のコンテナが同じポートを取り合うので、名前を固定する
-[tasks.versitygw]
+[tasks.start-versitygw]
 description = "objstore の契約テストの相手の versitygw（compose.yaml）を立てる。どの worktree からでも同じコンテナを使う"
 run = "docker compose -p cloudlaunch-versitygw up -d --wait"
 
 # 接続先は compose.yaml の versitygw の値で、秘密ではないので、.env に頼らずここで渡す
 [tasks.test-contract]
 description = "versitygw を立て、objstore の契約テストを走らせる"
-depends = ["versitygw"]
+depends = ["start-versitygw"]
 env = { CLOUDLAUNCH_TEST_S3_ENDPOINT = "http://127.0.0.1:7070", CLOUDLAUNCH_TEST_S3_BUCKET = "cloudlaunch-test", CLOUDLAUNCH_TEST_S3_ACCESS_KEY_ID = "testuser", CLOUDLAUNCH_TEST_S3_SECRET_ACCESS_KEY = "testsecret" }
 run = "go test -race -count=1 ./internal/objstore/..."
 
-[tasks.cli-build]
+[tasks.build-cli]
 description = "CLI をビルドして bin/ に置く"
 run = "go build -o bin/ ./cmd/cloudlaunch-cli"
 
-[tasks.front]
+[tasks.check-frontend]
 description = "GUI のフロントの依存を入れ、型検査とビルドをする"
 dir = "cmd/cloudlaunch-gui/frontend"
 run = ["bun install --frozen-lockfile", "bun run check", "bun run build"]
 
-[tasks.spec-ids]
+[tasks.report-spec-ids]
 description = "仕様書の ID のうち、テストのケース名に現れないものを一覧にする"
 run = "scripts/spec-ids.sh"
 
-# Windows の mise は cmd で実行するので、^ や ' を使わない。時間は `mise run fuzz -- -fuzztime 30m` で上書きする
-[tasks.fuzz]
+# Windows の mise は cmd で実行するので、^ や ' を使わない。時間は `mise run test-fuzz -- -fuzztime 30m` で上書きする
+[tasks.test-fuzz]
 description = "manifest の path の検証を fuzz で探索する。見つかった入力は internal/syncore/testdata/fuzz/ に保存される"
 run = "go test ./internal/syncore -run NONE -fuzz FuzzPull -fuzztime 5m"
 
-[tasks.gui-bindings]
+[tasks.generate-gui-bindings]
 description = "GUI の Go のサービスとイベントから、フロントの TS のバインディングを生成する。生成したものはコミットする"
 dir = "cmd/cloudlaunch-gui"
 run = "wails3 generate bindings -clean -ts -d frontend/bindings"
 
 # production のタグがないと、Wails は devtools を開き、FRONTEND_DEVSERVER_URL があれば埋め込みのフロントの代わりに中継する
 # 開発用のビルドになる。Windows ではコンソールを開かないよう windowsgui にする
-[tasks.gui-build]
+[tasks.build-gui]
 description = "GUI のフロントをビルドして、Go のバイナリに埋め込む"
-depends = ["front"]
+depends = ["check-frontend"]
 run = "go build -tags production -o bin/ ./cmd/cloudlaunch-gui"
 run_windows = "go build -tags production -ldflags=-H=windowsgui -o bin/ ./cmd/cloudlaunch-gui"
 
 # e2e のビルドは WebView2 のデバッグポートを開けるので、製品の exe と取り違えないよう bin/e2e/ に分ける
-[tasks.gui-build-e2e]
+[tasks.build-gui-e2e]
 description = "シナリオ（e2e/）用に、WebView2 のデバッグポートを開ける GUI をビルドして bin/e2e/ に置く"
-depends = ["front"]
+depends = ["check-frontend"]
 run = "go build -tags production,e2e -o bin/e2e/ ./cmd/cloudlaunch-gui"
 run_windows = "go build -tags production,e2e -ldflags=-H=windowsgui -o bin/e2e/ ./cmd/cloudlaunch-gui"
 
 # Playwright は node で走らせる。bun では CDP の接続が動かない（docs/adr/2026-12-05_23-24_gui-e2e-scenarios.md）。
 # bunx に任せると node がないときに黙って bun で走るので、node を明示する
-[tasks.e2e]
-description = "GUI のシナリオ（e2e/）を走らせる。.env の CLOUDLAUNCH_E2E_ENDPOINT・CLOUDLAUNCH_E2E_BUCKET のバケットを使う。引数は playwright test に渡す（例: mise run e2e -- tests/startup-check.spec.ts）"
-depends = ["gui-build-e2e", "cli-build"]
+[tasks.test-e2e]
+description = "GUI のシナリオ（e2e/）を走らせる。.env の CLOUDLAUNCH_E2E_ENDPOINT・CLOUDLAUNCH_E2E_BUCKET のバケットを使う。引数は playwright test に渡す（例: mise run test-e2e -- tests/startup-check.spec.ts）"
+depends = ["build-gui-e2e", "build-cli"]
 dir = "e2e"
 run = [
   "bun install --frozen-lockfile",
@@ -107,9 +109,9 @@ run = [
 ]
 
 # Windows の mise は cmd で実行し、/ で始まる部分をオプションとして読むので、パスを分ける
-[tasks.gui]
+[tasks.run-gui]
 description = "GUI をビルドして起動する"
-depends = ["gui-build"]
+depends = ["build-gui"]
 run = "bin/cloudlaunch-gui"
 run_windows = "bin\\cloudlaunch-gui.exe"
 

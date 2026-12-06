@@ -79,6 +79,6 @@ lefthook install
 テストは次で走らせる。objstore の契約テストは、`mise run test-contract` で versitygw を立てて走らせる。R2 のテスト用のバケットに対しても走らせるときは、PC に入れた 1Password CLI（`op`）で `.env` を作っておく（`.env.op` の参照を値に置き換える）。
 
 ```sh
-mise run env   # .env を作る（R2 に対しても契約テストを走らせるときだけ）
+mise run generate-env   # .env を作る（R2 に対しても契約テストを走らせるときだけ）
 mise run test
 ```

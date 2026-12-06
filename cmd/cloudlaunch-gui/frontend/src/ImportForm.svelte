@@ -36,6 +36,9 @@
   // checkSeqs は、ゲームごとに検査を始めた順の番号。後から始めた検査の後に届いた古い応答で、欄の文を戻さないために使う。
   // 表示に使わないので $state にしない
   const checkSeqs: Record<string, number> = {};
+  // waiting は、ゲームごとの、離れたが、まだ最新の検査の応答で touched に移していない欄。古い応答として捨てた検査や
+  // 失敗した検査の欄も残し、次に届いた最新の応答でまとめて出す。表示に使わないので $state にしない
+  const waiting: Record<string, Set<CheckField>> = {};
   let checkError = $state("");
   let error = $state("");
   let busy = $state(false);
@@ -111,11 +114,16 @@
   // runCheck と pick は、取り込みの間は何もしない。取り込みの応答の欄ごとのエラーを、古い検査の応答で戻さないため
   async function runCheck(gameId: string, field: CheckField) {
     if (busy) return;
-    touched[gameId] = { ...touched[gameId], [field]: true };
+    (waiting[gameId] ??= new Set()).add(field);
     const seq = (checkSeqs[gameId] = (checkSeqs[gameId] ?? 0) + 1);
     try {
       const c = await ImportService.CheckRow($state.snapshot(rows[gameId]));
       if (seq !== checkSeqs[gameId]) return;
+      // touched は応答と一緒に立てる。呼ぶ前に立てると、前の検査の古い結果が離れた瞬間に出て画面の高さが変わり、
+      // 押しているボタンがずれて押下が失われる（#201）
+      touched[gameId] ??= {};
+      for (const w of waiting[gameId]) touched[gameId][w] = true;
+      waiting[gameId].clear();
       checks[gameId] = c;
       checkError = "";
     } catch (e) {
@@ -143,6 +151,7 @@
     checkError = "";
     for (const g of chosen) {
       touched[g.id] = { saveFolder: true, exe: true };
+      waiting[g.id]?.clear();
       checkSeqs[g.id] = (checkSeqs[g.id] ?? 0) + 1;
     }
     try {
@@ -175,7 +184,8 @@
 
 {#snippet fieldNote(gameId: string, field: CheckField)}
   {@const c: FieldCheck | undefined = touched[gameId]?.[field] ? checks[gameId]?.[field] : undefined}
-  {#if c?.error}<span class="error">{c.error}</span>{/if}
+  <!-- 文がなくても 1 行分の場所を取る。検査の応答で文が出入りして、押している間にボタンがずれないため（#201） -->
+  <span class="note error">{c?.error ?? ""}</span>
 {/snippet}
 
 <main>
@@ -400,6 +410,9 @@
   }
   .error {
     color: #b3261e;
+  }
+  .note {
+    min-height: 1lh;
   }
   .actions {
     display: flex;

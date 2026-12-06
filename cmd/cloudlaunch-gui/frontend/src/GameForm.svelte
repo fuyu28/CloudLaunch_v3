@@ -72,6 +72,9 @@
   // checkSeq は、検査を始めた順の番号。後から始めた検査や登録の後に届いた古い応答で、欄の文を戻さないために使う。
   // 表示に使わないので $state にしない
   let checkSeq = 0;
+  // waiting は、離れたが、まだ最新の検査の応答で touched に移していない欄。古い応答として捨てた検査や失敗した検査の欄も
+  // 残し、次に届いた最新の応答でまとめて出す。表示に使わないので $state にしない
+  const waiting = new Set<CheckField>();
 
   let gameId = $state("");
   let warning = $state("");
@@ -90,12 +93,16 @@
   // 欄を無効にするだけでは、フォーカスのある欄が無効になったときの blur で呼ばれうるので、ここでも止める
   async function runCheck(field: CheckField) {
     if (busy) return;
-    touched[field] = true;
+    waiting.add(field);
     const seq = ++checkSeq;
     try {
       const f = $state.snapshot(form);
       const c = await (editGameId ? GameService.CheckEdit(f) : GameService.CheckForm(f));
       if (seq !== checkSeq) return;
+      // touched は応答と一緒に立てる。呼ぶ前に立てると、前の検査の古い結果が離れた瞬間に出て画面の高さが変わり、
+      // 押しているボタンがずれて押下が失われる（#201）
+      for (const w of waiting) touched[w] = true;
+      waiting.clear();
       check = c;
       checkError = "";
     } catch (e) {
@@ -122,6 +129,7 @@
     error = "";
     checkError = "";
     touched = { title: true, saveFolder: true, exe: true, image: true };
+    waiting.clear();
     const seq = ++checkSeq;
     try {
       const v = await GameService.Register($state.snapshot(form));
@@ -151,6 +159,7 @@
     error = "";
     checkError = "";
     touched = { title: true, exe: true, image: true };
+    waiting.clear();
     const seq = ++checkSeq;
     try {
       const v = await GameService.SaveEdit(editGameId, original, $state.snapshot(form));
@@ -171,7 +180,8 @@
 
 {#snippet fieldNote(field: CheckField)}
   {@const c: FieldCheck | undefined = touched[field] ? check?.[field] : undefined}
-  {#if c?.error}<span class="error">{c.error}</span>{/if}
+  <!-- 文がなくても 1 行分の場所を取る。検査の応答で文が出入りして、押している間にボタンがずれないため（#201） -->
+  <span class="note error">{c?.error ?? ""}</span>
 {/snippet}
 
 <main>
@@ -344,6 +354,9 @@
   }
   .error {
     color: #b3261e;
+  }
+  .note {
+    min-height: 1lh;
   }
   .actions {
     display: flex;

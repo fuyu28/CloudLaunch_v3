@@ -167,10 +167,10 @@ jobs:
         env:
           GOOS: windows
         run: |
-          mise run gui-bindings
+          mise run generate-gui-bindings
           if [ -n "$(git status --porcelain -- bindings)" ]; then
             git status --short -- bindings
-            echo "::error::バインディングが Go の側と合っていません。mise run gui-bindings で生成し直してコミットしてください"
+            echo "::error::バインディングが Go の側と合っていません。mise run generate-gui-bindings で生成し直してコミットしてください"
             exit 1
           fi
 
