@@ -31,26 +31,37 @@ jobs:
     outputs:
       go: ${{ steps.filter.outputs.go }}
       frontend: ${{ steps.filter.outputs.frontend }}
+      spec-ids: ${{ steps.filter.outputs.spec-ids }}
     steps:
+      - name: Checkout for push comparison
+        if: github.event_name == 'push'
+        uses: actions/checkout@v7
+
       - name: Detect changed areas
         id: filter
-        if: github.event_name == 'pull_request'
         uses: dorny/paths-filter@v3
         with:
+          # push 前の SHA から比較し、複数コミットをまとめて push した場合も全体を検査する。
+          base: ${{ github.event.before || '' }}
+          ref: ${{ github.event_name == 'push' && github.sha || '' }}
           predicate-quantifier: every
           filters: |
             go:
               - '**'
               - '!**/*.md'
               - '!cmd/cloudlaunch-gui/frontend/**'
+              - '!e2e/**'
+              - '!.claude/**'
+              - '!.env.op'
             frontend:
               - 'cmd/cloudlaunch-gui/frontend/**'
+            spec-ids:
+              - '{docs/sync-spec.md,**/*_test.go,scripts/spec-ids.sh,.github/workflows/ci.yml}'
 
   lint:
     name: Lint (${{ matrix.goos }})
     needs: changes
-    # dev と main への push では、取り込んだ結果を確かめるため常に走らせる
-    if: github.event_name == 'push' || needs.changes.outputs.go == 'true'
+    if: needs.changes.outputs.go == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
@@ -83,7 +94,7 @@ jobs:
   test:
     name: Test (${{ matrix.os }})
     needs: changes
-    if: github.event_name == 'push' || needs.changes.outputs.go == 'true'
+    if: needs.changes.outputs.go == 'true'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     strategy:
@@ -126,7 +137,7 @@ jobs:
   frontend:
     name: Frontend
     needs: changes
-    if: github.event_name == 'push' || needs.changes.outputs.go == 'true' || needs.changes.outputs.frontend == 'true'
+    if: needs.changes.outputs.go == 'true' || needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
@@ -174,9 +185,10 @@ jobs:
             exit 1
           fi
 
-  # 仕様書の変更（.md だけの PR）でも一覧が変わるので、changes の結果によらず走らせる
   spec-ids:
     name: Spec IDs
+    needs: changes
+    if: needs.changes.outputs.spec-ids == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
