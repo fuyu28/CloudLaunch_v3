@@ -7,10 +7,10 @@ test("一番細い道/A で上げたゲームを B で取り込み、ダウン�
 
   const a = await pcA.launch();
   await openGame(a, game.title);
-  await a.getByRole("button", { name: "確認", exact: true }).click();
-  const dialogA = a.getByRole("dialog");
-  await expect(dialogA).toContainText("アップロードしますか？", { timeout: remoteTimeout });
-  await dialogA.getByRole("button", { name: "アップロード", exact: true }).click();
+  await a.getByRole("button", { name: "同期…" }).click();
+  const localA = a.getByRole("dialog").getByRole("button", { name: "この PC" });
+  await expect(localA).toContainText("おすすめ", { timeout: remoteTimeout });
+  await localA.click();
   await expect(a.getByText("アップロードしました")).toBeVisible({ timeout: remoteTimeout });
 
   const files = await games.prepareImport(pcB, game);
@@ -25,10 +25,10 @@ test("一番細い道/A で上げたゲームを B で取り込み、ダウン�
   await b.getByRole("button", { name: "ホームへ" }).click({ timeout: remoteTimeout });
 
   await openGame(b, game.title);
-  await b.getByRole("button", { name: "確認", exact: true }).click();
-  const dialogB = b.getByRole("dialog");
-  await expect(dialogB).toContainText("ダウンロードしますか？", { timeout: remoteTimeout });
-  await dialogB.getByRole("button", { name: "ダウンロード", exact: true }).click();
+  await b.getByRole("button", { name: "同期…" }).click();
+  const remoteB = b.getByRole("dialog").getByRole("button", { name: "リモート" });
+  await expect(remoteB).toContainText("おすすめ", { timeout: remoteTimeout });
+  await remoteB.click();
   await expect(b.getByText("ダウンロードしました")).toBeVisible({ timeout: remoteTimeout });
 
   expect(await readFile(path.join(files.saveDir, "slot1.sav"), "utf8")).toBe("A で遊んだセーブ");
