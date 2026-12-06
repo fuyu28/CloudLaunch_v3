@@ -19,6 +19,14 @@ const dummyPng = Buffer.from(
   "base64",
 );
 
+// 画面の待ち（10 秒、playwright.config.ts）では足りない呼び出しに明示する上限。remoteTimeout は R2 との往復（転送、全ゲームの
+// 確認、起動時の確認、リモートの一覧）、startupTimeout は GUI の起動の直後（初回の WebView2 の描画は遅いことがある）に使う。
+// 変えたら、playwright.config.ts のシナリオ全体の上限も見直す
+export const remoteTimeout = 60_000;
+export const startupTimeout = 30_000;
+// CLI の 1 回の上限。止まった CLI が同期ロックを持ったまま後片付けを邪魔しないよう、打ち切る
+const cliTimeout = 120_000;
+
 type Remote = { endpoint: string; bucket: string };
 
 // remoteFromEnv は、ふだんの置き場所に保存したバケットと同じなら止める。シナリオはふだんの資格情報で動くので、バケットを
@@ -28,7 +36,13 @@ async function remoteFromEnv(): Promise<Remote> {
   const bucket = process.env.CLOUDLAUNCH_E2E_BUCKET ?? "";
   if (endpoint === "" || bucket === "") {
     throw new Error(
-      ".env に CLOUDLAUNCH_E2E_ENDPOINT と CLOUDLAUNCH_E2E_BUCKET を書いてください。シナリオはふだんのバケットを使わず、専用のバケットにつなぎます",
+      "環境変数 CLOUDLAUNCH_E2E_ENDPOINT と CLOUDLAUNCH_E2E_BUCKET がありません。シナリオはふだんのバケットを使わず、専用のバケットにつなぎます。\n" +
+        "- 変数は mise.toml の [env] が .env から読むので、Playwright を直接ではなく mise run e2e で走らせてください\n" +
+        '- mise run e2e でも出るときは、mise exec -- node -p "Boolean(process.env.CLOUDLAUNCH_E2E_BUCKET)" で、mise が変数を入れるかを' +
+        "確かめてください（mise env は .env の秘密情報の値も出すので使わない）。mise.toml が trust されていないと読まれないので、" +
+        "mise trust を求める表示が出ていないかも見てください\n" +
+        "- .env に変数がなければ、mise run env で作り直してください。worktree の .env は、worktree を作ったときに元のチェックアウトから" +
+        "コピーしたものなので、元のチェックアウトで作り直しても変わりません。その worktree で mise run env を走らせてください",
     );
   }
   // --data-dir を付けないので、ふだんの置き場所を読む。接続情報が未設定でも config show は通り、バケットは「-」になる
@@ -57,6 +71,18 @@ async function freePort(): Promise<number> {
 async function killTree(proc: ChildProcess): Promise<void> {
   if (proc.pid === undefined || proc.exitCode !== null) return;
   await execFileAsync("taskkill", ["/PID", String(proc.pid), "/T", "/F"]).catch(() => {});
+}
+
+// list の reporter は、body で渡した添付のうち、画像は出さず、文字は中身を並べてパスを出さない。出力から場所をたどれるよう、
+// ファイルに書いて path で添付する。attach は attachments の下に写しを作るので、書いたファイルは消し、写しの 1 か所に残す
+async function attachFile(testInfo: TestInfo, name: string, body: string | Buffer): Promise<void> {
+  const file = testInfo.outputPath(name);
+  await writeFile(file, body);
+  try {
+    await testInfo.attach(name, { path: file });
+  } finally {
+    await rm(file, { force: true });
+  }
 }
 
 type Gui = { proc: ChildProcess; spawnError?: Error; browser?: Browser; page?: Page };
@@ -98,7 +124,7 @@ export class PC {
       const child = execFile(
         cliPath,
         [...args, "--data-dir", this.dataDir],
-        { timeout: 120_000 },
+        { timeout: cliTimeout },
         (err, stdout, stderr) => {
           this.clis.delete(child);
           if (err) {
@@ -131,7 +157,9 @@ export class PC {
     gui.browser = await this.connect(port, gui);
     const context = gui.browser.contexts()[0];
     if (!context) throw new Error(`PC ${this.name}: GUI の WebView2 に画面がありません`);
-    gui.page = context.pages()[0] ?? (await context.waitForEvent("page"));
+    gui.page = context.pages()[0] ?? (await context.waitForEvent("page", { timeout: startupTimeout }));
+    // 最初の描画までを起動に含め、シナリオの最初の操作を、画面の待ちの 10 秒で待てるようにする
+    await gui.page.getByRole("heading", { name: "ゲーム", level: 1 }).waitFor({ timeout: startupTimeout });
     return gui.page;
   }
 
@@ -167,8 +195,11 @@ export class PC {
   async closeGuis(testInfo: TestInfo): Promise<void> {
     const failed = testInfo.status !== testInfo.expectedStatus;
     for (const [i, gui] of this.guis.entries()) {
+      // 添付に失敗しても、GUI を止めて、リモートのゲームと一時フォルダの後片付けまで進める
       if (failed) {
-        await gui.page?.screenshot({ path: testInfo.outputPath(`${this.name}-${i}.png`) }).catch(() => {});
+        await this.attachScreen(testInfo, `${this.name}-${i}`, gui.page).catch((e) =>
+          console.error(`PC ${this.name}: GUI ${i} の画面を添付できませんでした: ${e}`),
+        );
       }
       await gui.browser?.close().catch(() => {});
       await killTree(gui.proc);
@@ -176,15 +207,42 @@ export class PC {
     this.guis.length = 0;
   }
 
-  async dispose(testInfo: TestInfo): Promise<void> {
-    await this.stopClis();
-    await this.closeGuis(testInfo);
-    // closeGuis は games の後片付けからも呼ばれるので、ログは置き場所を消す直前に 1 回だけ添付する
-    if (testInfo.status !== testInfo.expectedStatus) {
-      await testInfo.attach(`${this.name}-gui.log`, { body: await this.log(), contentType: "text/plain" });
+  // 取れなかったものは、材料がないことに気づかないまま調べ始めないよう、理由を添付する
+  private async attachScreen(testInfo: TestInfo, name: string, page: Page | undefined): Promise<void> {
+    if (!page) {
+      await attachFile(testInfo, `${name}-no-screen.txt`, "GUI の画面につながる前に落ちたので、画面を残せません");
+      return;
     }
-    // WebView2 のプロセスが止まりきるまで、フォルダのファイルが開いたままのことがあるので、何度か消し直す
-    await rm(this.dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
+    // 既定の 10 秒で待つと、GUI ごとに最大 20 秒かかり、後片付けに使える時間を食うので、短く切る
+    try {
+      await attachFile(testInfo, `${name}.png`, await page.screenshot({ timeout: 3_000 }));
+    } catch (e) {
+      await attachFile(testInfo, `${name}-screenshot-failed.txt`, String(e));
+    }
+    try {
+      await attachFile(testInfo, `${name}-aria.yml`, await page.locator("body").ariaSnapshot({ timeout: 3_000 }));
+    } catch (e) {
+      await attachFile(testInfo, `${name}-aria-failed.txt`, String(e));
+    }
+  }
+
+  async dispose(testInfo: TestInfo): Promise<void> {
+    try {
+      await this.stopClis();
+      await this.closeGuis(testInfo);
+      // closeGuis は games の後片付けからも呼ばれるので、ログは置き場所を消す直前に 1 回だけ添付する
+      if (testInfo.status !== testInfo.expectedStatus) {
+        // log() は読めないと空にするので、ここでは読めなかった理由を残すよう、直接読む
+        try {
+          await attachFile(testInfo, `${this.name}-gui.log`, await readFile(this.logPath(), "utf8"));
+        } catch (e) {
+          await attachFile(testInfo, `${this.name}-gui-log-failed.txt`, String(e));
+        }
+      }
+    } finally {
+      // WebView2 のプロセスが止まりきるまで、フォルダのファイルが開いたままのことがあるので、何度か消し直す
+      await rm(this.dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
+    }
   }
 }
 
@@ -294,7 +352,8 @@ export const test = base.extend<Fixtures>({
 
 export { expect } from "@playwright/test";
 
+// openGame は起動の直後にも呼ぶので、一覧の最初の読み込み（DB を開くところから）を、画面の待ちより長く待つ
 export async function openGame(page: Page, title: string): Promise<void> {
-  await page.locator("button.card", { hasText: title }).click();
-  await page.getByRole("heading", { name: title }).waitFor();
+  await page.locator("button.card", { hasText: title }).click({ timeout: startupTimeout });
+  await page.getByRole("heading", { name: title }).waitFor({ timeout: startupTimeout });
 }
