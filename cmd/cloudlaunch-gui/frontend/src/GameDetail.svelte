@@ -137,16 +137,16 @@
     padding: 0;
     anchor-name: --game-actions;
   }
-  /* メニューは top layer に出るので、ボタンの位置は anchor で取り、右端を揃える */
+  /* メニューは top layer に出るので、ボタンの位置は anchor で取り、右端を揃える。狭い窓でボタンが下端に近いと
+     下に収まらないので、そのときはボタンの上に出す */
   .menu {
     position: fixed;
     position-anchor: --game-actions;
+    position-area: block-end span-inline-start;
+    position-try-fallbacks: flip-block;
     inset: auto;
-    top: calc(anchor(bottom) + var(--space-1));
-    left: anchor(right);
-    translate: -100% 0;
     width: 180px;
-    margin: 0;
+    margin: var(--space-1) 0;
     padding: var(--space-1);
     color: var(--color-text);
     background: var(--color-surface);
