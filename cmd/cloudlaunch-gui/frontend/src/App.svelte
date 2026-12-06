@@ -369,7 +369,10 @@
     {#each Object.entries(transfers) as [gameId, t] (gameId)}
       <div class="transfer">
         <span class="title">{t.title}</span>
-        <span>{t.progress?.text ?? "準備中…"}</span>
+        <span class="progress">
+          <progress max="100" value={t.progress?.percent ?? 0}></progress>
+          <span>{t.progress?.text ?? "準備中…"}</span>
+        </span>
         <button onclick={() => cancel(gameId)}>キャンセル</button>
       </div>
       {#if t.cancelError}<div class="error">{t.cancelError}</div>{/if}
@@ -382,33 +385,39 @@
 {/if}
 
 <style>
-  :global(body) {
-    margin: 0;
-    font-family: system-ui, "Yu Gothic UI", "Noto Sans CJK JP", sans-serif;
-    background: #f6f6f7;
-    color: #1d1d1f;
-  }
-  .error {
-    color: #b3261e;
-  }
-  .title {
-    font-weight: 600;
-  }
   .transfers {
     position: fixed;
     left: 0;
     right: 0;
     bottom: 0;
-    padding: 8px 24px;
-    background: #fff;
-    border-top: 1px solid #e0e0e3;
+    z-index: 1;
+    display: grid;
+    gap: var(--space-2);
+    max-height: 35dvh;
+    overflow: auto;
+    padding: var(--space-3) var(--space-6);
+    background: var(--color-surface);
+    border-top: 1px solid var(--color-border);
+    box-shadow: var(--shadow-md);
   }
   .transfer {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 12px;
+    gap: var(--space-3);
   }
-  .transfer > span:nth-child(2) {
+  .title {
+    max-width: 30%;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+  .progress {
+    display: flex;
     flex: 1;
+    flex-direction: column;
+    gap: var(--space-1);
+    min-width: 120px;
+    font-size: var(--text-xs);
+    color: var(--color-muted);
   }
 </style>
