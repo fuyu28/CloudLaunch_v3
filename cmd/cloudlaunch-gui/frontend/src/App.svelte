@@ -29,6 +29,7 @@
   let cards = $state<Record<string, CardState>>({});
   let checking = $state<Record<string, boolean>>({});
   let transfers = $state<Record<string, Transfer>>({});
+  let transfersHeight = $state(0);
   // dialogs は、最後の確認で受け取ったダイアログ。変更なしのときは開かずに持ち、詳細の「上書き…」から開く
   let dialogs = $state<Record<string, DialogView>>({});
   let dialog = $state<{ gameId: string; title: string; view: DialogView } | null>(null);
@@ -365,14 +366,13 @@
 <Router {routes} {onRouteLoading} />
 
 {#if Object.keys(transfers).length > 0}
-  <footer class="transfers">
+  <!-- 帯は画面の下に固定するので、帯の高さだけ場所を取り、どのページの最後の行も帯の上までスクロールできるようにする -->
+  <div style:height={`${transfersHeight}px`}></div>
+  <footer class="transfers" bind:offsetHeight={transfersHeight}>
     {#each Object.entries(transfers) as [gameId, t] (gameId)}
       <div class="transfer">
         <span class="title">{t.title}</span>
-        <span class="progress">
-          <progress max="100" value={t.progress?.percent ?? 0}></progress>
-          <span>{t.progress?.text ?? "準備中…"}</span>
-        </span>
+        <span class="progress">{t.progress?.text ?? "準備中…"}</span>
         <button onclick={() => cancel(gameId)}>キャンセル</button>
       </div>
       {#if t.cancelError}<div class="error">{t.cancelError}</div>{/if}
@@ -390,7 +390,6 @@
     left: 0;
     right: 0;
     bottom: 0;
-    z-index: 1;
     display: grid;
     gap: var(--space-2);
     max-height: 35dvh;
@@ -412,12 +411,8 @@
     overflow-wrap: anywhere;
   }
   .progress {
-    display: flex;
     flex: 1;
-    flex-direction: column;
-    gap: var(--space-1);
     min-width: 120px;
-    font-size: var(--text-xs);
     color: var(--color-muted);
   }
 </style>

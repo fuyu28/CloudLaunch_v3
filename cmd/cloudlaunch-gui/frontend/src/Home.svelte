@@ -77,7 +77,7 @@
 
 <style>
   main {
-    padding: var(--space-5) var(--space-6) 120px;
+    padding: var(--space-5) var(--space-6);
   }
   .top {
     display: flex;
@@ -122,6 +122,8 @@
     display: flex;
     flex-direction: column;
     align-items: stretch;
+    justify-content: flex-start;
+    gap: 0;
     width: 100%;
     min-height: 280px;
     padding: 0;

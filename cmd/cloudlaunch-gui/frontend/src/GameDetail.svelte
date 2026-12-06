@@ -22,6 +22,7 @@
   <!-- 読み直しに失敗しても、前に読んだ一覧にゲームがあれば、操作を出し続ける -->
   {#if app.loadError}<p class="error">一覧を読み込めませんでした: {app.loadError}</p>{/if}
   {#if !game}
+    <h1>ゲーム</h1>
     {#if !app.loadError}<p>読み込み中…</p>{/if}
   {:else}
     <section>
@@ -86,7 +87,7 @@
   main {
     max-width: 1200px;
     margin: 0 auto;
-    padding: var(--space-5) var(--space-6) 120px;
+    padding: var(--space-5) var(--space-6);
   }
   .top {
     margin-bottom: var(--space-4);
