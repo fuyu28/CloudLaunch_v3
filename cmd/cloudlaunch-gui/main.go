@@ -113,7 +113,10 @@ func runApp(dir, logPath string, logFile *os.File) error {
 		Title:  "CloudLaunch",
 		Width:  1000,
 		Height: 700,
-		URL:    "/",
+		// これより狭い幅で崩れないことまでは確かめない（docs/adr/2026-12-07_01-44_gui-look-and-screens.md）
+		MinWidth:  720,
+		MinHeight: 520,
+		URL:       "/",
 	})
 	games.pick = func(opts *application.OpenFileDialogOptions) (string, error) {
 		// 窓に結び付けないと、ダイアログが窓の裏に開くことがある

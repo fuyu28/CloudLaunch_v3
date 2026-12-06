@@ -1,0 +1,160 @@
+/* 画面全体で使う値（トークン）と、要素の基本の見た目、どの画面からでも使えるクラス。色の値は v2 のテーマ（cloudlaunch）から移した。
+   要素の見た目とクラスはレイヤーの中に置き、レイヤーの外にある各画面のスコープ付き CSS がいつも勝つようにする */
+@layer base, components;
+
+:root {
+  --color-bg: oklch(96.5% 0.006 286);
+  --color-surface: oklch(99% 0.003 285);
+  --color-border: oklch(91.5% 0.011 286);
+  --color-border-strong: oklch(84% 0.015 286);
+  --color-text: oklch(30% 0.03 281);
+  --color-muted: oklch(30% 0.03 281 / 0.62);
+  --color-primary: oklch(56% 0.2 285);
+  --color-primary-hover: oklch(50% 0.2 285);
+  --color-primary-soft: oklch(56% 0.2 285 / 0.1);
+  --color-on-primary: oklch(98% 0.012 285);
+  --color-success: oklch(64% 0.14 152);
+  --color-success-soft: oklch(64% 0.14 152 / 0.12);
+  --color-warning: oklch(80% 0.13 78);
+  --color-warning-soft: oklch(80% 0.13 78 / 0.18);
+  --color-error: oklch(61% 0.2 25);
+  --color-error-soft: oklch(61% 0.2 25 / 0.1);
+
+  --text-xs: 12px;
+  --text-sm: 14px;
+  --text-md: 16px;
+  --text-lg: 20px;
+  --text-xl: 28px;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+
+  --radius-field: 8px;
+  --radius-box: 14px;
+  --radius-full: 999px;
+
+  --shadow-sm: 0 1px 2px oklch(30% 0.03 281 / 0.06), 0 1px 3px oklch(30% 0.03 281 / 0.08);
+  --shadow-md: 0 4px 12px oklch(30% 0.03 281 / 0.1), 0 2px 4px oklch(30% 0.03 281 / 0.06);
+  --shadow-lg: 0 16px 40px oklch(30% 0.03 281 / 0.18);
+}
+
+/* :where() で詳細度を 0 にし、クラスの指定にも負けるようにする */
+@layer base {
+  :where(*, *::before, *::after) {
+    box-sizing: border-box;
+  }
+
+  :where(body) {
+    margin: 0;
+    font-family: "Segoe UI Variable Text", "Segoe UI", "Yu Gothic UI", "Noto Sans CJK JP", system-ui, sans-serif;
+    font-size: var(--text-sm);
+    line-height: 1.5;
+    background: var(--color-bg);
+    color: var(--color-text);
+  }
+
+  :where(h1, h2, h3) {
+    line-height: 1.3;
+  }
+
+  :where(button) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    min-height: 36px;
+    padding: var(--space-2) var(--space-3);
+    font: inherit;
+    font-weight: 500;
+    color: var(--color-text);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-field);
+    box-shadow: var(--shadow-sm);
+    cursor: pointer;
+    transition:
+      background-color 0.15s,
+      border-color 0.15s,
+      box-shadow 0.15s;
+  }
+  :where(button:hover:not(:disabled)) {
+    background: var(--color-bg);
+    border-color: var(--color-border-strong);
+  }
+  :where(button:focus-visible) {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+  :where(button:disabled) {
+    opacity: 0.5;
+    cursor: default;
+  }
+
+  :where(input:not([type="checkbox"], [type="radio"]), select, textarea) {
+    min-height: 36px;
+    padding: 0 var(--space-3);
+    font: inherit;
+    color: inherit;
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-field);
+  }
+  :where(input:focus-visible, select:focus-visible, textarea:focus-visible) {
+    outline: 2px solid var(--color-primary-soft);
+    border-color: var(--color-primary);
+  }
+  :where(input:disabled, select:disabled, textarea:disabled) {
+    background: var(--color-bg);
+    color: var(--color-muted);
+  }
+  :where(input[type="checkbox"], input[type="radio"]) {
+    accent-color: var(--color-primary);
+  }
+
+  :where(progress) {
+    appearance: none;
+    height: 6px;
+    border: none;
+    border-radius: var(--radius-full);
+    background: var(--color-border);
+    overflow: hidden;
+  }
+  :where(progress)::-webkit-progress-bar {
+    background: var(--color-border);
+  }
+  :where(progress)::-webkit-progress-value {
+    background: var(--color-primary);
+    border-radius: var(--radius-full);
+    transition: width 0.2s;
+  }
+}
+
+/* 一覧は frontend/AGENTS.md に書く。足したら一覧も直す */
+@layer components {
+  .primary {
+    color: var(--color-on-primary);
+    background: var(--color-primary);
+    border-color: transparent;
+  }
+  .primary:hover:not(:disabled) {
+    background: var(--color-primary-hover);
+    border-color: transparent;
+  }
+  .ghost {
+    background: transparent;
+    border-color: transparent;
+    box-shadow: none;
+  }
+  .ghost:hover:not(:disabled) {
+    background: var(--color-primary-soft);
+    border-color: transparent;
+  }
+  .error {
+    color: var(--color-error);
+    overflow-wrap: anywhere;
+  }
+}
