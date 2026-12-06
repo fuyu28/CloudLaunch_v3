@@ -17,7 +17,6 @@
      （success は green、warning は orange の shade20、danger は cranberry）から取った */
   --color-success: #0e700e;
   --color-warning: #bc4b09;
-  --color-warning-soft: rgb(188 75 9 / 0.08);
   --color-error: #b10e1c;
   --color-backdrop: oklch(30% 0.03 281 / 0.35);
 
@@ -82,7 +81,7 @@
       border-color 0.15s,
       box-shadow 0.15s;
   }
-  :where(button:hover:not(:disabled)) {
+  :where(button:hover:not(:disabled, [aria-disabled="true"])) {
     background: var(--color-bg);
     border-color: var(--color-border-strong);
   }
@@ -90,7 +89,8 @@
     outline: 2px solid var(--color-primary);
     outline-offset: 2px;
   }
-  :where(button:disabled) {
+  /* フォーカスを外さずに押せなくするボタンは aria-disabled にするので、disabled と同じ見た目にする */
+  :where(button:disabled, button[aria-disabled="true"]) {
     opacity: 0.5;
     cursor: default;
   }
@@ -141,7 +141,7 @@
     background: var(--color-primary);
     border-color: transparent;
   }
-  .primary:hover:not(:disabled) {
+  .primary:hover:not(:disabled, [aria-disabled="true"]) {
     background: var(--color-primary-hover);
     border-color: transparent;
   }

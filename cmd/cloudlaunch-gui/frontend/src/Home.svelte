@@ -85,8 +85,8 @@
   .banner {
     margin-bottom: var(--space-4);
     padding: var(--space-3) var(--space-4);
-    background: var(--color-warning-soft);
-    border: 1px solid var(--color-warning);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
     border-radius: var(--radius-field);
   }
   .settings-notice {

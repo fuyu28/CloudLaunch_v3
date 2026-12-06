@@ -280,11 +280,8 @@ func (s *SyncService) endCheckAll(id uint64) {
 func (s *SyncService) check(ctx context.Context, gameID string, op *gameOp, c cores) CheckView {
 	defer s.writers.Done()
 	plan, res, err := c.games.CheckWithMeta(ctx, gameID)
-	// 見出しはダイアログを作るときにだけ要る。DB はロックの外で読む
-	var title string
-	if err == nil && ctx.Err() == nil && plan.RemoteDeleted == nil && (plan.Local.Hash != "" || plan.Remote.Hash != "") {
-		title = s.gameTitle(ctx, gameID)
-	}
+	// 見出しのタイトルを DB から読むのは、ダイアログを作るときだけにし、ロックの外で読む
+	view := checkView(plan, err, func() string { return s.gameTitle(ctx, gameID) })
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -299,7 +296,6 @@ func (s *SyncService) check(ctx context.Context, gameID string, op *gameOp, c co
 	if err != nil {
 		s.logger.Error("check failed", "gameId", gameID, "err", err)
 	}
-	view := checkView(plan, err, title)
 	if res.MetaErr != nil {
 		view.MetaError = metaErrorNote
 	}
@@ -313,8 +309,12 @@ func (s *SyncService) check(ctx context.Context, gameID string, op *gameOp, c co
 	return view
 }
 
-// gameTitle は、読めなくても確認の結果は使えるので、ログに残して代わりの文言を返す。
+// gameTitle は、読めなくても確認の結果は使えるので、ログに残して代わりの文言を返す。打ち切られた確認の結果は捨てるので、
+// そのときは読まない。
 func (s *SyncService) gameTitle(ctx context.Context, gameID string) string {
+	if ctx.Err() != nil {
+		return ""
+	}
 	g, err := s.games.GameInfo(ctx, gameID)
 	if err != nil {
 		s.logger.Warn("read game title failed", "gameId", gameID, "err", err)

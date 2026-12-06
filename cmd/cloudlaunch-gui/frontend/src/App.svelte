@@ -9,7 +9,7 @@
     SyncService,
   } from "../bindings/github.com/fuyu28/CloudLaunch_v3/cmd/cloudlaunch-gui";
   import {
-    Badge,
+    BadgeKind,
     type BackupView,
     type DialogView,
     type HomeView,
@@ -326,10 +326,16 @@
     }
   }
 
-  // failedCard は、Go の呼び出しそのものが失敗し、Go の組み立てた判定を受け取れなかったときに使う。バッジの文言は Go が
-  // 持つので、ここでは作らずにバッジを出さない。エラーの文言は詳細に出る
+  // failedCard は、Go の呼び出しそのものが失敗し、Go の組み立てた判定を受け取れなかったときに使う。バッジは Go の
+  // errorBadge と同じにする。出さないと、失敗したカードが何も起きていないように見えるため
   function failedCard(e: unknown): CardState {
-    return { status: "", badge: new Badge(), error: String(e), exeNotFound: false, metaError: "" };
+    return {
+      status: "",
+      badge: { kind: BadgeKind.BadgeError, label: "エラー" },
+      error: String(e),
+      exeNotFound: false,
+      metaError: "",
+    };
   }
 
   function sync(gameId: string, title: string) {

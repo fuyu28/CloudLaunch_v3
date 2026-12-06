@@ -61,9 +61,10 @@
         {#if game.brand}<div class="brand">{game.brand}</div>{/if}
 
         <div class="buttons">
-          <!-- 全ゲームの確認を待っている間も押せる。押すと、その確認を打ち切って確かめ直す -->
-          <button class="primary" disabled={busy} onclick={() => app.sync(game.id, game.title)}>同期…</button>
-          <button class="icon" aria-label="確かめ直す" disabled={busy} onclick={() => app.check(game.id, game.title)}>
+          <!-- 全ゲームの確認を待っている間も押せる。押すと、その確認を打ち切って確かめ直す。確認中・転送中は disabled に
+               せず aria-disabled にする。disabled にするとフォーカスが外れ、閉じたダイアログからフォーカスを戻す先がなくなるため -->
+          <button class="primary" aria-disabled={busy} onclick={() => !busy && app.sync(game.id, game.title)}>同期…</button>
+          <button class="icon" aria-label="確かめ直す" aria-disabled={busy} onclick={() => !busy && app.check(game.id, game.title)}>
             <RefreshCw size={16} />
           </button>
           <StatusBadge badge={card?.badge} {checking} {transfer} />

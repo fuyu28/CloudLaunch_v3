@@ -8,8 +8,8 @@ import (
 	"github.com/fuyu28/CloudLaunch_v3/internal/syncore"
 )
 
-// checkView の title は、ダイアログの見出しに使うゲームのタイトル。
-func checkView(plan syncore.Plan, err error, title string) CheckView {
+// checkView の title は、ダイアログの見出しに使うゲームのタイトルを返す。DB を読むので、ダイアログを作るときにだけ呼ぶ。
+func checkView(plan syncore.Plan, err error, title func() string) CheckView {
 	if t := plan.RemoteDeleted; t != nil {
 		v := CheckView{
 			Status: fmt.Sprintf("リモートで削除されました（%s、%s）", t.DeviceName, formatTime(t.DeletedAt)),
@@ -29,7 +29,7 @@ func checkView(plan syncore.Plan, err error, title string) CheckView {
 		return CheckView{Status: "変更なし（セーブはまだありません）", Badge: syncedBadge}
 	}
 	d := &DialogView{
-		Title:     title + " のセーブ",
+		Title:     title() + " のセーブ",
 		Situation: situation(plan),
 		Sides:     []SideView{localSide(plan), remoteSide(plan)},
 	}

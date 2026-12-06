@@ -93,8 +93,7 @@
     overflow-wrap: anywhere;
   }
   /* 紫は押して決めるところ（おすすめの枠）にだけ使い、カードの面は塗らない */
-  .side.recommended,
-  .side.recommended:hover:not(:disabled) {
+  .side.recommended {
     border-color: var(--color-primary);
   }
   .head {
