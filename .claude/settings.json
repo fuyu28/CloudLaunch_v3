@@ -1,28 +1,28 @@
 {
   "permissions": {
     "allow": [
-      "Bash(mise run e2e:*)",
+      "Bash(mise run test-e2e:*)",
       "Bash(mise run check:*)",
       "Bash(mise run lint:*)",
       "Bash(mise run test:*)",
-      "Bash(mise run front:*)",
-      "Bash(mise run cli-build:*)",
-      "Bash(mise run gui-build:*)",
-      "Bash(mise run gui-build-e2e:*)",
-      "Bash(mise run gui-bindings:*)",
+      "Bash(mise run check-frontend:*)",
+      "Bash(mise run build-cli:*)",
+      "Bash(mise run build-gui:*)",
+      "Bash(mise run build-gui-e2e:*)",
+      "Bash(mise run generate-gui-bindings:*)",
       "Bash(mise run fmt:*)",
-      "Bash(mise run spec-ids:*)",
-      "PowerShell(mise run e2e:*)",
+      "Bash(mise run report-spec-ids:*)",
+      "PowerShell(mise run test-e2e:*)",
       "PowerShell(mise run check:*)",
       "PowerShell(mise run lint:*)",
       "PowerShell(mise run test:*)",
-      "PowerShell(mise run front:*)",
-      "PowerShell(mise run cli-build:*)",
-      "PowerShell(mise run gui-build:*)",
-      "PowerShell(mise run gui-build-e2e:*)",
-      "PowerShell(mise run gui-bindings:*)",
+      "PowerShell(mise run check-frontend:*)",
+      "PowerShell(mise run build-cli:*)",
+      "PowerShell(mise run build-gui:*)",
+      "PowerShell(mise run build-gui-e2e:*)",
+      "PowerShell(mise run generate-gui-bindings:*)",
       "PowerShell(mise run fmt:*)",
-      "PowerShell(mise run spec-ids:*)"
+      "PowerShell(mise run report-spec-ids:*)"
     ]
   }
 }

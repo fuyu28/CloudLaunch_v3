@@ -37,12 +37,12 @@ async function remoteFromEnv(): Promise<Remote> {
   if (endpoint === "" || bucket === "") {
     throw new Error(
       "環境変数 CLOUDLAUNCH_E2E_ENDPOINT と CLOUDLAUNCH_E2E_BUCKET がありません。シナリオはふだんのバケットを使わず、専用のバケットにつなぎます。\n" +
-        "- 変数は mise.toml の [env] が .env から読むので、Playwright を直接ではなく mise run e2e で走らせてください\n" +
-        '- mise run e2e でも出るときは、mise exec -- node -p "Boolean(process.env.CLOUDLAUNCH_E2E_BUCKET)" で、mise が変数を入れるかを' +
+        "- 変数は mise.toml の [env] が .env から読むので、Playwright を直接ではなく mise run test-e2e で走らせてください\n" +
+        '- mise run test-e2e でも出るときは、mise exec -- node -p "Boolean(process.env.CLOUDLAUNCH_E2E_BUCKET)" で、mise が変数を入れるかを' +
         "確かめてください（mise env は .env の秘密情報の値も出すので使わない）。mise.toml が trust されていないと読まれないので、" +
         "mise trust を求める表示が出ていないかも見てください\n" +
-        "- .env に変数がなければ、mise run env で作り直してください。worktree の .env は、worktree を作ったときに元のチェックアウトから" +
-        "コピーしたものなので、元のチェックアウトで作り直しても変わりません。その worktree で mise run env を走らせてください",
+        "- .env に変数がなければ、mise run generate-env で作り直してください。worktree の .env は、worktree を作ったときに元のチェックアウトから" +
+        "コピーしたものなので、元のチェックアウトで作り直しても変わりません。その worktree で mise run generate-env を走らせてください",
     );
   }
   // --data-dir を付けないので、ふだんの置き場所を読む。接続情報が未設定でも config show は通り、バケットは「-」になる
