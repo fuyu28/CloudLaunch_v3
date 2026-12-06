@@ -10,11 +10,10 @@ test("確認ダイアログ/この PC とリモートのカードが並び、判
 
   const a = await pcA.launch();
   await openGame(a, game.title);
-  // 確認を待つ間は「同期…」が無効になってフォーカスを失い、閉じた後に戻す先がないので、起動時の確認が届いてから押す
-  await expect(a.locator("main .badge")).toHaveText("アップロード", { timeout: remoteTimeout });
+  // 起動時の確認を待たずに押す。確認を待つ間も「同期…」からフォーカスが外れず、閉じた後に戻せることまで確かめる
   await a.getByRole("button", { name: "同期…" }).click();
   const dialog = a.getByRole("dialog");
-  await expect(dialog.getByRole("heading", { name: `${game.title} のセーブ` })).toBeVisible();
+  await expect(dialog.getByRole("heading", { name: `${game.title} のセーブ` })).toBeVisible({ timeout: remoteTimeout });
   await expect(dialog).toContainText("この PC のほうが新しい");
 
   const local = dialog.getByRole("button", { name: "この PC" });

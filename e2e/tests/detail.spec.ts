@@ -83,6 +83,8 @@ test("詳細/判定が最新でも、「同期…」から逆向きの上書き�
   await remote.click();
   // local と remote が同じなので、上書きでも転送しない（仕様書 7-O5）
   await expect(a.getByText("local と remote が同じなので、転送しませんでした")).toBeVisible({ timeout: remoteTimeout });
+  // 選んで閉じたときも、転送の間に「同期…」からフォーカスが外れず、閉じた後に戻る
+  await expect(a.getByRole("button", { name: "同期…" })).toBeFocused();
 });
 
 test("詳細/↻ で確かめ直すと、判定が新しくなる", async ({ pcA, games }) => {
