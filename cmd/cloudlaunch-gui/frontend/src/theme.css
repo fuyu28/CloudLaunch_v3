@@ -13,12 +13,12 @@
   --color-primary-hover: oklch(50% 0.2 285);
   --color-primary-soft: oklch(56% 0.2 285 / 0.1);
   --color-on-primary: oklch(98% 0.012 285);
-  --color-success: oklch(64% 0.14 152);
-  --color-success-soft: oklch(64% 0.14 152 / 0.12);
-  --color-warning: oklch(80% 0.13 78);
-  --color-warning-soft: oklch(80% 0.13 78 / 0.18);
-  --color-error: oklch(61% 0.2 25);
-  --color-error-soft: oklch(61% 0.2 25 / 0.1);
+  /* 状態の色は、面（surface・bg）の上の文字として読める濃さにする。値は Fluent 2 の colorStatus*Foreground1
+     （success は green、warning は orange の shade20、danger は cranberry）から取った */
+  --color-success: #0e700e;
+  --color-warning: #bc4b09;
+  --color-warning-soft: rgb(188 75 9 / 0.08);
+  --color-error: #b10e1c;
   --color-backdrop: oklch(30% 0.03 281 / 0.35);
 
   --text-xs: 12px;

@@ -1,6 +1,7 @@
 <script lang="ts">
   import Cloud from "@lucide/svelte/icons/cloud";
   import Monitor from "@lucide/svelte/icons/monitor";
+  import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
   import {
     TransferDirection,
     type DialogView,
@@ -40,7 +41,11 @@
         <span class="head">
           {#if side.direction === TransferDirection.TransferUpload}<Monitor size={18} />{:else}<Cloud size={18} />{/if}
           <span class="name">{side.name}</span>
-          {#if side.tag}<span class="tag">{side.tag}</span>{/if}
+          {#if side.tag}
+            <span class="tag">
+              {#if !side.recommended}<TriangleAlert size={14} />{/if}{side.tag}
+            </span>
+          {/if}
         </span>
         <span class="body" id={`${id}-${side.direction}`}>
           <span class="rows">
@@ -87,16 +92,10 @@
     border-radius: var(--radius-box);
     overflow-wrap: anywhere;
   }
-  .side.recommended {
-    border-color: var(--color-primary);
-    background: var(--color-primary-soft);
-  }
+  /* 紫は押して決めるところ（おすすめの枠）にだけ使い、カードの面は塗らない */
+  .side.recommended,
   .side.recommended:hover:not(:disabled) {
-    border-color: var(--color-primary-hover);
-  }
-  .side.overwrite:hover:not(:disabled) {
-    border-color: var(--color-warning);
-    background: var(--color-warning-soft);
+    border-color: var(--color-primary);
   }
   .head {
     display: flex;
@@ -109,18 +108,17 @@
     font-weight: 600;
   }
   .tag {
-    padding: 0 var(--space-2);
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
     font-size: var(--text-xs);
     font-weight: 600;
-    border-radius: var(--radius-full);
   }
   .recommended .tag {
-    color: var(--color-on-primary);
-    background: var(--color-primary);
+    color: var(--color-primary);
   }
   .overwrite .tag {
-    color: var(--color-text);
-    background: var(--color-warning);
+    color: var(--color-warning);
   }
   .body {
     display: flex;

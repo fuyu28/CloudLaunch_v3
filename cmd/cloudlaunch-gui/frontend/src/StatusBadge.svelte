@@ -34,51 +34,36 @@
 
 {#if transfer}
   {@const Arrow = transfer.direction === TransferDirection.TransferUpload ? ArrowUp : ArrowDown}
-  <span class="badge busy"><Arrow size={14} />{transfer.progress?.percent ?? 0}%</span>
+  <span class="badge"><Arrow size={14} />{transfer.progress?.percent ?? 0}%</span>
 {:else if checking}
-  <span class="badge busy"><LoaderCircle size={14} class="spin" />確認中</span>
+  <span class="badge"><LoaderCircle size={14} class="spin" />確認中</span>
 {:else if badge?.kind}
   {@const Icon = icons[badge.kind]}
   <span class="badge" data-kind={badge.kind}><Icon size={14} />{badge.label}</span>
 {/if}
 
 <style>
+  /* 色は、手を打つ必要のある異常（競合・エラー）にだけ付ける。ほかは文字色か薄い文字色で、塗りは付けない */
   .badge {
     display: inline-flex;
     flex-shrink: 0;
     align-items: center;
     gap: var(--space-1);
     height: 24px;
-    padding: 0 var(--space-2);
     font-size: var(--text-xs);
     font-weight: 600;
     white-space: nowrap;
-    border-radius: var(--radius-full);
-  }
-  .busy,
-  [data-kind="deleted"],
-  [data-kind="canceled"] {
     color: var(--color-muted);
-    background: var(--color-bg);
-    box-shadow: inset 0 0 0 1px var(--color-border);
   }
   [data-kind="upload"],
   [data-kind="download"] {
-    color: var(--color-primary);
-    background: var(--color-primary-soft);
-  }
-  /* 競合は利用者が選ぶまで解けないので、ほかより目立たせる */
-  [data-kind="conflict"] {
     color: var(--color-text);
-    background: var(--color-warning);
   }
-  [data-kind="synced"] {
-    color: var(--color-success);
-    background: var(--color-success-soft);
+  [data-kind="conflict"] {
+    color: var(--color-warning);
   }
   [data-kind="error"] {
     color: var(--color-error);
-    background: var(--color-error-soft);
   }
   .badge :global(.spin) {
     animation: spin 1s linear infinite;
