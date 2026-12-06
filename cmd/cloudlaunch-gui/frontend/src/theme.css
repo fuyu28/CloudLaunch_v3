@@ -19,6 +19,7 @@
   --color-warning-soft: oklch(80% 0.13 78 / 0.18);
   --color-error: oklch(61% 0.2 25);
   --color-error-soft: oklch(61% 0.2 25 / 0.1);
+  --color-backdrop: oklch(30% 0.03 281 / 0.35);
 
   --text-xs: 12px;
   --text-sm: 14px;

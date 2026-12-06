@@ -92,7 +92,7 @@ func runApp(dir, logPath string, logFile *os.File) error {
 	// 画像のキャッシュの置き場所も設定で変わらないので、登録・編集の画面と画像の表示のコアはリモートにつながずに 1 回だけ作る
 	images := metasync.New(metasync.Config{Local: s, Logger: logger, ImageDir: imageDir(dir)})
 	games := &GameService{store: s, meta: images, logger: logger}
-	syncs := newSyncService(c, logger, setup)
+	syncs := newSyncService(c, s, logger, setup)
 	app := application.New(application.Options{
 		Name:    "CloudLaunch",
 		Windows: winOpts,

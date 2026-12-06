@@ -8,14 +8,16 @@
     HomeService,
     SyncService,
   } from "../bindings/github.com/fuyu28/CloudLaunch_v3/cmd/cloudlaunch-gui";
-  import type {
-    BackupView,
-    DialogView,
-    HomeView,
-    TransferDirection,
+  import {
+    BadgeKind,
+    type BackupView,
+    type DialogView,
+    type HomeView,
+    type TransferDirection,
   } from "../bindings/github.com/fuyu28/CloudLaunch_v3/cmd/cloudlaunch-gui";
   import { SyncChecked, SyncProgress } from "../bindings/events";
   import { setHome, type CardState, type Transfer } from "./home";
+  import { closeTopModal } from "./modal";
   import { backUnlessGuarded, leaveToHome } from "./nav";
   import Home from "./Home.svelte";
   import GameDetail from "./GameDetail.svelte";
@@ -30,7 +32,7 @@
   let checking = $state<Record<string, boolean>>({});
   let transfers = $state<Record<string, Transfer>>({});
   let transfersHeight = $state(0);
-  // dialogs は、最後の確認で受け取ったダイアログ。変更なしのときは開かずに持ち、詳細の「上書き…」から開く
+  // dialogs は、最後の確認で受け取ったダイアログ。開かずに持ち、詳細の「同期…」から開く
   let dialogs = $state<Record<string, DialogView>>({});
   let dialog = $state<{ gameId: string; title: string; view: DialogView } | null>(null);
   // backupNotes は、バックアップのフォルダを開いたときの案内。確認の結果の行とは別に出し、次の確認か転送で消す
@@ -106,7 +108,7 @@
   }
 
   // showHome は、ホームを開くたびに一覧を読み直す（DB を読むだけで通信しない）。設定を保存すると、Go は確認済みの plan を捨て、
-  // 走っていた全ゲームの確認を打ち切る。古い「上書き…」から開いても承認は通らず、カードの判定も古いコアのものなので、どちらも
+  // 走っていた全ゲームの確認を打ち切る。古いダイアログを「同期…」から開いても承認は通らず、カードの判定も古いコアのものなので、どちらも
   // 消して確かめ直す。保存していなければ plan はまだ使えるので残す
   function showHome() {
     if (!recheckOnHome) {
@@ -173,19 +175,23 @@
   }
 
   // Wails は WebView2 のブラウザのショートカットを切っているので、Alt+← は拾わないと効かない。マウスの戻るボタンは、
-  // WebView が自分で戻るかに頼らず、既定の動作を止めて 1 回だけ戻す。確認ダイアログを開いている間は、ダイアログの裏で画面を
-  // 移さない
+  // WebView が自分で戻るかに頼らず、既定の動作を止めて 1 回だけ戻す。モーダルを開いている間は、画面を移さずにいちばん上の
+  // モーダルを閉じる
   function onKeydown(e: KeyboardEvent) {
     if (!e.altKey || e.key !== "ArrowLeft") return;
     e.preventDefault();
     // 押し続けたときのキーリピートで、前の画面へ移り終える前に続けて戻らない
-    if (!dialog && !e.repeat) backUnlessGuarded();
+    if (!e.repeat) closeTopModalOrBack();
   }
 
   function onMouseup(e: MouseEvent) {
     if (e.button !== 3) return;
     e.preventDefault();
-    if (!dialog) backUnlessGuarded();
+    closeTopModalOrBack();
+  }
+
+  function closeTopModalOrBack() {
+    if (!closeTopModal()) backUnlessGuarded();
   }
 
   Events.On(SyncProgress, (ev) => {
@@ -196,7 +202,7 @@
   let refreshing = $state(false);
   let refreshError = $state("");
   // pending は、今の全ゲームの確認で頼み、まだ結果の届いていないゲーム。Go はその plan を置き換えるので、古い plan の
-  // 「上書き…」を開かせない
+  // ダイアログを「同期…」から開かせない
   let pending = $state<Record<string, boolean>>({});
   // checkAllRun は、今の全ゲームの確認の番号。設定を保存して始め直した後に、前の確認の結果を捨てるのに使う。表示に使わない
   // ので $state にしない
@@ -242,13 +248,14 @@
     // 手動の確認を始めたゲームは pending から外してあり、その結果のほうが新しい
     if (run !== checkAllRun || !pending[gameId]) return;
     delete pending[gameId];
-    cards[gameId] = { status: v.status, error: v.error, exeNotFound: false, metaError: v.metaError };
+    cards[gameId] = { status: v.status, badge: v.badge, error: v.error, exeNotFound: false, metaError: v.metaError };
     // Go は前の plan を捨てたので、古いダイアログを残さない
     delete dialogs[gameId];
     if (v.dialog) dialogs[gameId] = v.dialog;
   });
 
-  async function check(gameId: string, title: string) {
+  // check は、open なら、確認が終わったときに詳細を開いていれば確認ダイアログを開く
+  async function check(gameId: string, title: string, open = false) {
     checking[gameId] = true;
     // 全ゲームの確認の側のこのゲームの結果は、この確認より古いので受け取らない
     delete pending[gameId];
@@ -263,17 +270,17 @@
       checking[gameId] = false;
       // 確認の後に設定を保存したので、この判定は古い接続先のもので、plan も捨てられている
       if (gen !== settingsGen) return;
-      cards[gameId] = { status: v.status, error: v.error, exeNotFound: false, metaError: v.metaError };
+      cards[gameId] = { status: v.status, badge: v.badge, error: v.error, exeNotFound: false, metaError: v.metaError };
       if (v.dialog) {
         dialogs[gameId] = v.dialog;
-        // 別の画面へ移っている間に確認が終わったら開かず、詳細に戻ってから「上書き…」から開けるようにする
-        if (v.dialog.open && detailId === gameId) dialog = { gameId, title, view: v.dialog };
+        // 別の画面へ移っている間に確認が終わったら開かず、詳細に戻ってから「同期…」で開けるようにする
+        if (open && detailId === gameId) dialog = { gameId, title, view: v.dialog };
       }
       // メタ情報の同期で変わったタイトル・ブランド・画像を出す
       loadHome();
     } catch (e) {
       checking[gameId] = false;
-      if (gen === settingsGen) cards[gameId] = { status: "", error: String(e), exeNotFound: false, metaError: "" };
+      if (gen === settingsGen) cards[gameId] = failedCard(e);
       // 登録が消えたゲームの確認は失敗するので、読み直して、詳細を開いていればホームへ戻す
       loadHome();
     }
@@ -306,15 +313,33 @@
     dialog = null;
     delete dialogs[gameId];
     clearBackupNote(gameId);
-    transfers[gameId] = { title, progress: null, cancelError: "" };
+    transfers[gameId] = { title, direction, progress: null, cancelError: "" };
     try {
       const v = await SyncService.Transfer(gameId, view.token, direction);
-      cards[gameId] = { status: v.status, error: v.error, exeNotFound: v.exeNotFound, metaError: "" };
+      cards[gameId] = { status: v.status, badge: v.badge, error: v.error, exeNotFound: v.exeNotFound, metaError: "" };
     } catch (e) {
-      cards[gameId] = { status: "", error: String(e), exeNotFound: false, metaError: "" };
+      cards[gameId] = failedCard(e);
     } finally {
       delete transfers[gameId];
     }
+  }
+
+  // failedCard は、Go の呼び出しそのものが失敗し、Go の組み立てた判定を受け取れなかったときに使う
+  function failedCard(e: unknown): CardState {
+    return {
+      status: "",
+      badge: { kind: BadgeKind.BadgeError, label: "エラー" },
+      error: String(e),
+      exeNotFound: false,
+      metaError: "",
+    };
+  }
+
+  function sync(gameId: string, title: string) {
+    const v = dialogs[gameId];
+    // 全ゲームの確認の結果を待っている間は、Go がその plan を置き換えるので、手元のダイアログを使わずに確かめ直す
+    if (v && !pending[gameId]) dialog = { gameId, title, view: v };
+    else check(gameId, title, true);
   }
 
   setHome({
@@ -357,7 +382,7 @@
     checkAll,
     check,
     openBackups,
-    openDialog: (gameId, title) => (dialog = { gameId, title, view: dialogs[gameId] }),
+    sync,
   });
 </script>
 
@@ -381,7 +406,7 @@
 {/if}
 
 {#if dialog}
-  <SyncDialog title={dialog.title} view={dialog.view} onApprove={approve} onClose={() => (dialog = null)} />
+  <SyncDialog view={dialog.view} onApprove={approve} onClose={() => (dialog = null)} />
 {/if}
 
 <style>

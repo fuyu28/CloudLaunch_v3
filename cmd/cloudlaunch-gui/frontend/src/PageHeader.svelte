@@ -12,7 +12,7 @@
 
 <style>
   /* 本文の中で重なりの文脈を作る要素（無効のボタンの opacity など）は、z-index がないと後ろから描かれて
-     ヘッダーの上に出る。確認ダイアログの背景はこれより上に置く（SyncDialog.svelte） */
+     ヘッダーの上に出る */
   header {
     position: sticky;
     top: 0;

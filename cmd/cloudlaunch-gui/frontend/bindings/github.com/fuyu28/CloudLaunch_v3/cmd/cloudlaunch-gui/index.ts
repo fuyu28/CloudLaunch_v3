@@ -17,14 +17,15 @@ export {
 };
 
 export {
-    ActionView,
     BackupView,
+    Badge,
+    BadgeKind,
     CheckView,
     CheckedEvent,
-    CompareRow,
     DialogView,
     EditView,
     FieldCheck,
+    FieldRow,
     FormCheck,
     GameCard,
     GameForm,
@@ -44,6 +45,7 @@ export {
     SaveGameView,
     SaveView,
     SettingsView,
+    SideView,
     TransferDirection,
     TransferView
 } from "./models.js";

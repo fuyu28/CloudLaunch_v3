@@ -3,13 +3,15 @@
 import { createContext } from "svelte";
 import type {
   BackupView,
+  Badge,
   DialogView,
   HomeView,
   ProgressEvent,
+  TransferDirection,
 } from "../bindings/github.com/fuyu28/CloudLaunch_v3/cmd/cloudlaunch-gui";
 
-export type CardState = { status: string; error: string; exeNotFound: boolean; metaError: string };
-export type Transfer = { title: string; progress: ProgressEvent | null; cancelError: string };
+export type CardState = { status: string; badge: Badge; error: string; exeNotFound: boolean; metaError: string };
+export type Transfer = { title: string; direction: TransferDirection; progress: ProgressEvent | null; cancelError: string };
 
 export type HomeContext = {
   readonly view: HomeView | null;
@@ -26,9 +28,10 @@ export type HomeContext = {
   // removedNotice は、詳細で開いていたゲームが一覧から消えてホームに戻したときに、ホームの帯に出す文言
   readonly removedNotice: string;
   checkAll: () => void;
+  // check は確かめ直すだけで、ダイアログを開かない。sync は、最後の確認の結果からダイアログを開き、なければ確認から始める
   check: (gameId: string, title: string) => void;
+  sync: (gameId: string, title: string) => void;
   openBackups: (gameId: string) => void;
-  openDialog: (gameId: string, title: string) => void;
 };
 
 export const [getHome, setHome] = createContext<HomeContext>();

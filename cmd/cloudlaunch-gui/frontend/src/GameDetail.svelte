@@ -1,9 +1,11 @@
 <script lang="ts">
   import ArrowLeft from "@lucide/svelte/icons/arrow-left";
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
+  import RefreshCw from "@lucide/svelte/icons/refresh-cw";
   import { getHome } from "./home";
   import { back, gamePath, go } from "./nav";
   import PageHeader from "./PageHeader.svelte";
+  import StatusBadge from "./StatusBadge.svelte";
 
   let { params }: { params?: { id?: string } } = $props();
 
@@ -13,6 +15,8 @@
   let card = $derived(app.cards[gameId]);
   let transfer = $derived(app.transfers[gameId]);
   let note = $derived(app.backupNotes[gameId]);
+  let checking = $derived(!!app.checking[gameId] || !!app.pending[gameId]);
+  let busy = $derived(!!app.checking[gameId] || !!transfer);
 </script>
 
 <PageHeader>
@@ -57,12 +61,12 @@
         {#if game.brand}<div class="brand">{game.brand}</div>{/if}
 
         <div class="buttons">
-          <button class="primary" disabled={app.checking[game.id] || !!transfer} onclick={() => app.check(game.id, game.title)}>
-            {app.checking[game.id] ? "確認中…" : "確認"}
+          <!-- 全ゲームの確認を待っている間も押せる。押すと、その確認を打ち切って確かめ直す -->
+          <button class="primary" disabled={busy} onclick={() => app.sync(game.id, game.title)}>同期…</button>
+          <button class="icon" aria-label="確かめ直す" disabled={busy} onclick={() => app.check(game.id, game.title)}>
+            <RefreshCw size={16} />
           </button>
-          {#if !transfer && app.dialogs[game.id] && !app.checking[game.id] && !app.pending[game.id]}
-            <button onclick={() => app.openDialog(game.id, game.title)}>上書き…</button>
-          {/if}
+          <StatusBadge badge={card?.badge} {checking} {transfer} />
         </div>
 
         {#if transfer}
