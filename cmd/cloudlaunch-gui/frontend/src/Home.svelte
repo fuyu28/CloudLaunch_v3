@@ -81,10 +81,6 @@
   main {
     padding: var(--space-5) var(--space-6);
   }
-  h1 {
-    margin: 0;
-    font-size: var(--text-lg);
-  }
   .banner {
     margin-bottom: var(--space-4);
     padding: var(--space-3) var(--space-4);

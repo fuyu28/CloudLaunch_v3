@@ -21,8 +21,9 @@ test("詳細/最小の大きさの窓でも、ヘッダーの「⋯」メニュ�
   const title = "E2E 狭い窓のメニュー";
   await addLocalGame(pcA, title);
   const a = await pcA.launch();
-  // 最小の大きさは main.go で決めている。メニューはヘッダーの右端の「⋯」に右端を揃えて出すので、窓の右にはみ出しうる
-  await a.setViewportSize({ width: 720, height: 520 });
+  // メニューはヘッダーの右端の「⋯」に右端を揃えて出すので、窓の右にはみ出しうる。main.go の最小の大きさ（720×520）は
+  // 窓の枠を含むので、枠（既定の窓で測ると幅 13px・高さ 36px）を引いた表示の領域で確かめる
+  await a.setViewportSize({ width: 707, height: 484 });
   await openGame(a, title);
 
   await a.getByRole("button", { name: "その他の操作" }).click();

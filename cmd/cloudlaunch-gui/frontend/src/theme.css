@@ -104,7 +104,7 @@
     border-radius: var(--radius-field);
   }
   :where(input:focus-visible, select:focus-visible, textarea:focus-visible) {
-    outline: 2px solid var(--color-primary-soft);
+    outline: 2px solid var(--color-primary);
     border-color: var(--color-primary);
   }
   :where(input:disabled, select:disabled, textarea:disabled) {

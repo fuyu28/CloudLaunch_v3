@@ -121,15 +121,6 @@
     min-width: 0;
     overflow-wrap: anywhere;
   }
-  /* ヘッダーの高さに収めるので、長いタイトルは 1 行で切り、全体は title 属性で見せる */
-  h1 {
-    min-width: 0;
-    margin: 0;
-    overflow: hidden;
-    font-size: var(--text-lg);
-    white-space: nowrap;
-    text-overflow: ellipsis;
-  }
   .icon {
     flex-shrink: 0;
     width: 36px;
