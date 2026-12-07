@@ -88,7 +88,6 @@
       <label>
         Region
         <input bind:value={remote.region} placeholder="auto" />
-        <span class="hint">通常は空（auto）のままでかまいません</span>
       </label>
       <label>
         アクセスキー ID
@@ -100,11 +99,8 @@
           type="password"
           bind:value={remote.secretAccessKey}
           autocomplete="off"
-          placeholder={view.secretSaved ? "保存済み（変えるときだけ入れる）" : ""}
+          placeholder={view.secretSaved ? "保存済み（ID を変えたら入れ直す）" : ""}
         />
-        {#if view.secretSaved}
-          <span class="hint">アクセスキー ID を変えるときは、シークレットも入れてください</span>
-        {/if}
       </label>
       <div class="actions">
         <button
@@ -120,19 +116,18 @@
     </section>
 
     <section>
-      <h2>この PC の名前（deviceName）</h2>
+      <h2>この PC の名前</h2>
       {#if view.deviceError}<p class="error">{view.deviceError}</p>{/if}
       <label>
-        deviceName
+        名前
         <input bind:value={deviceName} />
-        <span class="hint">確認ダイアログで、どの PC が保存したセーブかを表すのに使います</span>
       </label>
       <div class="actions">
         <button
           disabled={saving}
           onclick={() => save("device", () => SettingsService.SaveDeviceName(deviceName), (r) => (deviceResult = r))}
         >
-          deviceName を保存
+          名前を保存
         </button>
       </div>
       {#if deviceResult?.status}<p class="status">{deviceResult.status}</p>{/if}
@@ -144,7 +139,6 @@
   <section aria-labelledby="logs-heading">
     <h2 id="logs-heading">ログ</h2>
     {#if view}<p class="log-path">{view.logPath}</p>{/if}
-    <span class="hint">不具合を報告するときは、このファイルを添えてください</span>
     <div class="actions">
       <button disabled={openingLogs} onclick={openLogs}>ログのフォルダを開く</button>
     </div>
@@ -182,7 +176,6 @@
   input {
     padding: 4px 6px;
   }
-  .hint,
   .status {
     font-size: 0.875em;
     color: #6e6e73;

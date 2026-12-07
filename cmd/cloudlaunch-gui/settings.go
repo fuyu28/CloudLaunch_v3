@@ -93,12 +93,12 @@ func (v *SettingsService) SaveRemote(ctx context.Context, f RemoteForm) SaveView
 	if err := c.remote.Check(ctx); err != nil {
 		v.logger.Warn("remote check failed", "err", err)
 		// バケット名は、settings が保存するときの正規化（前後の空白を除く）に合わせる
-		view.Warning = "R2 につながりません: " + checkMessage(err, strings.TrimSpace(f.Bucket))
+		view.Warning = "R2 に接続できません: " + checkMessage(err, strings.TrimSpace(f.Bucket))
 		return view
 	}
 	// deviceName を決められないときは、同期できない理由の直後に、つながったと続けない
 	if setup.ok() {
-		view.Status += "。R2 につながりました"
+		view.Status += "。R2 に接続できました"
 	}
 	return view
 }
@@ -107,15 +107,15 @@ func checkMessage(err error, bucket string) string {
 	switch {
 	case errors.Is(err, objstore.ErrAccessDenied):
 		// 使えるバケットを限ったキーでは、R2 はないバケットにも 403 を返すので、バケット名の誤りもここに入る
-		return "アクセスキー ID・シークレットアクセスキー・バケット名のどれかが違うか、このキーにバケット「" + bucket + "」を読む権限がありません"
+		return "キーかバケット名「" + bucket + "」が違うか、権限がありません"
 	case errors.Is(err, objstore.ErrBucketNotFound):
 		return "バケット「" + bucket + "」がありません"
 	case errors.Is(err, objstore.ErrBadRequest):
-		return "R2 が接続情報を受け付けません。アクセスキー ID の長さ（コピーで欠けていないか）と Region を確かめてください"
+		return "アクセスキー ID か Region が違います"
 	case errors.Is(err, objstore.ErrUnreachable):
-		return "エンドポイントに届きません。エンドポイントの URL とネットワークを確かめてください"
+		return "エンドポイントに届きません"
 	case errors.Is(err, context.DeadlineExceeded):
-		return fmt.Sprintf("%d 秒以内に応答がありませんでした", int(checkTimeout.Seconds()))
+		return fmt.Sprintf("%d 秒待っても応答がありません", int(checkTimeout.Seconds()))
 	default:
 		return err.Error()
 	}
