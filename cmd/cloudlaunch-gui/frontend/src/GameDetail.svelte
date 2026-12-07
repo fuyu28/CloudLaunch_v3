@@ -23,12 +23,18 @@
   // フォーカスを置くか
   let editing = $state<{ focusExe: boolean } | null>(null);
   let more = $state<HTMLButtonElement>();
+  // savePending は、閉じたモーダルで頼んだ保存の応答を待っているか。待つ間は開き直させない。saveError は、閉じた後に届いた
+  // 保存の失敗
+  let savePending = $state(false);
+  let saveError = $state("");
 
-  // モーダルは開く前にフォーカスのあった要素へ戻すが、メニューの「編集」は閉じたメニューの中にあって戻せないので、先に「⋯」へ
-  // 移しておく
-  function openEditFromMenu() {
+  // モーダルは閉じたときに開く前にフォーカスのあった要素へ戻すが、メニューの「編集」は閉じたメニューの中にあり、「実行ファイルを
+  // 直す」は保存するとエラーと一緒に消えるので、どちらから開くときも先に「⋯」へ移しておく
+  function openEdit(focusExe: boolean) {
+    if (savePending) return;
+    saveError = "";
     more?.focus();
-    editing = { focusExe: false };
+    editing = { focusExe };
   }
 </script>
 
@@ -46,7 +52,8 @@
           class="ghost"
           popovertarget="game-actions"
           popovertargetaction="hide"
-          onclick={openEditFromMenu}>編集</button
+          aria-disabled={savePending}
+          onclick={() => openEdit(false)}>編集</button
         >
         <button
           class="ghost"
@@ -93,11 +100,12 @@
             <div class="error-row">
               <span class="error">{card.error}</span>
               {#if card.exeNotFound}
-                <button onclick={() => (editing = { focusExe: true })}>実行ファイルを直す</button>
+                <button aria-disabled={savePending} onclick={() => openEdit(true)}>実行ファイルを直す</button>
               {/if}
             </div>
           {/if}
         {/if}
+        {#if saveError}<div class="error">{saveError}</div>{/if}
         {#if note?.status}<div class="status">{note.status}</div>{/if}
         {#if note?.error}<div class="error">{note.error}</div>{/if}
       </div>
@@ -109,6 +117,8 @@
           focusExe={editing.focusExe}
           onClose={() => (editing = null)}
           onSaved={app.onEdited}
+          onSaveFailed={(message) => (saveError = message)}
+          onPending={(pending) => (savePending = pending)}
         />
       </Modal>
     {/if}

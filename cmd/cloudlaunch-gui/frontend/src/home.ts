@@ -26,8 +26,14 @@ export type HomeContext = {
   readonly removedNotice: string;
   // registerError は、閉じた後に届いた登録の失敗を、ホームの帯に出す文言
   readonly registerError: string;
+  // registerPending は、登録の応答を待っているか。待つ間は、閉じた登録のモーダルを開き直させない
+  readonly registerPending: boolean;
   openRegister: () => void;
-  // onEdited は、編集を保存したときに呼ぶ
+  // openRegisterOnHome は、ホーム以外の画面から登録を開くときに使い、次にホームを開いたときに開かせる。今の画面のボタンから
+  // 開くと、閉じたときにフォーカスを戻す先が、外れた画面のボタンになるため。takeRegisterOnHome は、ホームが開いたときに、
+  // 頼まれていたかを返して下ろす
+  openRegisterOnHome: () => void;
+  takeRegisterOnHome: () => boolean;
   onEdited: (gameId: string) => void;
   // isChecking は、手動か全ゲームのどちらかの確認の結果を待っているかを返す。バッジに「確認中」を出すのに使う
   isChecking: (gameId: string) => boolean;

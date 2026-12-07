@@ -11,23 +11,28 @@
   import { clearDraft, loadDraft, saveDraft } from "./draft";
   import LegacyChooser from "./LegacyChooser.svelte";
 
-  // editGameId があれば編集にする。onRegistered は、登録できたら、閉じた後に届いた応答でも呼ぶ。onRegisterFailed は、閉じた後に
-  // 届いた応答が失敗だったときにだけ呼ぶ。開いている間の失敗は、この中に出す
+  // editGameId があれば編集にする。onRegistered と onSaved は、閉じた後に届いた応答でも呼ぶ。onRegisterFailed と onSaveFailed は、
+  // 閉じた後に届いた応答が失敗だったときにだけ呼ぶ。開いている間の失敗は、この中に出す。onPending は、登録・保存の応答を待ち
+  // 始めたときと届いたときに呼ぶ。呼ぶ側は、待つ間にモーダルを開き直させない
   let {
     editGameId = "",
     focusExe = false,
     onClose,
     onSaved,
+    onSaveFailed,
     onRegistered,
     onRegisterFailed,
+    onPending,
     onImport,
   }: {
     editGameId?: string;
     focusExe?: boolean;
     onClose: () => void;
     onSaved?: (gameId: string) => void;
+    onSaveFailed?: (message: string) => void;
     onRegistered?: (gameId: string) => void;
     onRegisterFailed?: (message: string) => void;
+    onPending?: (pending: boolean) => void;
     onImport?: () => void;
   } = $props();
 
@@ -36,11 +41,8 @@
 
   // 呼ぶ側は、別のゲームを編集するときにこの部品を外して作り直すので、開いたときのゲームの下書きだけを読む
   const draft = loadDraft(untrack(() => editGameId));
-  let form = $state<GameForm>(
-    draft
-      ? { ...draft.form }
-      : { title: "", brand: "", saveFolderPath: "", exePath: "", imagePath: "", removeImage: false },
-  );
+  const emptyForm: GameForm = { title: "", brand: "", saveFolderPath: "", exePath: "", imagePath: "", removeImage: false };
+  let form = $state<GameForm>({ ...(draft?.form ?? emptyForm) });
   // 編集の値を読み込む前は、空の欄で保存させない
   let loaded = $state(false);
   let ready = $derived(!editGameId || loaded);
@@ -53,7 +55,7 @@
   let exeInput = $state<HTMLInputElement>();
   // discarded は、下書きを残さないか。やめたときと、登録・保存が終わったときに立てる。表示に使わないので $state にしない
   let discarded = false;
-  // closed は、外された後か。登録の応答が閉じた後に届いたら、この中に出さずに呼ぶ側へ渡す
+  // closed は、外された後か。登録・保存の応答が閉じた後に届いたら、この中に出さずに呼ぶ側へ渡す
   let closed = false;
 
   onMount(() => {
@@ -80,15 +82,30 @@
       .catch((e) => (loadError = String(e)));
   });
 
+  // 何も変えずに閉じたときは、下書きを残さない。残すと、次に開いたときに、読み込んだ新しい値ではなく古い値と original を使い、
+  // ほかの PC から同期された値が欄に出ないため
   onDestroy(() => {
     closed = true;
     if (discarded || !ready) return;
-    saveDraft(editGameId, { form: $state.snapshot(form), original });
+    const f = $state.snapshot(form);
+    if (sameForm(f, original ?? emptyForm)) clearDraft(editGameId);
+    else saveDraft(editGameId, { form: f, original });
   });
 
-  let check = $state<FormCheck | null>(null);
+  function sameForm(a: GameForm, b: GameForm): boolean {
+    return (Object.keys(a) as (keyof GameForm)[]).every((k) => a[k] === b[k]);
+  }
+
+  // keepFailedCheck は、閉じた後に届いた欄ごとのエラーを下書きに残し、開き直したときに出す
+  function keepFailedCheck(c: FormCheck) {
+    const d = loadDraft(editGameId);
+    if (d) saveDraft(editGameId, { ...d, check: c });
+  }
+
+  const allTouched = { title: true, saveFolder: true, exe: true, image: true };
+  let check = $state<FormCheck | null>(draft?.check ?? null);
   // Go はフォーム全体を検査するので、まだ触っていない空の欄に「入れてください」を出さないよう、触った欄の結果だけを出す
-  let touched = $state<Partial<Record<CheckField, boolean>>>({});
+  let touched = $state<Partial<Record<CheckField, boolean>>>(draft?.check ? { ...allTouched } : {});
   let checkError = $state("");
   let error = $state("");
   let busy = $state(false);
@@ -159,9 +176,10 @@
   // （docs/adr/2026-12-07_01-44_gui-look-and-screens.md「処理を待っている間に閉じたとき」）
   async function register() {
     busy = true;
+    onPending?.(true);
     error = "";
     checkError = "";
-    touched = { title: true, saveFolder: true, exe: true, image: true };
+    touched = { ...allTouched };
     waiting.clear();
     const seq = ++checkSeq;
     try {
@@ -169,8 +187,11 @@
       if (seq === checkSeq) check = v.check;
       if (!v.gameId) {
         error = v.error;
-        // 欄ごとのエラーだけのときは v.error が空で、閉じた後には欄が見えないので、直す場所を文で伝える
-        if (closed) onRegisterFailed?.(v.error || "登録できませんでした。入力を直してください");
+        if (closed) {
+          keepFailedCheck(v.check);
+          // 欄ごとのエラーだけのときは v.error が空なので、開き直して欄を直すよう文で伝える
+          onRegisterFailed?.(v.error || "登録できませんでした。「ゲームを登録」を開き直して、入力を直してください");
+        }
         return;
       }
       discarded = true;
@@ -192,12 +213,14 @@
       if (closed) onRegisterFailed?.("登録できませんでした: " + error);
     } finally {
       busy = false;
+      onPending?.(false);
     }
   }
 
   async function save() {
     if (!original) return;
     busy = true;
+    onPending?.(true);
     error = "";
     checkError = "";
     touched = { title: true, exe: true, image: true };
@@ -209,15 +232,21 @@
         discarded = true;
         clearDraft(editGameId);
         onSaved?.(editGameId);
-        onClose();
+        if (!closed) onClose();
         return;
       }
       if (seq === checkSeq) check = v.check;
       error = v.error;
+      if (closed) {
+        keepFailedCheck(v.check);
+        onSaveFailed?.(v.error || "保存できませんでした。「編集」を開き直して、入力を直してください");
+      }
     } catch (e) {
       error = String(e);
+      if (closed) onSaveFailed?.("保存できませんでした: " + error);
     } finally {
       busy = false;
+      onPending?.(false);
     }
   }
 </script>
@@ -387,7 +416,8 @@
     justify-content: flex-end;
     gap: var(--space-2);
     margin-top: var(--space-4);
-  }  .after {
+  }
+  .after {
     display: grid;
     gap: var(--space-3);
   }

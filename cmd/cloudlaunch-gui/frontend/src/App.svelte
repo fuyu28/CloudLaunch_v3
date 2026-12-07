@@ -111,12 +111,25 @@
   // registering は、登録のモーダルを開いているか。登録はホームから開き、閉じてもホームのままにする
   // （docs/adr/2026-12-07_01-44_gui-look-and-screens.md「登録した後の行き先」）
   let registering = $state(false);
+  // registerPending は、閉じたモーダルで頼んだ登録の応答を待っているか。待つ間は開き直させない。開き直すと、送ったのと同じ
+  // 入力が下書きから戻り、同じゲームをもう一度登録できるため
+  let registerPending = $state(false);
   // registerError は、登録の応答がモーダルを閉じた後に届き、失敗だったときに、ホームの帯に出す文言
   let registerError = $state("");
+  // registerOnHome は、ホームに戻ったら登録のモーダルを開くか。取り込みのページの「新しく登録する」で立てる。表示に使わないので
+  // $state にしない
+  let registerOnHome = false;
 
   function openRegister() {
+    if (registerPending) return;
     registerError = "";
     registering = true;
+  }
+
+  function takeRegisterOnHome(): boolean {
+    const v = registerOnHome;
+    registerOnHome = false;
+    return v;
   }
 
   // onRegistered は、モーダルを閉じた後に届いた登録でも呼ばれる。足したカードを出し、そのゲームだけを確かめる
@@ -140,7 +153,7 @@
       return;
     }
     recheckOnHome = false;
-    // 全ゲームの確認に、取り込んだゲームも入る
+    // 全ゲームの確認に、登録・取り込んだゲームも入る
     addedIds = [];
     settingsGen++;
     dialog = null;
@@ -152,8 +165,12 @@
   let removedNotice = $state("");
 
   $effect(() => {
-    if (router.location === "/") untrack(showHome);
-    else removedNotice = "";
+    if (router.location === "/") {
+      untrack(showHome);
+    } else {
+      removedNotice = "";
+      registerError = "";
+    }
   });
 
   // routed は、最後に一致したルートが詳細なら、そのゲームの ID。パスの形はルートの定義だけに持たせ、ここで照らし直さない
@@ -166,13 +183,13 @@
     routed = { location: d.location, gameId: d.route === "/game/:id" ? (d.params?.id ?? "") : "" };
   }
 
-  // detailSince は、今の詳細を開いた後に読み始めた最初の一覧の番号。登録した直後に詳細へ移ると、開く前に読み始めた一覧には
-  // そのゲームがないので、その一覧では消えたと判断しない。detailTitle は、一覧から消える前のタイトル。どちらも表示に使わない
+  // detailSince は、今の詳細を開いた後に読み始めた最初の一覧の番号。一覧に載る前のゲームの詳細を開くと（画面の再読み込みで
+  // 詳細の URL から始めたときなど）、開く前に読み始めた一覧にはそのゲームがないので、その一覧では消えたと判断しない。detailTitle は、一覧から消える前のタイトル。どちらも表示に使わない
   // ので $state にしない
   let detailSince = Infinity;
   let detailTitle = "";
 
-  // 詳細を開いたときは、一覧にそのゲームがなければ（登録した直後）読み直す。あれば、次に一覧を読み直したときに確かめる
+  // 詳細を開いたときは、一覧にそのゲームがなければ読み直す。あれば、次に一覧を読み直したときに確かめる
   $effect(() => {
     const id = detailId;
     if (!id) return;
@@ -401,7 +418,12 @@
     get registerError() {
       return registerError;
     },
+    get registerPending() {
+      return registerPending;
+    },
     openRegister,
+    openRegisterOnHome: () => (registerOnHome = true),
+    takeRegisterOnHome,
     onEdited,
     isChecking: (gameId) => !!checking[gameId] || !!pending[gameId],
     checkAll,
@@ -436,6 +458,7 @@
       onClose={() => (registering = false)}
       {onRegistered}
       onRegisterFailed={(message) => (registerError = message)}
+      onPending={(pending) => (registerPending = pending)}
       onImport={registerToImport}
     />
   </Modal>

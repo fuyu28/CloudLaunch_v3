@@ -196,11 +196,11 @@
     <button disabled={busy || undecided} onclick={back}>← 戻る</button>
   </div>
   {#if stage === "list"}
-    <!-- 登録はホームのモーダルなので、ホームへ戻って開く。取り込みもモーダルにする PR 4 で、モーダルどうしの切り替えにする -->
+    <!-- 登録はホームのモーダルなので、ホームへ戻ってから開く。取り込みもモーダルにする PR 4 で、モーダルどうしの切り替えにする -->
     <p class="switch">
       <button
         onclick={() => {
-          app.openRegister();
+          app.openRegisterOnHome();
           back();
         }}>新しく登録する</button
       >
