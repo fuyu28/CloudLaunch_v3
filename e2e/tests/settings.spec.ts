@@ -21,13 +21,16 @@ test("設定/最小の窓で、ヘッダーの戻るが見えたまま、各節�
   const back = a.getByRole("button", { name: "戻る" });
   const remoteSave = a.getByRole("button", { name: "接続情報を保存" });
   const deviceSave = a.getByRole("button", { name: "deviceName を保存" });
-  // scrollIntoViewIfNeeded は要素の端を窓の端にぴったり合わせ、小数の位置で一部が切れるので、ホイールでスクロールする。
-  // 接続情報の保存は、最初の節の下にあり、最小の窓でははみ出す
-  await a.mouse.move(350, 300);
-  await a.mouse.wheel(0, 200);
-  await expect(remoteSave).toBeInViewport({ ratio: 1 });
+  // 読み込む前は「読み込み中…」だけで、スクロールできない
+  await expect(a.getByRole("textbox", { name: "deviceName" })).toHaveValue("e2e-A");
+  // 試しの押下は、要素を窓に入れ、ほかの要素（固定のヘッダー）に覆われていないことまで確かめる
+  await remoteSave.click({ trial: true });
   await expect(back).toBeInViewport({ ratio: 1 });
+  // scrollIntoViewIfNeeded は要素の端を窓の端にぴったり合わせ、小数の位置で一部が切れるので、いちばん下までホイールで
+  // スクロールして、ページの下の余白まで届くことを確かめる
+  await a.mouse.move(350, 300);
   await a.mouse.wheel(0, 10_000);
   await expect(deviceSave).toBeInViewport({ ratio: 1 });
+  await deviceSave.click({ trial: true });
   await expect(back).toBeInViewport({ ratio: 1 });
 });
