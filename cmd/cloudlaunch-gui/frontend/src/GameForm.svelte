@@ -307,9 +307,6 @@
           <input bind:this={exeInput} bind:value={form.exePath} onblur={() => runCheck("exe")} />
           <button onclick={() => pick("exePath", "exe", GameService.PickExe)}>参照…</button>
         </span>
-        <span class="hint">
-          ランチャーではなく、ゲーム本体の exe を選んでください。ランチャーを選ぶと、実行中かどうかを見分けられず、遊んでいる間のセーブを同期してしまうことがあります
-        </span>
         {@render fieldNote("exe")}
       </label>
       {#if hasImage}
