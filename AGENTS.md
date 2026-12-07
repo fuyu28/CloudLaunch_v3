@@ -19,7 +19,8 @@ Go（同期コア + CLI）と Wails（UI）で作る。
   3. オーナーの承認を得てから実装する。決定が変わったら ADR の更新履歴に追記する
   4. 作業が終わったら ADR の「結果 / 影響」を書き、ADR を含めた PR に `Closes #番号` を書く
 - 設定・リンタ・CI・文書だけの変更では ADR と Issue を作らず、理由は PR の説明に書く
-- 次に取りかかる Issue は、dev のチェックアウトで決める。決めたら、その Issue 用の Orca の worktree を dev から作り（`orca worktree create --name <名前> --base-branch dev --branch <作業ブランチ> --issue <番号> --no-parent`）、実装はその worktree で進める。dev のチェックアウトでは実装しない。Issue を選ぶ・作る・閉じるといった Issue 管理の文脈を dev のチェックアウトに集め、実装の作業と混ぜないため
+- 次に取りかかる Issue は、dev のチェックアウトで決める。決めたら、その Issue 用の Orca の worktree を dev から作り（`orca worktree create --name <名前> --base-branch dev --branch <作業ブランチ> --issue <番号> --no-parent`）、実装はその worktree で起動した Claude のワーカー（`orca orchestration worker-start --agent claude --worktree branch:<作業ブランチ> --spec-file <依頼文>`）に任せる。dev のチェックアウトでは実装しない。Issue を選ぶ・作る・閉じるといった Issue 管理の文脈を dev のチェックアウトに集め、実装の作業と混ぜないため
+  - dev のセッションが行うのは、Issue の管理、ワーカーへの依頼と返事、Codex のレビューのワーカーの起動と指摘の取り次ぎ、オーナーへの承認やマージの確認だけにする。worktree のファイルを自分で編集したり、`cd` で worktree に入ってテストやビルドを走らせたりしない。dev のセッションが worktree を外から直接いじると、実装の文脈が dev のセッションに積もって肥大化し、別の worktree のファイルを取り違えるため
 - Issue は GitHub の Milestones に入れる: `M1: walking skeleton`、`M2: 同期コア`（仕様書 4〜7 章）、`M3: メタ情報と旧版の取り込み`（8・9 章）、`M4: GUI`。`gh` の `--milestone` には、この名前をコロンまで含めてそのまま渡す
 - M1 では、端から端まで一番細い道（`game add` → `status` → `push` → 別のフォルダで `pull`、判定は「base なし」の行だけ）を S3 互換のサーバー相手に通し、つなぎ目の問題を先に出す
 - PR は仕様書の節ごとに、テストから CLI まで縦に通して切る。層ごと（DB だけ、コアだけ）には切らない
@@ -108,6 +109,8 @@ e2e/                   GUI の実機のシナリオ（Playwright Test）。e2e �
 - lefthook を選んだ理由: `docs/adr/2026-10-23_00-30_git-hooks-lefthook.md`
 - ツールのバージョンは `mise.toml` で固定する。clone したら `mise install` と `lefthook install` を実行する
 - よく使うコマンドは `mise.toml` のタスクにまとめてある（一覧は `mise tasks`）。PR を出す前は `mise run check` で、CI と同じ組み合わせ（フォーマットの確認、両方の GOOS のリント、テスト、フロントの型検査とビルド）を確かめる。objstore の契約テストは `mise run test-contract` で、versitygw を立てるところから行う
+- テストを絞って走らせるときも、`go test` や `mise exec -- go test` を直接使わず、`mise run test -- ./internal/objstore -run TestCheck` のようにタスクに引数を渡す。タスクは許可リスト（`.claude/settings.json`）に入っていて確認なしで走り、CI と同じ `-race` が付くため
+- ADR のファイル名や更新履歴に書く JST の日時は、`mise run show-jst` で取る。Windows の Git Bash の `date` は `TZ=Asia/Tokyo` を解釈せず、UTC を返すため
 - フロントと `e2e/` の依存の導入・型検査・ビルド・シナリオは、`bun install`・`bunx tsc`・`bun run check` などを直接実行せず、mise のタスク（`check-frontend`・`build-gui`・`test-e2e` など）で行う。タスクは依存の導入（`bun install --frozen-lockfile`）から順に行い、CI と同じ組み合わせになる。素のコマンドを組み立てると、手順が CI とずれるため
 - GUI のシナリオは `mise run test-e2e` で、e2e のビルド（`bin/e2e/`）から走らせる。`mise run test-e2e -- tests/startup-check.spec.ts` のように、引数は Playwright Test に渡る。R2 にシナリオ専用のバケットを作り、`.env` に `CLOUDLAUNCH_E2E_ENDPOINT`・`CLOUDLAUNCH_E2E_BUCKET` を書いておく。アクセスキーは、`config remote` で保存してあるものを使う。ランナーは bun ではなく node で動く（bun では Playwright の CDP の接続が動かない）
 - GUI は `mise run run-gui` でビルドして起動する。Go のサービスやイベントを変えたら `mise run generate-gui-bindings` でバインディングを生成し直してコミットする。Linux では、wails3 のインストールと GUI のビルドに GTK4 版の WebKitGTK（Ubuntu では `libgtk-4-dev`・`libwebkitgtk-6.0-dev`）が、日本語の表示にフォント（`fonts-noto-cjk`）が要る
@@ -151,14 +154,15 @@ e2e/                   GUI の実機のシナリオ（Playwright Test）。e2e �
 
 書かないもの:
 
-- 名前の言い換え（例: `// Close は DB を閉じる。`、`// CreateGame はゲームを作成する。`）
-- 定義を読めば分かること（例: `// Store は SQLite への接続を持つ。`、`// timeLayout は日時の形式。`）
+- 名前の言い換え（例: `// Close は DB を閉じる。`、`// CreateGame はゲームを作成する。`、`// BackupDir はゲームのバックアップを並べるフォルダを返す。`）
+- 定義を読めば分かること（例: `// Store は SQLite への接続を持つ。`、`// timeLayout は日時の形式。`、`// checkTimeout は接続を確かめるときの待ち時間の上限。`）。構造体のフィールド、Svelte の props や状態の変数の役割を、名前どおりに言い直したものもここに当たる
 - 次の行の言い換え（例: `// トランザクションを開始する` の直後の `tx, err := db.BeginTx(...)`）
 
 exported な識別子すべてへの godoc は必須にしない。
 
 ## AI エージェントの作業
 
+- 返答、Issue・PR・コミット、ワーカーへの依頼と報告は日本語で書く。Orca のメッセージやツールの出力が英語でも、返答は日本語にする。ワーカーに頼むときは、依頼文にもこのことを書く。英語のメッセージを読んだ直後に、英語で返答してしまうことが続いたため
 - ファイルの読み書きは、エージェントのファイル操作ツール（Read・Write・Edit など）で行う。`sed`・`awk`・Python などのスクリプトでファイルを書き換えない。スクリプトでの書き換えは、変更の範囲が差分を見るまで分からず、意図しない箇所を壊しやすいため
   - 例外: 多数のファイル・箇所に同じ置換をかけるときは、スクリプトを使ってよい。そのときは実行後に差分を確かめる
 - コミットの前に、差分を AGENTS.md の「コメント」「構成」「テスト」の節と照らし合わせ、外れているものを直してからコミットする

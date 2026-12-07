@@ -76,6 +76,12 @@ description = "GUI のフロントの依存を入れ、型検査とビルドを�
 dir = "cmd/cloudlaunch-gui/frontend"
 run = ["bun install --frozen-lockfile", "bun run check", "bun run build"]
 
+# Windows の Git Bash の date は TZ=Asia/Tokyo を解釈せず UTC を返すので、Windows では PowerShell でタイムゾーンを変換する
+[tasks.show-jst]
+description = "ADR のファイル名（1 行目）と本文・更新履歴（2 行目）に書く、今の JST の日時を出す"
+run = ["TZ=Asia/Tokyo date '+%Y-%m-%d_%H-%M'", "TZ=Asia/Tokyo date '+%Y-%m-%d %H:%M'"]
+run_windows = "pwsh -NoProfile -Command \"$t = [System.TimeZoneInfo]::ConvertTimeBySystemTimeZoneId([DateTime]::UtcNow, 'Tokyo Standard Time'); $t.ToString('yyyy-MM-dd_HH-mm'); $t.ToString('yyyy-MM-dd HH:mm')\""
+
 [tasks.report-spec-ids]
 description = "仕様書の ID のうち、テストのケース名に現れないものを一覧にする"
 run = "scripts/spec-ids.sh"
