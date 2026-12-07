@@ -163,8 +163,11 @@ test("登録/「リモートにあるゲームを取り込む」で、取り込�
   await expect(registerDialog(a)).toBeHidden();
   await expect(a.getByRole("heading", { name: "リモートのゲームを取り込む" })).toBeVisible();
 
-  // 移るときに閉じたモーダルの入力は、下書きとして残る
-  await a.getByRole("button", { name: "← 戻る" }).click();
-  await openRegister(a);
+  // 取り込みのページの「新しく登録する」は、ホームへ戻って登録のモーダルを開く。移るときに閉じたモーダルの入力は、下書きとして残る
+  await a.getByRole("button", { name: "新しく登録する" }).click();
   await expect(registerDialog(a).getByRole("textbox", { name: "タイトル" })).toHaveValue("E2E 取り込みへ");
+  await expect(a.getByRole("heading", { name: "CloudLaunch", level: 1 })).toBeVisible();
+  // 開いた取り込みのページのボタンは外れたので、閉じたらホームの「ゲームを登録」にフォーカスを戻す
+  await a.keyboard.press("Escape");
+  await expect(a.getByRole("button", { name: "ゲームを登録" })).toBeFocused();
 });
