@@ -93,7 +93,7 @@ func runApp(dir, logPath string, logFile *os.File) error {
 	images := metasync.New(metasync.Config{Local: s, Logger: logger, ImageDir: imageDir(dir)})
 	games := &GameService{store: s, meta: images, logger: logger}
 	syncs := newSyncService(c, s, logger, setup)
-	settingsView := &SettingsService{settings: set, sync: syncs, open: open, logger: logger, logPath: logPath}
+	settingsService := &SettingsService{settings: set, sync: syncs, open: open, logger: logger, logPath: logPath}
 	app := application.New(application.Options{
 		Name:    "CloudLaunch",
 		Windows: winOpts,
@@ -103,14 +103,14 @@ func runApp(dir, logPath string, logFile *os.File) error {
 			application.NewService(backups),
 			application.NewService(games),
 			application.NewService(&ImportService{sync: syncs, store: s, logger: logger}),
-			application.NewService(settingsView),
+			application.NewService(settingsService),
 		},
 		Assets: application.AssetOptions{Handler: application.AssetFileServerFS(assets), Middleware: imageMiddleware(images)},
 		// Wails は画面のファイルの要求ごとに INFO を出し、同期のログが埋もれるので、WARN 以上だけにする
 		Logger: slog.New(slog.NewTextHandler(logFile, &slog.HandlerOptions{Level: slog.LevelWarn})),
 	})
 	backups.openFolder = func(dir string) error { return app.Env.OpenFileManager(dir, false) }
-	settingsView.selectFile = func(path string) error { return app.Env.OpenFileManager(path, true) }
+	settingsService.selectFile = func(path string) error { return app.Env.OpenFileManager(path, true) }
 	win := app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title: "CloudLaunch",
 		// ホームのカード（Home.svelte の最小 200px の列）がちょうど 4 列並び、2 段目まで見える大きさ。4 列になる幅の
