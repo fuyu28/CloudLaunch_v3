@@ -11,6 +11,7 @@ test("一番細い道/A で上げたゲームを B で取り込み、ダウン�
   const localA = a.getByRole("dialog").getByRole("button", { name: "この PC" });
   await expect(localA).toContainText("おすすめ", { timeout: remoteTimeout });
   await localA.click();
+  await a.getByRole("dialog").getByRole("button", { name: "アップロード", exact: true }).click();
   await expect(a.getByText("アップロードしました")).toBeVisible({ timeout: remoteTimeout });
 
   const files = await games.prepareImport(pcB, game);
@@ -30,6 +31,7 @@ test("一番細い道/A で上げたゲームを B で取り込み、ダウン�
   const remoteB = b.getByRole("dialog").getByRole("button", { name: "リモート" });
   await expect(remoteB).toContainText("おすすめ", { timeout: remoteTimeout });
   await remoteB.click();
+  await b.getByRole("dialog").getByRole("button", { name: "ダウンロード", exact: true }).click();
   await expect(b.getByText("ダウンロードしました")).toBeVisible({ timeout: remoteTimeout });
 
   expect(await readFile(path.join(files.saveDir, "slot1.sav"), "utf8")).toBe("A で遊んだセーブ");

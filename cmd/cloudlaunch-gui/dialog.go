@@ -4,6 +4,7 @@ package main
 import (
 	"fmt"
 	"math"
+	"slices"
 
 	"github.com/fuyu28/CloudLaunch_v3/internal/syncore"
 )
@@ -114,14 +115,82 @@ func remoteSide(plan syncore.Plan) SideView {
 }
 
 // setChoice は、判定どおりの側を「おすすめ」に、ほかを上書き（7-O1・7-O2）にする。判定が競合か変更なしなら、どちらも上書き。
+// 上書きでも操作の名前は変えず、上書きになることは Tag で、何が置き換わるかは確かめの段階の文で伝える。
 func (s *SideView) setChoice(plan syncore.Plan, recommended bool, d syncore.Direction) {
 	s.Recommended = recommended
 	if recommended {
 		s.Tag = "おすすめ"
 	} else {
-		s.Tag, s.Action = "上書き", s.Action+"で上書き"
+		s.Tag = "上書き"
 	}
 	s.Detail = changesNote(plan, d)
+	s.Confirm = confirmView(plan, s.Action, d)
+}
+
+// confirmView の文は、同期がどちらの向きでも相手側を置き換えるので、上書きかどうかによらず「置き換わります」まで書く。
+// 転送先にセーブがないときと、local と remote が同じで転送しない（7-O5）ときは、置き換わるものがないので書かない。
+func confirmView(plan syncore.Plan, action string, d syncore.Direction) *ConfirmView {
+	c := &ConfirmView{Action: action, Files: []FileChange{}}
+	if plan.SameContent() {
+		c.Message = "この PC とリモートは同じ内容なので、転送しません。何も置き換わりません。よろしいですか？"
+		return c
+	}
+	if d == syncore.DirectionUpload {
+		c.Message = "この PC のセーブをリモートへアップロードします。"
+		if plan.Remote.Hash != "" {
+			c.Message += "リモートのセーブは置き換わります。"
+		}
+	} else {
+		c.Message = "リモートのセーブをダウンロードします。"
+		if plan.Local.Hash != "" {
+			c.Message += "この PC のセーブは置き換わります。"
+		}
+	}
+	c.Message += "よろしいですか？"
+	c.Files = fileChanges(plan, d)
+	return c
+}
+
+// fileChanges は、syncore の Changes と同じく、転送先の entries と転送元の entries を path で突き合わせる。並びは、失うものほど
+// 先に見せるため、削除・変更・追加の順にし、それぞれの中は path の順にする。
+func fileChanges(plan syncore.Plan, d syncore.Direction) []FileChange {
+	from, to := plan.Local.Entries, plan.Remote.Manifest.Entries
+	if d == syncore.DirectionDownload {
+		from, to = to, from
+	}
+	existing := make(map[string]string, len(to))
+	for _, e := range to {
+		existing[e.Path] = e.SHA256
+	}
+	var deleted, modified, added []string
+	for _, e := range from {
+		sum, ok := existing[e.Path]
+		delete(existing, e.Path)
+		switch {
+		case !ok:
+			added = append(added, e.Path)
+		case sum != e.SHA256:
+			modified = append(modified, e.Path)
+		}
+	}
+	for p := range existing {
+		deleted = append(deleted, p)
+	}
+	files := []FileChange{}
+	for _, g := range []struct {
+		label string
+		paths []string
+	}{
+		{"削除", deleted},
+		{"変更", modified},
+		{"追加", added},
+	} {
+		slices.Sort(g.paths)
+		for _, p := range g.paths {
+			files = append(files, FileChange{Label: g.label, Path: p})
+		}
+	}
+	return files
 }
 
 func formatModTime(l syncore.LocalState) string {

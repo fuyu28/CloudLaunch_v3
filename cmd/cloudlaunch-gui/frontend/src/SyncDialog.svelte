@@ -6,6 +6,7 @@
     TransferDirection,
     type DialogView,
   } from "../bindings/github.com/fuyu28/CloudLaunch_v3/cmd/cloudlaunch-gui";
+  import ConfirmStep from "./ConfirmStep.svelte";
   import Modal from "./Modal.svelte";
 
   let {
@@ -19,53 +20,70 @@
   } = $props();
 
   const id = $props.id();
+  // chosen は、確かめの段階にいる間の向き。閉じると部品ごと外れるので、開き直すとカードの段階から始まる
+  let chosen = $state<TransferDirection | null>(null);
+  // returned は、確かめの段階から戻った後に、選んでいたカードへフォーカスを戻すために使う
+  let returned = $state<TransferDirection | null>(null);
+  const chosenSide = $derived(view.sides.find((s) => s.direction === chosen));
 </script>
 
 <Modal title={view.title} {onClose}>
-  <div class="modal-scroll">
-    <p class="situation">{view.situation}</p>
-    {#if view.warning}<p class="error warning">{view.warning}</p>{/if}
-    <div class="sides">
-      {#each view.sides as side (side.direction)}
-        <!-- 名前だけを読ませ、中身は説明として読ませる。中身をすべて名前にすると、カードを名前で探せない -->
-        <!-- svelte-ignore a11y_autofocus -->
-        <button
-          class="side"
-          class:recommended={side.recommended}
-          class:overwrite={!side.recommended && !side.disabled}
-          disabled={side.disabled}
-          autofocus={side.recommended}
-          aria-label={side.name}
-          aria-describedby={`${id}-${side.direction}-tag ${id}-${side.direction}`}
-          onclick={() => onApprove(side.direction)}
-        >
-          <span class="head">
-            {#if side.direction === TransferDirection.TransferUpload}<Monitor size={18} />{:else}<Cloud size={18} />{/if}
-            <span class="name">{side.name}</span>
-            {#if side.tag}
-              <span class="tag" id={`${id}-${side.direction}-tag`}>
-                {#if !side.recommended}<TriangleAlert size={14} />{/if}{side.tag}
-              </span>
-            {/if}
-          </span>
-          <span class="body" id={`${id}-${side.direction}`}>
-            <span class="rows">
-              {#each side.rows as row (row.label)}
-                <span class="label">{row.label}</span><span>{row.value}</span>
-              {/each}
+  {#if chosenSide?.confirm}
+    <ConfirmStep
+      view={chosenSide.confirm}
+      recommended={chosenSide.recommended}
+      onApprove={() => onApprove(chosenSide.direction)}
+      onBack={() => {
+        returned = chosen;
+        chosen = null;
+      }}
+    />
+  {:else}
+    <div class="modal-scroll">
+      <p class="situation">{view.situation}</p>
+      {#if view.warning}<p class="error warning">{view.warning}</p>{/if}
+      <div class="sides">
+        {#each view.sides as side (side.direction)}
+          <!-- 名前だけを読ませ、中身は説明として読ませる。中身をすべて名前にすると、カードを名前で探せない -->
+          <!-- svelte-ignore a11y_autofocus -->
+          <button
+            class="side"
+            class:recommended={side.recommended}
+            class:overwrite={!side.recommended && !side.disabled}
+            disabled={side.disabled}
+            autofocus={returned ? side.direction === returned : side.recommended}
+            aria-label={side.name}
+            aria-describedby={`${id}-${side.direction}-tag ${id}-${side.direction}`}
+            onclick={() => (chosen = side.direction)}
+          >
+            <span class="head">
+              {#if side.direction === TransferDirection.TransferUpload}<Monitor size={18} />{:else}<Cloud size={18} />{/if}
+              <span class="name">{side.name}</span>
+              {#if side.tag}
+                <span class="tag" id={`${id}-${side.direction}-tag`}>
+                  {#if !side.recommended}<TriangleAlert size={14} />{/if}{side.tag}
+                </span>
+              {/if}
             </span>
-            {#if !side.disabled}<span class="action">{side.action}</span>{/if}
-            <span class="detail">{side.detail}</span>
-          </span>
-        </button>
-      {/each}
+            <span class="body" id={`${id}-${side.direction}`}>
+              <span class="rows">
+                {#each side.rows as row (row.label)}
+                  <span class="label">{row.label}</span><span>{row.value}</span>
+                {/each}
+              </span>
+              {#if !side.disabled}<span class="action">{side.action}</span>{/if}
+              <span class="detail">{side.detail}</span>
+            </span>
+          </button>
+        {/each}
+      </div>
     </div>
-  </div>
-  <div class="modal-actions">
-    <!-- おすすめがない（競合・変更なし）ときは、Enter の押し直しで上書きが始まらないよう、やめるにフォーカスを当てる -->
-    <!-- svelte-ignore a11y_autofocus -->
-    <button autofocus={!view.sides.some((s) => s.recommended)} onclick={onClose}>やめる</button>
-  </div>
+    <div class="modal-actions">
+      <!-- おすすめがない（競合・変更なし）ときは、Enter の押し直しで上書きが始まらないよう、やめるにフォーカスを当てる -->
+      <!-- svelte-ignore a11y_autofocus -->
+      <button autofocus={!returned && !view.sides.some((s) => s.recommended)} onclick={onClose}>やめる</button>
+    </div>
+  {/if}
 </Modal>
 
 <style>
