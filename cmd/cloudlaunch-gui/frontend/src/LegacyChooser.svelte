@@ -50,7 +50,9 @@
   {:else}
     <p>旧版のプレイ履歴に、タイトルが一致するゲームがないか、複数あります。取り込むゲームを選ぶか、取り込まずに済ませてください。</p>
   {/if}
-  <ul class="legacy">
+  <!-- modal-scroll と modal-actions は、登録のモーダルに置いたときに、候補の一覧だけをスクロールさせてボタンを下に固定する。
+       取り込みのページに置いたときは、モーダルの外なので効かない -->
+  <ul class="legacy modal-scroll">
     {#each options as g (g.id)}
       <li>
         <label class="choice">
@@ -64,13 +66,15 @@
       </li>
     {/each}
   </ul>
-  <div class="actions">
+{/if}
+{#if linkResult?.status}<p class="status">{linkResult.status}</p>{/if}
+{#if linkResult?.error}<p class="error">{linkResult.error}</p>{/if}
+{#if choosing}
+  <div class="actions modal-actions">
     <button disabled={busy} onclick={onSkip}>取り込まない</button>
     <button class="primary" disabled={busy || !selected} onclick={link}>取り込む</button>
   </div>
 {/if}
-{#if linkResult?.status}<p class="status">{linkResult.status}</p>{/if}
-{#if linkResult?.error}<p class="error">{linkResult.error}</p>{/if}
 
 <style>
   .legacy {
@@ -78,38 +82,32 @@
     padding: 0;
     margin: 0;
     display: grid;
-    gap: 8px;
+    gap: var(--space-2);
   }
   .choice {
     display: flex;
     align-items: flex-start;
-    gap: 8px;
+    gap: var(--space-2);
   }
   .choice > span {
     display: grid;
-    gap: 2px;
+    gap: var(--space-1);
   }
   .title {
     font-weight: 600;
   }
   .badge {
-    font-size: 0.75em;
-    color: #1d5fbf;
+    font-size: var(--text-xs);
+    font-weight: 600;
   }
   .hint,
   .status {
-    font-size: 0.875em;
-    color: #6e6e73;
-  }
-  .error {
-    color: #b3261e;
+    font-size: var(--text-xs);
+    color: var(--color-muted);
   }
   .actions {
     display: flex;
     justify-content: flex-end;
-    gap: 8px;
-  }
-  .primary {
-    font-weight: 600;
+    gap: var(--space-2);
   }
 </style>

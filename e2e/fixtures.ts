@@ -3,7 +3,9 @@
 import { test as base, chromium, type Browser, type Page, type TestInfo } from "@playwright/test";
 import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
 import { createServer } from "node:net";
+import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -120,10 +122,19 @@ export class PC {
   // テストが時間切れで打ち切られても CLI は止まらず、同期ロックと DB を持ったまま後片付けを邪魔するので、上限を設け、
   // 動いているものを覚えておいて後片付けで止める
   async cli(...args: string[]): Promise<string> {
+    return this.runCli([...args, "--data-dir", this.dataDir]);
+  }
+
+  // importLegacy は、旧版のエクスポートを読み込む。legacy import はファイルの後ろのフラグを読まないので、--data-dir を前に置く
+  async importLegacy(file: string): Promise<string> {
+    return this.runCli(["legacy", "import", "--data-dir", this.dataDir, file]);
+  }
+
+  private async runCli(args: string[]): Promise<string> {
     return new Promise((resolve, reject) => {
       const child = execFile(
         cliPath,
-        [...args, "--data-dir", this.dataDir],
+        args,
         { timeout: cliTimeout },
         (err, stdout, stderr) => {
           this.clis.delete(child);
@@ -280,6 +291,33 @@ export class Games {
     return game;
   }
 
+  // collectFromDb は、GUI を止めた後に PC の DB を読み、GUI で登録したゲームを後片付けの対象に足し、GUI で変えたタイトルを
+  // 写す。GUI は登録の直後の確認でメタ情報を上げるので、リモートから消す必要がある。シナリオの中で覚えると、途中で落ちたときに
+  // 覚える前のゲームがリモートに残るので、後片付けで DB から集める。ほかの PC から取り込んだゲームは、取り込み元の PC から消す
+  collectFromDb(pc: PC): void {
+    const file = path.join(pc.dataDir, "cloudlaunch.db");
+    if (!existsSync(file)) return;
+    const db = new DatabaseSync(file, { readOnly: true });
+    try {
+      const rows = db
+        .prepare("SELECT g.id, g.title, l.remote_deleted_at IS NOT NULL AS deleted FROM games g JOIN game_locals l ON l.game_id = g.id")
+        .all() as { id: string; title: string; deleted: number }[];
+      for (const row of rows) {
+        const i = this.games.findIndex((g) => g.game.id === row.id);
+        // この PC がリモートで削除済みと記録したゲームは、game delete --remote が拒むので、覚えていても外す
+        if (row.deleted) {
+          if (i >= 0 && this.games[i].owner === pc) this.games.splice(i, 1);
+        } else if (i < 0) {
+          this.games.push({ game: { id: row.id, title: row.title }, owner: pc });
+        } else if (this.games[i].owner === pc) {
+          this.games[i].game.title = row.title;
+        }
+      }
+    } finally {
+      db.close();
+    }
+  }
+
   // prepareImport は、取り込むときに入れる空のセーブフォルダとダミーの exe を、取り込む PC に作る
   async prepareImport(pc: PC, game: DummyGame): Promise<GameFiles> {
     const files = await makeGameFiles(pc, game.id, {});
@@ -343,11 +381,19 @@ export const test = base.extend<Fixtures>({
   games: async ({ pcA, pcB }, use, testInfo) => {
     const games = new Games();
     await use(games);
+    // 1 つの PC で止められないか DB を読めなくても、ほかの分は消すよう、エラーは消した後に投げる
+    const errors: unknown[] = [];
     for (const pc of [pcA, pcB]) {
-      await pc.stopClis();
-      await pc.closeGuis(testInfo);
+      try {
+        await pc.stopClis();
+        await pc.closeGuis(testInfo);
+        games.collectFromDb(pc);
+      } catch (e) {
+        errors.push(new Error(`PC ${pc.name} の後片付けの準備（止める・DB から集める）に失敗しました: ${e}`));
+      }
     }
-    await games.removeAll();
+    await games.removeAll().catch((e) => errors.push(e));
+    if (errors.length > 0) throw new AggregateError(errors, errors.map(String).join("\n"));
   },
 });
 

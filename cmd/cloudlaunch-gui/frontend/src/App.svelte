@@ -18,7 +18,9 @@
   import { SyncChecked, SyncProgress } from "../bindings/events";
   import { setHome, type CardState, type Transfer } from "./home";
   import { closeTopModal } from "./modal";
-  import { backUnlessGuarded, leaveToHome } from "./nav";
+  import { backUnlessGuarded, go, leaveToHome } from "./nav";
+  import { formFailures, formPending, registerKey } from "./draft.svelte";
+  import Modal from "./Modal.svelte";
   import Home from "./Home.svelte";
   import GameDetail from "./GameDetail.svelte";
   import SyncDialog from "./SyncDialog.svelte";
@@ -49,10 +51,8 @@
   // 転送の帯と進捗と確認ダイアログを、どの画面でも出し続けるよう、状態は App に置き、Router の外に出す
   const routes = {
     "/": Home,
-    "/new": GameForm,
     "/import": wrap({ component: ImportForm, props: { onImported } }),
     "/game/:id": GameDetail,
-    "/game/:id/edit": wrap({ component: GameForm, props: { onEdited } }),
     "/settings": wrap({ component: Settings, props: { onSaved: onSettingsSaved } }),
   };
 
@@ -61,7 +61,7 @@
     if (cards[gameId]?.exeNotFound) delete cards[gameId];
     // 持っているダイアログの見出しは古いタイトルなので、次の「同期…」で確かめ直す
     delete dialogs[gameId];
-    // 編集を閉じると詳細に戻り、詳細は一覧にゲームがあれば読み直さないので、変えたタイトル・ブランド・画像をここで読む
+    // 詳細は一覧にゲームがあれば読み直さないので、変えたタイトル・ブランド・画像をここで読む
     loadHome();
   }
 
@@ -101,12 +101,43 @@
     if (router.location === "/") showHome();
   }
 
-  // importedIds は、取り込んだが、まだ確かめていないゲーム。表示に使わないので $state にしない
-  let importedIds: string[] = [];
+  // addedIds は、登録したか取り込んだが、まだ確かめていないゲーム。表示に使わないので $state にしない
+  let addedIds: string[] = [];
 
   // 取り込みの画面は、どの戻り方でも閉じられるので、取り込んだことは取り込んだときに受け取り、ホームを開いたときに確かめる
   function onImported(gameIds: string[]) {
-    importedIds.push(...gameIds);
+    addedIds.push(...gameIds);
+  }
+
+  // registering は、登録のモーダルを開いているか。登録はホームから開き、閉じてもホームのままにする
+  // （docs/adr/2026-12-07_01-44_gui-look-and-screens.md「登録した後の行き先」）
+  let registering = $state(false);
+  // registerOnHome は、ホームに戻ったら登録のモーダルを開くか。取り込みのページの「新しく登録する」で立てる。表示に使わないので
+  // $state にしない
+  let registerOnHome = false;
+
+  function openRegister() {
+    if (formPending[registerKey]) return;
+    delete formFailures[registerKey];
+    registering = true;
+  }
+
+  function takeRegisterOnHome(): boolean {
+    const v = registerOnHome;
+    registerOnHome = false;
+    return v;
+  }
+
+  // onRegistered は、モーダルを閉じた後に届いた登録でも呼ばれる。足したカードを出し、そのゲームだけを確かめる
+  function onRegistered(gameId: string) {
+    addedIds.push(gameId);
+    loadHome().then(checkAdded);
+  }
+
+  // 取り込みがページのままの間は、モーダルを閉じて（下書きは残す）取り込みのページへ移る。PR 4 でモーダルどうしの切り替えにする
+  function registerToImport() {
+    registering = false;
+    go("/import");
   }
 
   // showHome は、ホームを開くたびに一覧を読み直す（DB を読むだけで通信しない）。設定を保存すると、Go は確認済みの plan を捨て、
@@ -114,12 +145,12 @@
   // 消して確かめ直す。保存していなければ plan はまだ使えるので残す
   function showHome() {
     if (!recheckOnHome) {
-      loadHome().then(checkImported);
+      loadHome().then(checkAdded);
       return;
     }
     recheckOnHome = false;
-    // 全ゲームの確認に、取り込んだゲームも入る
-    importedIds = [];
+    // 全ゲームの確認に、登録・取り込んだゲームも入る
+    addedIds = [];
     settingsGen++;
     dialog = null;
     dialogs = {};
@@ -144,13 +175,13 @@
     routed = { location: d.location, gameId: d.route === "/game/:id" ? (d.params?.id ?? "") : "" };
   }
 
-  // detailSince は、今の詳細を開いた後に読み始めた最初の一覧の番号。登録した直後に詳細へ移ると、開く前に読み始めた一覧には
-  // そのゲームがないので、その一覧では消えたと判断しない。detailTitle は、一覧から消える前のタイトル。どちらも表示に使わない
+  // detailSince は、今の詳細を開いた後に読み始めた最初の一覧の番号。一覧に載る前のゲームの詳細を開くと（画面の再読み込みで
+  // 詳細の URL から始めたときなど）、開く前に読み始めた一覧にはそのゲームがないので、その一覧では消えたと判断しない。detailTitle は、一覧から消える前のタイトル。どちらも表示に使わない
   // ので $state にしない
   let detailSince = Infinity;
   let detailTitle = "";
 
-  // 詳細を開いたときは、一覧にそのゲームがなければ（登録した直後）読み直す。あれば、次に一覧を読み直したときに確かめる
+  // 詳細を開いたときは、一覧にそのゲームがなければ読み直す。あれば、次に一覧を読み直したときに確かめる
   $effect(() => {
     const id = detailId;
     if (!id) return;
@@ -215,12 +246,12 @@
     if (view) checkGames(view.games.map((g) => g.id));
   }
 
-  // checkImported は、ホームを開いていなければ、次にホームを開いたときに回す。全ゲームの確認が走っていれば、その終わりに
+  // checkAdded は、ホームを開いていなければ、次にホームを開いたときに回す。全ゲームの確認が走っていれば、その終わりに
   // 回す。新しい確認を始めると、走っている確認の残りの結果を捨てるため
-  function checkImported() {
-    if (router.location !== "/" || refreshing || importedIds.length === 0) return;
-    const ids = importedIds;
-    importedIds = [];
+  function checkAdded() {
+    if (router.location !== "/" || refreshing || addedIds.length === 0) return;
+    const ids = addedIds;
+    addedIds = [];
     checkGames(ids);
   }
 
@@ -242,7 +273,7 @@
     pending = {};
     // メタ情報の同期で変わったタイトル・ブランド・画像を、全部が終わってから 1 回だけ出す
     await loadHome();
-    checkImported();
+    checkAdded();
   }
 
   Events.On(SyncChecked, (ev) => {
@@ -376,6 +407,10 @@
     get removedNotice() {
       return removedNotice;
     },
+    openRegister,
+    openRegisterOnHome: () => (registerOnHome = true),
+    takeRegisterOnHome,
+    onEdited,
     isChecking: (gameId) => !!checking[gameId] || !!pending[gameId],
     checkAll,
     check,
@@ -401,6 +436,16 @@
       {#if t.cancelError}<div class="error">{t.cancelError}</div>{/if}
     {/each}
   </footer>
+{/if}
+
+{#if registering}
+  <Modal title="ゲームを登録" onClose={() => (registering = false)}>
+    <GameForm
+      onClose={() => (registering = false)}
+      {onRegistered}
+      onImport={registerToImport}
+    />
+  </Modal>
 {/if}
 
 {#if dialog}

@@ -10,11 +10,14 @@
     RemoteGameView,
     RemoteGamesView,
   } from "../bindings/github.com/fuyu28/CloudLaunch_v3/cmd/cloudlaunch-gui";
-  import { back, go, guardBack, swap } from "./nav";
+  import { formPending, registerKey } from "./draft.svelte";
+  import { getHome } from "./home";
+  import { back, go, guardBack } from "./nav";
   import LegacyChooser from "./LegacyChooser.svelte";
 
   // onImported は、1 件でも取り込めたときに呼ぶ。結果の段階からどの戻り方で離れても、ホームで確かめさせるため
   let { onImported }: { onImported?: (gameIds: string[]) => void } = $props();
+  const app = getHome();
 
   type CheckField = keyof ImportCheck;
   type PathField = Exclude<keyof ImportRow, "gameId">;
@@ -194,8 +197,18 @@
     <button disabled={busy || undecided} onclick={back}>← 戻る</button>
   </div>
   {#if stage === "list"}
-    <!-- push にすると、登録と取り込みの画面が履歴に積まれ、戻ったときに使っていないほうの画面が開く -->
-    <p class="switch"><button onclick={() => swap("/new")}>新しく登録する</button></p>
+    <!-- 登録はホームのモーダルなので、ホームへ戻ってから開く。取り込みもモーダルにする PR 4 で、モーダルどうしの切り替えにする -->
+    <p class="switch">
+      <!-- 登録の応答を待つ間は、ホームで開けないので押させない -->
+      <button
+        aria-disabled={!!formPending[registerKey]}
+        onclick={() => {
+          if (formPending[registerKey]) return;
+          app.openRegisterOnHome();
+          back();
+        }}>新しく登録する</button
+      >
+    </p>
   {/if}
 
   {#if stage === "list"}

@@ -24,6 +24,13 @@ export type HomeContext = {
   readonly refreshError: string;
   // removedNotice は、詳細で開いていたゲームが一覧から消えてホームに戻したときに、ホームの帯に出す文言
   readonly removedNotice: string;
+  openRegister: () => void;
+  // openRegisterOnHome は、ホーム以外の画面から登録を開くときに使い、次にホームを開いたときに開かせる。今の画面のボタンから
+  // 開くと、閉じたときにフォーカスを戻す先が、外れた画面のボタンになるため。takeRegisterOnHome は、ホームが開いたときに、
+  // 頼まれていたかを返して下ろす
+  openRegisterOnHome: () => void;
+  takeRegisterOnHome: () => boolean;
+  onEdited: (gameId: string) => void;
   // isChecking は、手動か全ゲームのどちらかの確認の結果を待っているかを返す。バッジに「確認中」を出すのに使う
   isChecking: (gameId: string) => boolean;
   checkAll: () => void;

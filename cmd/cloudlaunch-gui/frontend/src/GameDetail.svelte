@@ -3,7 +3,10 @@
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
   import RefreshCw from "@lucide/svelte/icons/refresh-cw";
   import { getHome } from "./home";
-  import { back, gamePath, go } from "./nav";
+  import { formFailures, formPending } from "./draft.svelte";
+  import GameForm from "./GameForm.svelte";
+  import Modal from "./Modal.svelte";
+  import { back } from "./nav";
   import PageHeader from "./PageHeader.svelte";
   import StatusBadge from "./StatusBadge.svelte";
 
@@ -17,6 +20,21 @@
   let note = $derived(app.backupNotes[gameId]);
   let checking = $derived(app.isChecking(gameId));
   let busy = $derived(!!app.checking[gameId] || !!transfer);
+  // editing は、編集のモーダルを開いているか。focusExe は、実行ファイルが見つからないエラーから開いたときに、その欄に
+  // フォーカスを置くか
+  let editing = $state<{ focusExe: boolean } | null>(null);
+  let more = $state<HTMLButtonElement>();
+  let savePending = $derived(!!formPending[gameId]);
+  let saveError = $derived(formFailures[gameId] ?? "");
+
+  // モーダルは閉じたときに開く前にフォーカスのあった要素へ戻すが、メニューの「編集」は閉じたメニューの中にあり、「実行ファイルを
+  // 直す」は保存するとエラーと一緒に消えるので、どちらから開くときも先に「⋯」へ移しておく
+  function openEdit(focusExe: boolean) {
+    if (savePending) return;
+    delete formFailures[gameId];
+    more?.focus();
+    editing = { focusExe };
+  }
 </script>
 
 <PageHeader>
@@ -27,13 +45,14 @@
   {#snippet end()}
     {#if game}
       <!-- popover は、外側のクリックと Esc で閉じる。項目を選んだときは popovertargetaction="hide" で閉じる -->
-      <button class="ghost icon more" aria-label="その他の操作" popovertarget="game-actions"><Ellipsis size={20} /></button>
+      <button bind:this={more} class="ghost icon more" aria-label="その他の操作" popovertarget="game-actions"><Ellipsis size={20} /></button>
       <div id="game-actions" class="menu" popover="auto" role="group" aria-label="その他の操作">
         <button
           class="ghost"
           popovertarget="game-actions"
           popovertargetaction="hide"
-          onclick={() => go(`${gamePath(game.id)}/edit`)}>編集</button
+          aria-disabled={savePending}
+          onclick={() => openEdit(false)}>編集</button
         >
         <button
           class="ghost"
@@ -80,15 +99,26 @@
             <div class="error-row">
               <span class="error">{card.error}</span>
               {#if card.exeNotFound}
-                <button onclick={() => go(`${gamePath(game.id)}/edit?focus=exe`)}>実行ファイルを直す</button>
+                <button aria-disabled={savePending} onclick={() => openEdit(true)}>実行ファイルを直す</button>
               {/if}
             </div>
           {/if}
         {/if}
+        {#if saveError}<div class="error">{saveError}</div>{/if}
         {#if note?.status}<div class="status">{note.status}</div>{/if}
         {#if note?.error}<div class="error">{note.error}</div>{/if}
       </div>
     </section>
+    {#if editing}
+      <Modal title="ゲームを編集" onClose={() => (editing = null)}>
+        <GameForm
+          editGameId={game.id}
+          focusExe={editing.focusExe}
+          onClose={() => (editing = null)}
+          onSaved={app.onEdited}
+        />
+      </Modal>
+    {/if}
   {/if}
 </main>
 
