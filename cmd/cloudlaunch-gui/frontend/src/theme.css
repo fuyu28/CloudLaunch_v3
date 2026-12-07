@@ -150,7 +150,7 @@
     border-color: transparent;
     box-shadow: none;
   }
-  .ghost:hover:not(:disabled) {
+  .ghost:hover:not(:disabled, [aria-disabled="true"]) {
     background: var(--color-primary-soft);
     border-color: transparent;
   }

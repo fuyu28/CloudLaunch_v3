@@ -2,6 +2,7 @@
   import Plus from "@lucide/svelte/icons/plus";
   import RefreshCw from "@lucide/svelte/icons/refresh-cw";
   import Settings from "@lucide/svelte/icons/settings";
+  import X from "@lucide/svelte/icons/x";
   import { formFailures, formPending, importStatus, registerKey } from "./draft.svelte";
   import { getHome } from "./home";
   import { gamePath, go } from "./nav";
@@ -32,10 +33,10 @@
     <div class="banner" role="alert">{app.removedNotice}</div>
   {/if}
   {#if formFailures[registerKey]}
-    <div class="banner error" role="alert">{formFailures[registerKey]}</div>
+    <div class="banner failure error" role="alert"><X size={16} /><span>{formFailures[registerKey]}</span></div>
   {/if}
   {#if importStatus.failure}
-    <div class="banner error" role="alert">{importStatus.failure}</div>
+    <div class="banner failure error" role="alert"><X size={16} /><span>{importStatus.failure}</span></div>
   {/if}
   {#if app.view?.settingsNotice}
     <div class="banner settings-notice" role="alert">
@@ -96,6 +97,16 @@
     background: var(--color-surface);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-field);
+  }
+  /* アイコンは 1 行目の文字の高さに揃える。失敗の文は長く、折り返すことがあるため */
+  .failure {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-2);
+  }
+  .failure :global(svg) {
+    flex-shrink: 0;
+    margin-top: calc((1lh - 16px) / 2);
   }
   .settings-notice {
     display: flex;
