@@ -145,7 +145,6 @@
     showPane("register");
   }
 
-  // showPane は、開いた中身の失敗の帯を消し、開けたかを返す
   function showPane(id: AddPane): boolean {
     const p = addPanes.find((p) => p.id === id);
     if (!p || p.pending()) return false;

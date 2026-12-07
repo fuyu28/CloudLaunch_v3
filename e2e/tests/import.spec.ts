@@ -114,7 +114,6 @@ test("取り込み/入力の段階は 1 ゲームずつ「n / N」で進み、�
   await dialog.getByRole("textbox", { name: "セーブフォルダ" }).fill("C:\\E2E\\missing");
   await next.click();
   await expect(step(a, 2, 3)).toContainText(chosen[1].title);
-  // 開いたゲームの最初の欄にフォーカスが当たる
   await expect(dialog.getByRole("textbox", { name: "セーブフォルダ" })).toBeFocused();
   await expect(dialog.getByRole("textbox", { name: "セーブフォルダ" })).toHaveValue("");
   await next.click();
