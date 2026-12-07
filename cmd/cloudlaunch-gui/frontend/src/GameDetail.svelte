@@ -21,10 +21,9 @@
   let note = $derived(app.backupNotes[gameId]);
   let checking = $derived(app.isChecking(gameId));
   let playing = $derived(app.isPlaying(gameId));
-  // 起動の応答を待つ間は、Go がすでにプレイ中として確認と転送を断るので、同期の操作も押せなくする
+  // 起動と同期の操作を押せないとき。起動の応答を待つ間は、Go がすでにプレイ中として確認と転送を断るので、同期の操作も
+  // 押せなくする。全ゲームの確認を待つ間は、どちらも押せる。Go がその確認を打ち切って受け付けるため
   let busy = $derived(!!app.checking[gameId] || !!transfer || playing || !!app.launching[gameId]);
-  // 起動は、全ゲームの確認を待っている間も押せる。Go がその確認を打ち切って受け付けるため
-  let launchBusy = $derived(!!app.checking[gameId] || !!transfer || playing || !!app.launching[gameId]);
   let launchError = $derived(app.launchErrors[gameId]);
   // editing は、編集のモーダルを開いているか。focusExe は、実行ファイルが見つからないエラーから開いたときに、その欄に
   // フォーカスを置くか
@@ -88,7 +87,7 @@
         <div class="buttons">
           <!-- 押せない間も disabled にせず aria-disabled にする。disabled にするとフォーカスが外れ、閉じたダイアログから
                フォーカスを戻す先がなくなるため -->
-          <button class="primary" aria-disabled={launchBusy} onclick={() => !launchBusy && app.launch(game.id)}>
+          <button class="primary" aria-disabled={busy} onclick={() => !busy && app.launch(game.id)}>
             <Play size={16} />起動
           </button>
           <!-- 「同期…」と「確かめ直す」は、全ゲームの確認を待っている間も押せる。押すと、その確認を打ち切って確かめ直す -->
