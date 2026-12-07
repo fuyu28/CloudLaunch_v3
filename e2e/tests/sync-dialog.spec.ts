@@ -133,6 +133,18 @@ test("確認ダイアログ/確かめの段階で閉じて「同期…」で開�
   await expect(dialog.getByRole("button", { name: "アップロード", exact: true })).toBeHidden();
 });
 
+test("確認ダイアログ/転送先にセーブがないときは、確かめの段階で「置き換わります」と出さない", async ({ pcA, games }) => {
+  // 上げていないので、リモートにセーブがない
+  const game = await games.add(pcA, { title: "E2E 転送先にセーブがない", saves: { "slot1.sav": "セーブ" } });
+  const a = await pcA.launch();
+  await openGame(a, game.title);
+  await a.getByRole("button", { name: "同期…" }).click();
+  const dialog = a.getByRole("dialog");
+  await dialog.getByRole("button", { name: "この PC" }).click({ timeout: remoteTimeout });
+  await expect(dialog).toContainText("この PC のセーブをリモートへアップロードします。よろしいですか？");
+  await expect(dialog).not.toContainText("置き換わります");
+});
+
 test("確認ダイアログ/最小の大きさの窓でも、確かめの段階の一覧が長いときに、ボタンがスクロールせずに見える", async ({
   pcA,
   games,
