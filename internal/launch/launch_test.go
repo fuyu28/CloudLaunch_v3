@@ -246,4 +246,24 @@ func TestWait(t *testing.T) {
 			t.Errorf("Running calls = %d, want 3", e.procs.calls)
 		}
 	})
+
+	t.Run("8-P7 最後の確認の途中で打ち切られたら、終了を通知せずに止まる", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		// 待機の 1 回目は実行中でなく、2 回目の確認の途中で打ち切られて、実行中でないと返る
+		e := newEnv([]result{{}, {}, {}}, nil)
+		e.procs.onCall = func(n int) {
+			if n == 3 {
+				cancel()
+			}
+		}
+		p, err := e.l.Start(exePath)
+		if err != nil {
+			t.Fatalf("Start: %v", err)
+		}
+		got, err := e.l.Wait(ctx, p)
+		if !errors.Is(err, context.Canceled) || got != nil {
+			t.Fatalf("Wait = %v, %v, want nil, context.Canceled", got, err)
+		}
+	})
 }
