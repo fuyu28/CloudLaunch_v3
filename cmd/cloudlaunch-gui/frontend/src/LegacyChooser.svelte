@@ -78,38 +78,32 @@
     padding: 0;
     margin: 0;
     display: grid;
-    gap: 8px;
+    gap: var(--space-2);
   }
   .choice {
     display: flex;
     align-items: flex-start;
-    gap: 8px;
+    gap: var(--space-2);
   }
   .choice > span {
     display: grid;
-    gap: 2px;
+    gap: var(--space-1);
   }
   .title {
     font-weight: 600;
   }
   .badge {
-    font-size: 0.75em;
-    color: #1d5fbf;
+    font-size: var(--text-xs);
+    font-weight: 600;
   }
   .hint,
   .status {
-    font-size: 0.875em;
-    color: #6e6e73;
-  }
-  .error {
-    color: #b3261e;
+    font-size: var(--text-xs);
+    color: var(--color-muted);
   }
   .actions {
     display: flex;
     justify-content: flex-end;
-    gap: 8px;
-  }
-  .primary {
-    font-weight: 600;
+    gap: var(--space-2);
   }
 </style>

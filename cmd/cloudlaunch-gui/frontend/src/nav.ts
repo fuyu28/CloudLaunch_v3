@@ -11,12 +11,6 @@ export async function go(path: string) {
   history.replaceState({ ...history.state, [mark]: true }, "");
 }
 
-// swap は、今の画面を置き換える。svelte-spa-router の replace は history.state を引き継ぐので、戻る先は置き換える前の画面の
-// ままになる
-export function swap(path: string) {
-  replace(path);
-}
-
 // leaveToHome は、今の画面をホームに置き換え、印を外す。印を残すと、ホームで「戻る」を押したときに、見た目の変わらない
 // 1 つ前の履歴へ移るため
 export async function leaveToHome() {

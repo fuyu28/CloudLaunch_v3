@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { tick } from "svelte";
-  import { router } from "svelte-spa-router";
+  // 登録・編集の中身。入れ物（モーダル）は呼ぶ側が持ち、onClose で外す。閉じると入力を下書きに残す
+  import { onDestroy, onMount, tick, untrack } from "svelte";
   import { GameService } from "../bindings/github.com/fuyu28/CloudLaunch_v3/cmd/cloudlaunch-gui";
   import type {
     FieldCheck,
@@ -8,40 +8,55 @@
     GameForm,
     LegacyView,
   } from "../bindings/github.com/fuyu28/CloudLaunch_v3/cmd/cloudlaunch-gui";
-  import { back, gamePath, guardBack, swap } from "./nav";
+  import { clearDraft, loadDraft, saveDraft } from "./draft";
   import LegacyChooser from "./LegacyChooser.svelte";
 
-  // params.id があれば編集の画面にする。onEdited は、編集を保存できたときに呼ぶ
+  // editGameId があれば編集にする。onRegistered は、登録できたら、閉じた後に届いた応答でも呼ぶ。onRegisterFailed は、閉じた後に
+  // 届いた応答が失敗だったときにだけ呼ぶ。開いている間の失敗は、この中に出す
   let {
-    params,
-    onEdited,
-  }: { params?: { id?: string | null }; onEdited?: (gameId: string) => void } = $props();
-  let editGameId = $derived(params?.id ?? "");
-  // 実行ファイルが見つからないエラーから開いたときは、その欄にフォーカスを置く
-  const focusExe = new URLSearchParams(router.querystring).get("focus") === "exe";
+    editGameId = "",
+    focusExe = false,
+    onClose,
+    onSaved,
+    onRegistered,
+    onRegisterFailed,
+    onImport,
+  }: {
+    editGameId?: string;
+    focusExe?: boolean;
+    onClose: () => void;
+    onSaved?: (gameId: string) => void;
+    onRegistered?: (gameId: string) => void;
+    onRegisterFailed?: (message: string) => void;
+    onImport?: () => void;
+  } = $props();
 
   type PathField = "saveFolderPath" | "exePath" | "imagePath";
   type CheckField = keyof FormCheck;
 
-  let form = $state<GameForm>({
-    title: "",
-    brand: "",
-    saveFolderPath: "",
-    exePath: "",
-    imagePath: "",
-    removeImage: false,
-  });
-  // 編集の画面の値を読み込む前は、空の欄で保存させない
+  // 呼ぶ側は、別のゲームを編集するときにこの部品を外して作り直すので、開いたときのゲームの下書きだけを読む
+  const draft = loadDraft(untrack(() => editGameId));
+  let form = $state<GameForm>(
+    draft
+      ? { ...draft.form }
+      : { title: "", brand: "", saveFolderPath: "", exePath: "", imagePath: "", removeImage: false },
+  );
+  // 編集の値を読み込む前は、空の欄で保存させない
   let loaded = $state(false);
   let ready = $derived(!editGameId || loaded);
   let loadError = $state("");
   // original は、読み込んだときの値。Go が変えた項目だけを書くために、保存のときにそのまま返す。表示に使わないので $state にしない
-  let original: GameForm | null = null;
+  let original: GameForm | null = draft?.original ?? null;
   let hasImage = $state(false);
   let imageUrl = $state("");
+  let titleInput = $state<HTMLInputElement>();
   let exeInput = $state<HTMLInputElement>();
+  // discarded は、下書きを残さないか。やめたときと、登録・保存が終わったときに立てる。表示に使わないので $state にしない
+  let discarded = false;
+  // closed は、外された後か。登録の応答が閉じた後に届いたら、この中に出さずに呼ぶ側へ渡す
+  let closed = false;
 
-  $effect(() => {
+  onMount(() => {
     if (!editGameId) return;
     GameService.LoadEdit(editGameId)
       .then(async (v) => {
@@ -50,19 +65,27 @@
           return;
         }
         // v.form は Wails が生成したクラスのインスタンスで、$state の proxy はクラスを包まず、「参照…」で書いた値が欄に
-        // 出ない。プレーンなオブジェクトに写す。original は、欄への入力で書き換わらないよう別に写す
-        form = { ...v.form };
-        original = { ...v.form };
+        // 出ない。プレーンなオブジェクトに写す。下書きがあれば、下書きの入力と、そのとき読み込んだ original を使う
+        if (!draft) {
+          form = { ...v.form };
+          original = { ...v.form };
+        }
         hasImage = v.hasImage;
         imageUrl = v.imageUrl;
         loaded = true;
-        if (focusExe) {
-          await tick();
-          exeInput?.focus();
-        }
+        // 開いた時点では欄がなく、モーダルの最初の操作へのフォーカスが当たっていないので、読み込んでから当てる
+        await tick();
+        (focusExe ? exeInput : titleInput)?.focus();
       })
       .catch((e) => (loadError = String(e)));
   });
+
+  onDestroy(() => {
+    closed = true;
+    if (discarded || !ready) return;
+    saveDraft(editGameId, { form: $state.snapshot(form), original });
+  });
+
   let check = $state<FormCheck | null>(null);
   // Go はフォーム全体を検査するので、まだ触っていない空の欄に「入れてください」を出さないよう、触った欄の結果だけを出す
   let touched = $state<Partial<Record<CheckField, boolean>>>({});
@@ -81,12 +104,20 @@
   let legacy = $state<LegacyView | null>(null);
   let linked = $state(false);
   let choosingLegacy = $derived(!!legacy && !linked);
-  $effect(() => guardBack(() => busy || choosingLegacy, close));
+  let after = $state<HTMLElement>();
+  let closeButton = $state<HTMLButtonElement>();
 
-  // close は、登録できた後は、登録したゲームの詳細に置き換える。履歴に登録の画面を残すと、詳細から戻ったときにまた開くため
-  function close() {
-    if (gameId) swap(gamePath(gameId));
-    else back();
+  // 押した「取り込む」が消えてフォーカスが外れるので、「閉じる」に当てる
+  async function showClose() {
+    linked = true;
+    await tick();
+    closeButton?.focus();
+  }
+
+  function cancel() {
+    discarded = true;
+    clearDraft(editGameId);
+    onClose();
   }
 
   // runCheck と pick は、登録の間は何もしない。番号を進めると、登録の応答の欄ごとのエラーを古い応答として捨ててしまう。
@@ -124,6 +155,8 @@
     }
   }
 
+  // register は、閉じた後に応答が届いても、旧版の履歴の提案を出さない
+  // （docs/adr/2026-12-07_01-44_gui-look-and-screens.md「処理を待っている間に閉じたとき」）
   async function register() {
     busy = true;
     error = "";
@@ -136,18 +169,27 @@
       if (seq === checkSeq) check = v.check;
       if (!v.gameId) {
         error = v.error;
+        // 欄ごとのエラーだけのときは v.error が空で、閉じた後には欄が見えないので、直す場所を文で伝える
+        if (closed) onRegisterFailed?.(v.error || "登録できませんでした。入力を直してください");
         return;
       }
-      // gameId を先に立てると、詳細へ移るまでの間に「登録しました」の表示が一瞬出る
+      discarded = true;
+      clearDraft("");
+      onRegistered?.(v.gameId);
+      if (closed) return;
       if (!v.legacy && !v.warning) {
-        swap(gamePath(v.gameId));
+        onClose();
         return;
       }
       gameId = v.gameId;
       warning = v.warning;
       legacy = v.legacy;
+      // 押した「登録」が消えてフォーカスが外れるので、次の段階の最初の操作に当てる
+      await tick();
+      after?.querySelector<HTMLElement>("input, button")?.focus();
     } catch (e) {
       error = String(e);
+      if (closed) onRegisterFailed?.("登録できませんでした: " + error);
     } finally {
       busy = false;
     }
@@ -164,8 +206,10 @@
     try {
       const v = await GameService.SaveEdit(editGameId, original, $state.snapshot(form));
       if (v.saved) {
-        onEdited?.(editGameId);
-        back();
+        discarded = true;
+        clearDraft(editGameId);
+        onSaved?.(editGameId);
+        onClose();
         return;
       }
       if (seq === checkSeq) check = v.check;
@@ -184,150 +228,130 @@
   <span class="note error">{c?.error ?? ""}</span>
 {/snippet}
 
-<main>
-  <div class="top">
-    <h1>{editGameId ? "ゲームを編集" : "ゲームを登録"}</h1>
-    <!-- 登録した後は、旧履歴を取り込むかを選ぶまで戻らせない。戻ると 9-K1 の提案を見ないまま終わるため -->
-    <button disabled={busy || choosingLegacy} onclick={close}>← 戻る</button>
-  </div>
-  {#if !editGameId && !gameId}
-    <!-- push にすると、登録と取り込みの画面が履歴に積まれ、戻ったときに使っていないほうの画面が開く -->
+{#if loadError}
+  <p class="error">{loadError}</p>
+  <div class="actions"><button onclick={onClose}>閉じる</button></div>
+{:else if !ready}
+  <p class="hint">読み込み中…</p>
+{:else if !gameId}
+  {#if !editGameId}
+    <!-- 取り込みがページのままの間は、モーダルを閉じて（下書きは残す）取り込みのページへ移る -->
     <p class="switch">
-      <button disabled={busy} onclick={() => swap("/import")}>リモートにあるゲームを取り込む</button>
+      <button class="ghost" disabled={busy} onclick={onImport}>リモートにあるゲームを取り込む</button>
     </p>
   {/if}
-
-  {#if loadError}
-    <p class="error">{loadError}</p>
-  {:else if !ready}
-    <p>読み込み中…</p>
-  {:else if !gameId}
-    <section>
-      <fieldset disabled={busy}>
-      <label>
-        タイトル
-        <input bind:value={form.title} onblur={() => runCheck("title")} />
-        {@render fieldNote("title")}
-      </label>
-      <label>
-        ブランド（任意）
-        <input bind:value={form.brand} />
-      </label>
-      {#if editGameId}
-        <div class="field">
-          セーブフォルダ
-          <span class="readonly">{form.saveFolderPath}</span>
-          <span class="hint">セーブフォルダは編集では変えられません</span>
-        </div>
-      {:else}
-        <label>
-          セーブフォルダ
-          <span class="path">
-            <input bind:value={form.saveFolderPath} onblur={() => runCheck("saveFolder")} />
-            <button onclick={() => pick("saveFolderPath", "saveFolder", GameService.PickSaveFolder)}>参照…</button>
-          </span>
-          {@render fieldNote("saveFolder")}
-        </label>
-      {/if}
-      <label>
-        実行ファイル
-        <span class="path">
-          <input bind:this={exeInput} bind:value={form.exePath} onblur={() => runCheck("exe")} />
-          <button onclick={() => pick("exePath", "exe", GameService.PickExe)}>参照…</button>
-        </span>
-        <span class="hint">
-          ランチャーではなく、ゲーム本体の exe を選んでください。ランチャーを選ぶと、実行中かどうかを見分けられず、遊んでいる間のセーブを同期してしまうことがあります
-        </span>
-        {@render fieldNote("exe")}
-      </label>
-      {#if hasImage}
-        <div class="field">
-          今の画像
-          {#if imageUrl}
-            <img class="current" class:removed={form.removeImage} src={imageUrl} alt="" />
-          {:else}
-            <span class="hint">この PC にはまだ取得していません</span>
-          {/if}
-          <label class="choice">
-            <input type="checkbox" bind:checked={form.removeImage} />
-            画像を外す
-          </label>
-        </div>
-      {/if}
-      <label>
-        {editGameId ? "新しい画像（任意）" : "画像（任意）"}
-        <span class="path">
-          <input bind:value={form.imagePath} onblur={() => runCheck("image")} />
-          <button onclick={() => pick("imagePath", "image", GameService.PickImage)}>参照…</button>
-        </span>
-        <span class="hint">
-          PNG・JPEG・WebP で、10 MiB まで{editGameId ? "。選ぶと今の画像と差し替えます。保存するまで表示しません" : ""}
-        </span>
-        {@render fieldNote("image")}
-      </label>
-      </fieldset>
-      <div class="actions">
-        {#if editGameId}
-          <button class="primary" disabled={busy} onclick={save}>{busy ? "保存中…" : "保存"}</button>
-        {:else}
-          <button class="primary" disabled={busy} onclick={register}>{busy ? "登録中…" : "登録"}</button>
-        {/if}
+  <fieldset disabled={busy}>
+    <label>
+      タイトル
+      <!-- svelte-ignore a11y_autofocus -->
+      <input bind:this={titleInput} bind:value={form.title} autofocus={!editGameId} onblur={() => runCheck("title")} />
+      {@render fieldNote("title")}
+    </label>
+    <label>
+      ブランド（任意）
+      <input bind:value={form.brand} />
+    </label>
+    {#if editGameId}
+      <div class="field">
+        セーブフォルダ
+        <span class="readonly">{form.saveFolderPath}</span>
+        <span class="hint">セーブフォルダは編集では変えられません</span>
       </div>
-      {#if checkError}<p class="error">{checkError}</p>{/if}
-      {#if error}<p class="error">{error}</p>{/if}
-    </section>
-  {:else}
-    <section>
-      <p class="status">登録しました</p>
-      {#if warning}<p class="error">{warning}</p>{/if}
-      {#if legacy}
-        {#if choosingLegacy}<h2>旧版のプレイ履歴の取り込み</h2>{/if}
-        <LegacyChooser {gameId} {legacy} onSkip={close} onLinked={() => (linked = true)} />
-      {/if}
-    </section>
-  {/if}
-</main>
+    {:else}
+      <label>
+        セーブフォルダ
+        <span class="path">
+          <input bind:value={form.saveFolderPath} onblur={() => runCheck("saveFolder")} />
+          <button onclick={() => pick("saveFolderPath", "saveFolder", GameService.PickSaveFolder)}>参照…</button>
+        </span>
+        {@render fieldNote("saveFolder")}
+      </label>
+    {/if}
+    <label>
+      実行ファイル
+      <span class="path">
+        <input bind:this={exeInput} bind:value={form.exePath} onblur={() => runCheck("exe")} />
+        <button onclick={() => pick("exePath", "exe", GameService.PickExe)}>参照…</button>
+      </span>
+      <span class="hint">
+        ランチャーではなく、ゲーム本体の exe を選んでください。ランチャーを選ぶと、実行中かどうかを見分けられず、遊んでいる間のセーブを同期してしまうことがあります
+      </span>
+      {@render fieldNote("exe")}
+    </label>
+    {#if hasImage}
+      <div class="field">
+        今の画像
+        {#if imageUrl}
+          <img class="current" class:removed={form.removeImage} src={imageUrl} alt="" />
+        {:else}
+          <span class="hint">この PC にはまだ取得していません</span>
+        {/if}
+        <label class="choice">
+          <input type="checkbox" bind:checked={form.removeImage} />
+          画像を外す
+        </label>
+      </div>
+    {/if}
+    <label>
+      {editGameId ? "新しい画像（任意）" : "画像（任意）"}
+      <span class="path">
+        <input bind:value={form.imagePath} onblur={() => runCheck("image")} />
+        <button onclick={() => pick("imagePath", "image", GameService.PickImage)}>参照…</button>
+      </span>
+      <span class="hint">
+        PNG・JPEG・WebP で、10 MiB まで{editGameId ? "。選ぶと今の画像と差し替えます。保存するまで表示しません" : ""}
+      </span>
+      {@render fieldNote("image")}
+    </label>
+  </fieldset>
+  {#if checkError}<p class="error">{checkError}</p>{/if}
+  {#if error}<p class="error">{error}</p>{/if}
+  <div class="actions">
+    <button disabled={busy} onclick={cancel}>やめる</button>
+    {#if editGameId}
+      <button class="primary" disabled={busy} onclick={save}>{busy ? "保存中…" : "保存"}</button>
+    {:else}
+      <button class="primary" disabled={busy} onclick={register}>{busy ? "登録中…" : "登録"}</button>
+    {/if}
+  </div>
+{:else}
+  <div class="after" bind:this={after}>
+    <p class="hint">登録しました</p>
+    {#if warning}<p class="error">{warning}</p>{/if}
+    {#if legacy}
+      {#if choosingLegacy}<h3>旧版のプレイ履歴の取り込み</h3>{/if}
+      <!-- 閉じ方によらず、選んでいない分は取り込まない（仕様書 9-K1） -->
+      <LegacyChooser {gameId} {legacy} onSkip={onClose} onLinked={showClose} />
+    {/if}
+    {#if !choosingLegacy}
+      <div class="actions"><button bind:this={closeButton} onclick={onClose}>閉じる</button></div>
+    {/if}
+  </div>
+{/if}
 
 <style>
-  main {
-    padding: 16px 24px 80px;
-    max-width: 720px;
-  }
-  .top {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-  }
   .switch {
-    margin: 0 0 12px;
-  }
-  section {
-    display: grid;
-    gap: 12px;
-    padding: 12px 16px;
-    background: #fff;
-    border: 1px solid #e0e0e3;
-    border-radius: 8px;
-  }
-  h2 {
     margin: 0;
-    font-size: 1.05em;
+  }
+  .switch button {
+    padding-inline: 0;
   }
   fieldset {
     display: grid;
-    gap: 12px;
-    margin: 0;
+    gap: var(--space-3);
+    min-width: 0;
+    margin: var(--space-3) 0 0;
     padding: 0;
     border: none;
   }
   label,
   .field {
     display: grid;
-    gap: 4px;
+    gap: var(--space-1);
+    min-width: 0;
   }
   .readonly {
-    padding: 4px 0;
-    word-break: break-all;
+    overflow-wrap: anywhere;
   }
   .current {
     max-width: 240px;
@@ -337,38 +361,41 @@
   .removed {
     opacity: 0.3;
   }
-  input {
-    padding: 4px 6px;
-  }
   .path {
     display: flex;
-    gap: 8px;
+    gap: var(--space-2);
   }
   .path input {
     flex: 1;
+    min-width: 0;
   }
-  .hint,
-  .status {
-    font-size: 0.875em;
-    color: #6e6e73;
-  }
-  .error {
-    color: #b3261e;
+  .hint {
+    font-size: var(--text-xs);
+    color: var(--color-muted);
   }
   .note {
     min-height: 1lh;
+    font-size: var(--text-xs);
+  }
+  .choice {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
   }
   .actions {
     display: flex;
     justify-content: flex-end;
-    gap: 8px;
+    gap: var(--space-2);
+    margin-top: var(--space-4);
+  }  .after {
+    display: grid;
+    gap: var(--space-3);
   }
-  .primary {
-    font-weight: 600;
+  .after p,
+  h3 {
+    margin: 0;
   }
-  .choice {
-    display: flex;
-    align-items: flex-start;
-    gap: 8px;
+  h3 {
+    font-size: var(--text-md);
   }
 </style>

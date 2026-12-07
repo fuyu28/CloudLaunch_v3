@@ -16,7 +16,7 @@
     <button disabled={app.refreshing || !app.view} onclick={app.checkAll}>
       <RefreshCw size={16} />{app.refreshing ? "更新中…" : "更新"}
     </button>
-    <button class="primary" onclick={() => go("/new")}><Plus size={16} />ゲームを登録</button>
+    <button class="primary" onclick={app.openRegister}><Plus size={16} />ゲームを登録</button>
     <button onclick={() => go("/settings")}><Settings size={16} />設定</button>
   {/snippet}
 </PageHeader>
@@ -28,6 +28,9 @@
   {/if}
   {#if app.removedNotice}
     <div class="banner" role="alert">{app.removedNotice}</div>
+  {/if}
+  {#if app.registerError}
+    <div class="banner error" role="alert">{app.registerError}</div>
   {/if}
   {#if app.view?.settingsNotice}
     <div class="banner settings-notice" role="alert">
