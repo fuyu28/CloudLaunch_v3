@@ -93,7 +93,6 @@ test("確認ダイアログ/確かめの段階の「戻る」で、カードを�
 
   await back.click();
   await expect(dialog.getByRole("button", { name: "この PC" })).toBeVisible();
-  // 戻ったら、選んでいたカードにフォーカスを戻す
   await expect(dialog.getByRole("button", { name: "リモート" })).toBeFocused();
 });
 
