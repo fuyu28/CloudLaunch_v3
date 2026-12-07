@@ -83,6 +83,8 @@ test("詳細/判定が最新でも、「同期…」から逆向きの上書き�
   // おすすめがないので、Enter の押し直しで上書きが始まらないよう、開いた直後はやめるにフォーカスが当たる
   await expect(dialog.getByRole("button", { name: "やめる" })).toBeFocused();
   await remote.click();
+  await expect(dialog).toContainText("この PC とリモートは同じ内容なので、転送しません。何も置き換わりません。");
+  await dialog.getByRole("button", { name: "ダウンロード", exact: true }).click();
   // local と remote が同じなので、上書きでも転送しない（仕様書 7-O5）
   await expect(a.getByText("local と remote が同じなので、転送しませんでした")).toBeVisible({ timeout: remoteTimeout });
   // 選んで閉じたときも、転送の間に「同期…」からフォーカスが外れず、閉じた後に戻る

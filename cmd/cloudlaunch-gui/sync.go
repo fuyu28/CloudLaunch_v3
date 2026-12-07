@@ -152,6 +152,22 @@ type SideView struct {
 	// Detail は、転送で変わるものか、選べない理由
 	Detail   string `json:"detail"`
 	Disabled bool   `json:"disabled"`
+	// Confirm は、このカードを選んだ後に出す確かめの段階。選べなければ nil
+	Confirm *ConfirmView `json:"confirm"`
+}
+
+// ConfirmView は、確かめの段階。カードの段階を経ずに単独でも出せるよう、操作の名前を自分で持つ。
+type ConfirmView struct {
+	Message string `json:"message"`
+	Action  string `json:"action"`
+	// Files は、削除・変更・追加の順に並べる。local と remote が同じなら空
+	Files []FileChange `json:"files"`
+}
+
+type FileChange struct {
+	// Label は、変わり方（削除・変更・追加）
+	Label string `json:"label"`
+	Path  string `json:"path"`
 }
 
 type FieldRow struct {
