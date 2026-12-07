@@ -3,11 +3,19 @@
 // どれも、編集はゲームの ID、登録は空の文字列を鍵にする。モーダルを外しても、開いた画面を離れても残るよう、部品の外に置く
 import type { FormCheck, GameForm } from "../bindings/github.com/fuyu28/CloudLaunch_v3/cmd/cloudlaunch-gui";
 
+// registerKey は、登録の鍵
+export const registerKey = "";
+
 // original は、編集で読み込んだときの値。Go は original と比べて変えた項目だけを書くので、下書きと一緒に残し、下書きを持つ間に
-// ほかの PC から同期された項目を古い値で上書きしない。check は、登録・保存で返った欄ごとのエラーで、開き直したときに出す
-export type Draft = { form: GameForm; original: GameForm | null; check?: FormCheck };
+// ほかの PC から同期された項目を古い値で上書きしない
+export type Draft = { form: GameForm; original: GameForm | null };
 
 const drafts = new Map<string, Draft>();
+
+// failedChecks は、最後の登録・保存で返った欄ごとのエラー。下書きとは別に持つ。入力を変えずに閉じて下書きを残さないとき
+// （開き直すと読み込んだ値が欄に出る）も、直していない欄のエラーを開き直したときに出すため。次の登録・保存を始めたとき、
+// 終わったとき、「やめる」で消す
+export const failedChecks = new Map<string, FormCheck>();
 
 // formPending は、登録・保存の応答を待っているか。待つ間は開き直させない。開き直すと、送ったのと同じ入力が下書きから戻り、
 // 同じゲームをもう一度登録できるうえ、先の応答がその後の下書きを消すため。formFailures は、閉じた後に届いた失敗の文言で、

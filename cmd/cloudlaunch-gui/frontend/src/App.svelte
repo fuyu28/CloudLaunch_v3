@@ -19,7 +19,7 @@
   import { setHome, type CardState, type Transfer } from "./home";
   import { closeTopModal } from "./modal";
   import { backUnlessGuarded, go, leaveToHome } from "./nav";
-  import { formFailures, formPending } from "./draft.svelte";
+  import { formFailures, formPending, registerKey } from "./draft.svelte";
   import Modal from "./Modal.svelte";
   import Home from "./Home.svelte";
   import GameDetail from "./GameDetail.svelte";
@@ -117,8 +117,8 @@
   let registerOnHome = false;
 
   function openRegister() {
-    if (formPending[""]) return;
-    delete formFailures[""];
+    if (formPending[registerKey]) return;
+    delete formFailures[registerKey];
     registering = true;
   }
 

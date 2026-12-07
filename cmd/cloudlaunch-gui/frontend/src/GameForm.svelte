@@ -8,7 +8,7 @@
     GameForm,
     LegacyView,
   } from "../bindings/github.com/fuyu28/CloudLaunch_v3/cmd/cloudlaunch-gui";
-  import { clearDraft, formFailures, loadDraft, formPending, saveDraft } from "./draft.svelte";
+  import { clearDraft, failedChecks, formFailures, formPending, loadDraft, registerKey, saveDraft } from "./draft.svelte";
   import LegacyChooser from "./LegacyChooser.svelte";
 
   // editGameId があれば編集にする。onRegistered と onSaved は、閉じた後に届いた応答でも呼ぶ。閉じた後に届いた失敗は、この中に
@@ -35,12 +35,13 @@
   // key は、下書き・待ち・失敗の鍵。呼ぶ側は、別のゲームを編集するときにこの部品を外して作り直すので、開いたときの値に固定する。
   // 閉じた後に届いた応答でも、呼ぶ側の状態を読まずに済む
   const key = untrack(() => editGameId);
+  const isEdit = key !== registerKey;
   const draft = loadDraft(key);
   const emptyForm: GameForm = { title: "", brand: "", saveFolderPath: "", exePath: "", imagePath: "", removeImage: false };
   let form = $state<GameForm>({ ...(draft?.form ?? emptyForm) });
   // 編集の値を読み込む前は、空の欄で保存させない
   let loaded = $state(false);
-  let ready = $derived(!editGameId || loaded);
+  let ready = $derived(!isEdit || loaded);
   let loadError = $state("");
   // original は、読み込んだときの値。Go が変えた項目だけを書くために、保存のときにそのまま返す。表示に使わないので $state にしない
   let original: GameForm | null = draft?.original ?? null;
@@ -52,13 +53,10 @@
   let discarded = false;
   // closed は、外された後か。登録・保存の応答が閉じた後に届いたら、この中に出さずに呼ぶ側へ渡す
   let closed = false;
-  // keepCheck は、登録・保存で返った欄ごとのエラーを、閉じても下書きに残すか。入力を変えずに閉じても、直していない欄のエラーを
-  // 次に開いたときに出す。表示に使わないので $state にしない
-  let keepCheck = !!draft?.check;
 
   onMount(() => {
-    if (!editGameId) return;
-    GameService.LoadEdit(editGameId)
+    if (!isEdit) return;
+    GameService.LoadEdit(key)
       .then(async (v) => {
         if (v.error) {
           loadError = v.error;
@@ -86,27 +84,21 @@
     closed = true;
     if (discarded || !ready) return;
     const f = $state.snapshot(form);
-    if (keepCheck && check) saveDraft(key, { form: f, original, check: $state.snapshot(check) });
-    else if (sameForm(f, original ?? emptyForm)) clearDraft(key);
+    if (sameForm(f, original ?? emptyForm)) clearDraft(key);
     else saveDraft(key, { form: f, original });
+    // 登録・保存のエラーを開いている間に欄を直していれば、その後の検査の結果で置き換える
+    if (failedChecks.has(key) && check) failedChecks.set(key, $state.snapshot(check));
   });
 
   function sameForm(a: GameForm, b: GameForm): boolean {
     return (Object.keys(a) as (keyof GameForm)[]).every((k) => a[k] === b[k]);
   }
 
-  // failAfterClose は、閉じた後に届いた失敗を、開いた画面に出し、欄ごとのエラーは開き直したときに出すよう下書きに残す。
-  // sent は送った入力で、何も変えずに閉じて下書きがないときに、それを下書きにする
-  function failAfterClose(message: string, sent: GameForm, c?: FormCheck) {
-    formFailures[key] = message;
-    if (!c) return;
-    saveDraft(key, { ...(loadDraft(key) ?? { form: sent, original }), check: c });
-  }
-
   const allTouched = { title: true, saveFolder: true, exe: true, image: true };
-  let check = $state<FormCheck | null>(draft?.check ?? null);
+  const failedCheck = failedChecks.get(key);
+  let check = $state<FormCheck | null>(failedCheck ?? null);
   // Go はフォーム全体を検査するので、まだ触っていない空の欄に「入れてください」を出さないよう、触った欄の結果だけを出す
-  let touched = $state<Partial<Record<CheckField, boolean>>>(draft?.check ? { ...allTouched } : {});
+  let touched = $state<Partial<Record<CheckField, boolean>>>(failedCheck ? { ...allTouched } : {});
   let checkError = $state("");
   let error = $state("");
   let busy = $state(false);
@@ -135,7 +127,29 @@
   function cancel() {
     discarded = true;
     clearDraft(key);
+    failedChecks.delete(key);
     onClose();
+  }
+
+  // startSubmit と finishSubmit は、登録・保存の前後で、待ちと、前の登録・保存の欄ごとのエラーを入れ替える
+  function startSubmit() {
+    busy = true;
+    formPending[key] = true;
+    failedChecks.delete(key);
+    error = "";
+    checkError = "";
+    waiting.clear();
+  }
+
+  function finishSubmit() {
+    busy = false;
+    delete formPending[key];
+  }
+
+  // failSubmit は、欄ごとのエラー（c）を開き直したときにも出すよう残し、閉じた後なら失敗を開いた画面（ホームの帯、詳細）に出す
+  function failSubmit(message: string, c?: FormCheck) {
+    if (c) failedChecks.set(key, c);
+    if (closed) formFailures[key] = message;
   }
 
   // runCheck と pick は、登録の間は何もしない。番号を進めると、登録の応答の欄ごとのエラーを古い応答として捨ててしまう。
@@ -146,7 +160,7 @@
     const seq = ++checkSeq;
     try {
       const f = $state.snapshot(form);
-      const c = await (editGameId ? GameService.CheckEdit(f) : GameService.CheckForm(f));
+      const c = await (isEdit ? GameService.CheckEdit(f) : GameService.CheckForm(f));
       if (seq !== checkSeq) return;
       // touched は応答と一緒に立てる。呼ぶ前に立てると、前の検査の古い結果が離れた瞬間に出て画面の高さが変わり、
       // 押しているボタンがずれて押下が失われる（#201）
@@ -176,24 +190,16 @@
   // register は、閉じた後に応答が届いても、旧版の履歴の提案を出さない
   // （docs/adr/2026-12-07_01-44_gui-look-and-screens.md「処理を待っている間に閉じたとき」）
   async function register() {
-    busy = true;
-    formPending[key] = true;
-    error = "";
-    checkError = "";
+    startSubmit();
     touched = { ...allTouched };
-    waiting.clear();
     const seq = ++checkSeq;
-    const sent = $state.snapshot(form);
     try {
-      const v = await GameService.Register(sent);
+      const v = await GameService.Register($state.snapshot(form));
       if (seq === checkSeq) check = v.check;
       if (!v.gameId) {
         error = v.error;
-        keepCheck = true;
         // 欄ごとのエラーだけのときは v.error が空なので、開き直して欄を直すよう文で伝える
-        if (closed) {
-          failAfterClose(v.error || "登録できませんでした。「ゲームを登録」を開き直して、入力を直してください", sent, v.check);
-        }
+        failSubmit(v.error || "登録できませんでした。「ゲームを登録」を開き直して、入力を直してください", v.check);
         return;
       }
       discarded = true;
@@ -212,25 +218,19 @@
       after?.querySelector<HTMLElement>("input, button")?.focus();
     } catch (e) {
       error = String(e);
-      if (closed) failAfterClose("登録できませんでした: " + error, sent);
+      failSubmit("登録できませんでした: " + error);
     } finally {
-      busy = false;
-      delete formPending[key];
+      finishSubmit();
     }
   }
 
   async function save() {
     if (!original) return;
-    busy = true;
-    formPending[key] = true;
-    error = "";
-    checkError = "";
+    startSubmit();
     touched = { title: true, exe: true, image: true };
-    waiting.clear();
     const seq = ++checkSeq;
-    const sent = $state.snapshot(form);
     try {
-      const v = await GameService.SaveEdit(key, original, sent);
+      const v = await GameService.SaveEdit(key, original, $state.snapshot(form));
       if (v.saved) {
         discarded = true;
         clearDraft(key);
@@ -240,16 +240,12 @@
       }
       if (seq === checkSeq) check = v.check;
       error = v.error;
-      keepCheck = true;
-      if (closed) {
-        failAfterClose(v.error || "保存できませんでした。「編集」を開き直して、入力を直してください", sent, v.check);
-      }
+      failSubmit(v.error || "保存できませんでした。「編集」を開き直して、入力を直してください", v.check);
     } catch (e) {
       error = String(e);
-      if (closed) failAfterClose("保存できませんでした: " + error, sent);
+      failSubmit("保存できませんでした: " + error);
     } finally {
-      busy = false;
-      delete formPending[key];
+      finishSubmit();
     }
   }
 </script>
@@ -266,7 +262,7 @@
 {:else if !ready}
   <p class="hint">読み込み中…</p>
 {:else if !gameId}
-  {#if !editGameId}
+  {#if !isEdit}
     <!-- 取り込みがページのままの間は、モーダルを閉じて（下書きは残す）取り込みのページへ移る -->
     <p class="switch">
       <button class="ghost" disabled={busy} onclick={onImport}>リモートにあるゲームを取り込む</button>
@@ -276,14 +272,14 @@
     <label>
       タイトル
       <!-- svelte-ignore a11y_autofocus -->
-      <input bind:this={titleInput} bind:value={form.title} autofocus={!editGameId} onblur={() => runCheck("title")} />
+      <input bind:this={titleInput} bind:value={form.title} autofocus={!isEdit} onblur={() => runCheck("title")} />
       {@render fieldNote("title")}
     </label>
     <label>
       ブランド（任意）
       <input bind:value={form.brand} />
     </label>
-    {#if editGameId}
+    {#if isEdit}
       <div class="field">
         セーブフォルダ
         <span class="readonly">{form.saveFolderPath}</span>
@@ -325,13 +321,13 @@
       </div>
     {/if}
     <label>
-      {editGameId ? "新しい画像（任意）" : "画像（任意）"}
+      {isEdit ? "新しい画像（任意）" : "画像（任意）"}
       <span class="path">
         <input bind:value={form.imagePath} onblur={() => runCheck("image")} />
         <button onclick={() => pick("imagePath", "image", GameService.PickImage)}>参照…</button>
       </span>
       <span class="hint">
-        PNG・JPEG・WebP で、10 MiB まで{editGameId ? "。選ぶと今の画像と差し替えます。保存するまで表示しません" : ""}
+        PNG・JPEG・WebP で、10 MiB まで{isEdit ? "。選ぶと今の画像と差し替えます。保存するまで表示しません" : ""}
       </span>
       {@render fieldNote("image")}
     </label>
@@ -340,7 +336,7 @@
   {#if error}<p class="error">{error}</p>{/if}
   <div class="actions">
     <button disabled={busy} onclick={cancel}>やめる</button>
-    {#if editGameId}
+    {#if isEdit}
       <button class="primary" disabled={busy} onclick={save}>{busy ? "保存中…" : "保存"}</button>
     {:else}
       <button class="primary" disabled={busy} onclick={register}>{busy ? "登録中…" : "登録"}</button>

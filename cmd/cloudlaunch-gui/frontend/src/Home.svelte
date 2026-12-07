@@ -3,7 +3,7 @@
   import RefreshCw from "@lucide/svelte/icons/refresh-cw";
   import Settings from "@lucide/svelte/icons/settings";
   import { onMount } from "svelte";
-  import { formFailures, formPending } from "./draft.svelte";
+  import { formFailures, formPending, registerKey } from "./draft.svelte";
   import { getHome } from "./home";
   import { gamePath, go } from "./nav";
   import PageHeader from "./PageHeader.svelte";
@@ -27,7 +27,7 @@
       <RefreshCw size={16} />{app.refreshing ? "更新中…" : "更新"}
     </button>
     <!-- 登録の応答を待つ間は押せなくするが、閉じたモーダルからフォーカスを戻す先なので、disabled にしない -->
-    <button bind:this={registerButton} class="primary" aria-disabled={!!formPending[""]} onclick={app.openRegister}><Plus size={16} />ゲームを登録</button>
+    <button bind:this={registerButton} class="primary" aria-disabled={!!formPending[registerKey]} onclick={app.openRegister}><Plus size={16} />ゲームを登録</button>
     <button onclick={() => go("/settings")}><Settings size={16} />設定</button>
   {/snippet}
 </PageHeader>
@@ -40,8 +40,8 @@
   {#if app.removedNotice}
     <div class="banner" role="alert">{app.removedNotice}</div>
   {/if}
-  {#if formFailures[""]}
-    <div class="banner error" role="alert">{formFailures[""]}</div>
+  {#if formFailures[registerKey]}
+    <div class="banner error" role="alert">{formFailures[registerKey]}</div>
   {/if}
   {#if app.view?.settingsNotice}
     <div class="banner settings-notice" role="alert">

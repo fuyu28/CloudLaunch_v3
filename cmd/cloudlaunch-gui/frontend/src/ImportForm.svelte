@@ -10,7 +10,7 @@
     RemoteGameView,
     RemoteGamesView,
   } from "../bindings/github.com/fuyu28/CloudLaunch_v3/cmd/cloudlaunch-gui";
-  import { formPending } from "./draft.svelte";
+  import { formPending, registerKey } from "./draft.svelte";
   import { getHome } from "./home";
   import { back, go, guardBack } from "./nav";
   import LegacyChooser from "./LegacyChooser.svelte";
@@ -201,8 +201,9 @@
     <p class="switch">
       <!-- 登録の応答を待つ間は、ホームで開けないので押させない -->
       <button
-        disabled={!!formPending[""]}
+        aria-disabled={!!formPending[registerKey]}
         onclick={() => {
+          if (formPending[registerKey]) return;
           app.openRegisterOnHome();
           back();
         }}>新しく登録する</button
