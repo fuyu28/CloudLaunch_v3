@@ -1,7 +1,9 @@
 <script lang="ts">
+  import ArrowLeft from "@lucide/svelte/icons/arrow-left";
   import { SettingsService } from "../bindings/github.com/fuyu28/CloudLaunch_v3/cmd/cloudlaunch-gui";
   import type { SaveView, SettingsView } from "../bindings/github.com/fuyu28/CloudLaunch_v3/cmd/cloudlaunch-gui";
   import { back, guardBack } from "./nav";
+  import PageHeader from "./PageHeader.svelte";
 
   // onSaved は、保存できるたびに呼ぶ。保存すると Go は確認済みの plan を捨てる
   let { onSaved }: { onSaved: () => void } = $props();
@@ -48,124 +50,164 @@
   }
 </script>
 
-<main>
-  <div class="top">
+<PageHeader>
+  {#snippet start()}
+    <!-- 保存中に戻ると、保存で捨てられる途中の plan のダイアログを詳細の「同期…」で開けるので、終わるまで待たせる。
+         disabled にすると押した後にフォーカスが外れるので、aria-disabled にする -->
+    <button class="ghost icon" aria-label="戻る" aria-disabled={saving} onclick={() => saving || back()}>
+      <ArrowLeft size={20} />
+    </button>
     <h1>設定</h1>
-    <!-- 保存中に戻ると、保存で捨てられる途中の plan のダイアログを詳細の「同期…」で開けるので、終わるまで待たせる -->
-    <button disabled={saving} onclick={back}>← 戻る</button>
-  </div>
+  {/snippet}
+  {#snippet end()}{/snippet}
+</PageHeader>
 
+<main>
   {#if loadError}
     <p class="error">設定を読み込めませんでした: {loadError}</p>
   {:else if view === null}
-    <p>読み込み中…</p>
+    <p class="hint">読み込み中…</p>
   {:else}
     <section>
       <h2>R2 の接続情報</h2>
       {#if view.remoteError}<p class="error">{view.remoteError}</p>{/if}
-      <label>
-        エンドポイント
-        <input bind:value={remote.endpoint} placeholder="https://<アカウント ID>.r2.cloudflarestorage.com" />
-      </label>
-      <label>
-        バケット
-        <input bind:value={remote.bucket} />
-      </label>
-      <label>
-        Region
-        <input bind:value={remote.region} placeholder="auto" />
-        <span class="hint">通常は空（auto）のままでかまいません</span>
-      </label>
-      <label>
-        アクセスキー ID
-        <input bind:value={remote.accessKeyId} autocomplete="off" />
-      </label>
-      <label>
-        シークレットアクセスキー
-        <input
-          type="password"
-          bind:value={remote.secretAccessKey}
-          autocomplete="off"
-          placeholder={view.secretSaved ? "保存済み（変えるときだけ入れる）" : ""}
-        />
-        {#if view.secretSaved}
-          <span class="hint">アクセスキー ID を変えるときは、シークレットも入れてください</span>
-        {/if}
-      </label>
+      <div class="fields">
+        <label>
+          エンドポイント
+          <input bind:value={remote.endpoint} placeholder="https://<アカウント ID>.r2.cloudflarestorage.com" />
+          <span class="note"></span>
+        </label>
+        <label>
+          バケット
+          <input bind:value={remote.bucket} />
+          <span class="note"></span>
+        </label>
+        <label>
+          Region
+          <input bind:value={remote.region} placeholder="auto" />
+          <span class="hint">通常は空（auto）のままでかまいません</span>
+          <span class="note"></span>
+        </label>
+        <label>
+          アクセスキー ID
+          <input bind:value={remote.accessKeyId} autocomplete="off" />
+          <span class="note"></span>
+        </label>
+        <label>
+          シークレットアクセスキー
+          <input
+            type="password"
+            bind:value={remote.secretAccessKey}
+            autocomplete="off"
+            placeholder={view.secretSaved ? "保存済み（変えるときだけ入れる）" : ""}
+          />
+          {#if view.secretSaved}
+            <span class="hint">アクセスキー ID を変えるときは、シークレットも入れてください</span>
+          {/if}
+          <span class="note"></span>
+        </label>
+      </div>
       <div class="actions">
+        {@render result(remoteResult)}
         <button
+          class="primary"
           disabled={saving}
           onclick={() => save("remote", () => SettingsService.SaveRemote($state.snapshot(remote)), (r) => (remoteResult = r))}
         >
           接続情報を保存
         </button>
       </div>
-      {#if remoteResult?.status}<p class="status">{remoteResult.status}</p>{/if}
-      {#if remoteResult?.error}<p class="error">{remoteResult.error}</p>{/if}
     </section>
 
     <section>
       <h2>この PC の名前（deviceName）</h2>
       {#if view.deviceError}<p class="error">{view.deviceError}</p>{/if}
-      <label>
-        deviceName
-        <input bind:value={deviceName} />
-        <span class="hint">確認ダイアログで、どの PC が保存したセーブかを表すのに使います</span>
-      </label>
+      <div class="fields">
+        <label>
+          deviceName
+          <input bind:value={deviceName} />
+          <span class="hint">確認ダイアログで、どの PC が保存したセーブかを表すのに使います</span>
+          <span class="note"></span>
+        </label>
+      </div>
       <div class="actions">
+        {@render result(deviceResult)}
         <button
+          class="primary"
           disabled={saving}
           onclick={() => save("device", () => SettingsService.SaveDeviceName(deviceName), (r) => (deviceResult = r))}
         >
           deviceName を保存
         </button>
       </div>
-      {#if deviceResult?.status}<p class="status">{deviceResult.status}</p>{/if}
-      {#if deviceResult?.error}<p class="error">{deviceResult.error}</p>{/if}
     </section>
   {/if}
 </main>
 
+{#snippet result(r: SaveView | null)}
+  <div class="result">
+    {#if r?.status}<p class="hint">{r.status}</p>{/if}
+    {#if r?.error}<p class="error">{r.error}</p>{/if}
+  </div>
+{/snippet}
+
 <style>
   main {
-    padding: 16px 24px 80px;
+    display: grid;
+    gap: var(--space-5);
     max-width: 640px;
+    margin: 0 auto;
+    padding: var(--space-5) var(--space-6);
   }
-  .top {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
+  .icon {
+    flex-shrink: 0;
+    width: 36px;
+    padding: 0;
   }
   section {
     display: grid;
-    gap: 10px;
-    margin-bottom: 24px;
-    padding: 12px 16px;
-    background: #fff;
-    border: 1px solid #e0e0e3;
-    border-radius: 8px;
+    gap: var(--space-3);
+    padding: var(--space-5);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-box);
+    box-shadow: var(--shadow-sm);
   }
   h2 {
     margin: 0;
-    font-size: 1.05em;
+    font-size: var(--text-md);
+  }
+  p {
+    margin: 0;
+  }
+  /* 欄の下の 1 行分の予約（.note）が欄どうしの間隔を兼ねるので、gap は詰める。登録のフォームと揃える */
+  .fields {
+    display: grid;
+    gap: var(--space-1);
   }
   label {
     display: grid;
-    gap: 4px;
+    gap: var(--space-1);
+    min-width: 0;
   }
-  input {
-    padding: 4px 6px;
+  .hint {
+    font-size: var(--text-xs);
+    color: var(--color-muted);
   }
-  .hint,
-  .status {
-    font-size: 0.875em;
-    color: #6e6e73;
-  }
-  .error {
-    color: #b3261e;
+  .note {
+    min-height: 1lh;
+    font-size: var(--text-xs);
   }
   .actions {
     display: flex;
-    justify-content: flex-end;
+    align-items: center;
+    gap: var(--space-3);
+  }
+  .result {
+    flex: 1;
+    min-width: 0;
+  }
+  .actions button {
+    flex-shrink: 0;
   }
 </style>
