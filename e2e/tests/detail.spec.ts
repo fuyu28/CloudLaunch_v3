@@ -14,7 +14,9 @@ test("詳細/「⋯」メニューから編集の画面を開ける", async ({ p
 
   await a.getByRole("button", { name: "その他の操作" }).click();
   await a.getByRole("button", { name: "編集", exact: true }).click();
-  await expect(a.getByRole("heading", { name: "ゲームを編集" })).toBeVisible();
+  const dialog = a.getByRole("dialog", { name: "ゲームを編集" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("textbox", { name: "タイトル" })).toHaveValue(title);
 });
 
 test("詳細/最小の大きさの窓でも、ヘッダーの「⋯」メニューの項目が窓の中に出る", async ({ pcA }) => {
