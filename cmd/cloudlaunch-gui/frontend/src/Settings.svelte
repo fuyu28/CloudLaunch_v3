@@ -1,7 +1,9 @@
 <script lang="ts">
+  import ArrowLeft from "@lucide/svelte/icons/arrow-left";
   import { SettingsService } from "../bindings/github.com/fuyu28/CloudLaunch_v3/cmd/cloudlaunch-gui";
   import type { SaveView, SettingsView } from "../bindings/github.com/fuyu28/CloudLaunch_v3/cmd/cloudlaunch-gui";
   import { back, guardBack } from "./nav";
+  import PageHeader from "./PageHeader.svelte";
 
   // onSaved は、保存できるたびに呼ぶ。保存すると Go は確認済みの plan を捨てる
   let { onSaved }: { onSaved: () => void } = $props();
@@ -62,76 +64,86 @@
   }
 </script>
 
-<main>
-  <div class="top">
-    <h1>設定</h1>
+<PageHeader>
+  {#snippet start()}
     <!-- 保存中に戻ると、保存で捨てられる途中の plan のダイアログを詳細の「同期…」で開けるので、終わるまで待たせる -->
-    <button disabled={saving} onclick={back}>← 戻る</button>
-  </div>
+    <button class="ghost icon" aria-label="戻る" aria-disabled={saving} onclick={() => saving || back()}>
+      <ArrowLeft size={20} />
+    </button>
+    <h1>設定</h1>
+  {/snippet}
+</PageHeader>
 
+<main>
   {#if loadError}
     <p class="error">設定を読み込めませんでした: {loadError}</p>
   {:else if view === null}
-    <p>読み込み中…</p>
+    <p class="hint">読み込み中…</p>
   {:else}
     <section>
       <h2>R2 の接続情報</h2>
       {#if view.remoteError}<p class="error">{view.remoteError}</p>{/if}
-      <label>
-        エンドポイント
-        <input bind:value={remote.endpoint} placeholder="https://<アカウント ID>.r2.cloudflarestorage.com" />
-      </label>
-      <label>
-        バケット
-        <input bind:value={remote.bucket} />
-      </label>
-      <label>
-        Region
-        <input bind:value={remote.region} placeholder="auto" />
-      </label>
-      <label>
-        アクセスキー ID
-        <input bind:value={remote.accessKeyId} autocomplete="off" />
-      </label>
-      <label>
-        シークレットアクセスキー
-        <input
-          type="password"
-          bind:value={remote.secretAccessKey}
-          autocomplete="off"
-          placeholder={view.secretSaved ? "保存済み（ID を変えたら入れ直す）" : ""}
-        />
-      </label>
+      <!-- 保存の後に読み直した値で欄を置き換えるので、保存中に打った値が黙って消えないよう、欄を止める -->
+      <fieldset disabled={saving}>
+        <label>
+          エンドポイント
+          <input bind:value={remote.endpoint} placeholder="https://<アカウント ID>.r2.cloudflarestorage.com" />
+        </label>
+        <label>
+          バケット
+          <input bind:value={remote.bucket} />
+        </label>
+        <label>
+          Region
+          <input bind:value={remote.region} placeholder="auto" />
+        </label>
+        <label>
+          アクセスキー ID
+          <input bind:value={remote.accessKeyId} autocomplete="off" />
+        </label>
+        <label>
+          シークレットアクセスキー
+          <input
+            type="password"
+            bind:value={remote.secretAccessKey}
+            autocomplete="off"
+            placeholder={view.secretSaved ? "保存済み（ID を変えたら入れ直す）" : ""}
+          />
+        </label>
+      </fieldset>
       <div class="actions">
+        {@render result(remoteResult)}
+        <!-- disabled にすると、押したボタンからフォーカスが外れ、保存の後に Tab が文書の先頭からになる -->
         <button
-          disabled={saving}
-          onclick={() => save("remote", () => SettingsService.SaveRemote($state.snapshot(remote)), (r) => (remoteResult = r))}
+          class="primary"
+          aria-disabled={saving}
+          onclick={() =>
+            saving || save("remote", () => SettingsService.SaveRemote($state.snapshot(remote)), (r) => (remoteResult = r))}
         >
           接続情報を保存
         </button>
       </div>
-      {#if remoteResult?.status}<p class="status">{remoteResult.status}</p>{/if}
-      {#if remoteResult?.warning}<p class="error">{remoteResult.warning}</p>{/if}
-      {#if remoteResult?.error}<p class="error">{remoteResult.error}</p>{/if}
     </section>
 
     <section>
       <h2>この PC の名前</h2>
       {#if view.deviceError}<p class="error">{view.deviceError}</p>{/if}
-      <label>
-        名前
-        <input bind:value={deviceName} />
-      </label>
+      <fieldset disabled={saving}>
+        <label>
+          名前
+          <input bind:value={deviceName} />
+        </label>
+      </fieldset>
       <div class="actions">
+        {@render result(deviceResult)}
         <button
-          disabled={saving}
-          onclick={() => save("device", () => SettingsService.SaveDeviceName(deviceName), (r) => (deviceResult = r))}
+          class="primary"
+          aria-disabled={saving}
+          onclick={() => saving || save("device", () => SettingsService.SaveDeviceName(deviceName), (r) => (deviceResult = r))}
         >
           名前を保存
         </button>
       </div>
-      {#if deviceResult?.status}<p class="status">{deviceResult.status}</p>{/if}
-      {#if deviceResult?.error}<p class="error">{deviceResult.error}</p>{/if}
     </section>
   {/if}
 
@@ -146,46 +158,71 @@
   </section>
 </main>
 
+{#snippet result(r: SaveView | null)}
+  <div class="result" role="status">
+    {#if r?.status}<p class="hint">{r.status}</p>{/if}
+    {#if r?.warning}<p class="error">{r.warning}</p>{/if}
+    {#if r?.error}<p class="error">{r.error}</p>{/if}
+  </div>
+{/snippet}
+
 <style>
   main {
-    padding: 16px 24px 80px;
+    display: grid;
+    gap: var(--space-5);
     max-width: 640px;
+    margin: 0 auto;
+    padding: var(--space-5) var(--space-6);
   }
-  .top {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
+  .icon {
+    flex-shrink: 0;
+    width: 36px;
+    padding: 0;
   }
   section {
     display: grid;
-    gap: 10px;
-    margin-bottom: 24px;
-    padding: 12px 16px;
-    background: #fff;
-    border: 1px solid #e0e0e3;
-    border-radius: 8px;
+    gap: var(--space-3);
+    padding: var(--space-5);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-box);
+    box-shadow: var(--shadow-sm);
   }
   h2 {
     margin: 0;
-    font-size: 1.05em;
+    font-size: var(--text-md);
+  }
+  p {
+    margin: 0;
+  }
+  fieldset {
+    display: grid;
+    gap: var(--space-5);
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: none;
   }
   label {
     display: grid;
-    gap: 4px;
+    gap: var(--space-1);
+    min-width: 0;
   }
-  input {
-    padding: 4px 6px;
-  }
-  .status {
-    font-size: 0.875em;
-    color: #6e6e73;
-  }
-  .error {
-    color: #b3261e;
+  .hint {
+    font-size: var(--text-xs);
+    color: var(--color-muted);
   }
   .actions {
     display: flex;
-    justify-content: flex-end;
+    align-items: center;
+    gap: var(--space-3);
+  }
+  .result {
+    flex: 1;
+    min-width: 0;
+  }
+  .actions button {
+    flex-shrink: 0;
   }
   .log-path {
     margin: 0;

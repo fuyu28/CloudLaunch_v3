@@ -1,13 +1,13 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
 
-  let { start, end }: { start: Snippet; end: Snippet } = $props();
+  let { start, end }: { start: Snippet; end?: Snippet } = $props();
 </script>
 
 <!-- ページの上に固定する細いヘッダー。左に見出し、右に操作を置く -->
 <header>
   <div class="start">{@render start()}</div>
-  <div class="end">{@render end()}</div>
+  {#if end}<div class="end">{@render end()}</div>{/if}
 </header>
 
 <style>

@@ -12,6 +12,10 @@
       "Bash(mise run generate-gui-bindings:*)",
       "Bash(mise run fmt:*)",
       "Bash(mise run report-spec-ids:*)",
+      "Bash(mise run test-contract:*)",
+      "Bash(mise run start-versitygw:*)",
+      "Bash(mise run run-gui:*)",
+      "Bash(mise run show-jst:*)",
       "PowerShell(mise run test-e2e:*)",
       "PowerShell(mise run check:*)",
       "PowerShell(mise run lint:*)",
@@ -22,7 +26,11 @@
       "PowerShell(mise run build-gui-e2e:*)",
       "PowerShell(mise run generate-gui-bindings:*)",
       "PowerShell(mise run fmt:*)",
-      "PowerShell(mise run report-spec-ids:*)"
+      "PowerShell(mise run report-spec-ids:*)",
+      "PowerShell(mise run test-contract:*)",
+      "PowerShell(mise run start-versitygw:*)",
+      "PowerShell(mise run run-gui:*)",
+      "PowerShell(mise run show-jst:*)"
     ]
   }
 }
