@@ -115,6 +115,9 @@
     // 外さず、読み直せたときに選択を残す
     const ids = new Set(v.games.map((g) => g.id));
     selected = Object.fromEntries(Object.entries(selected).filter(([id, on]) => on && ids.has(id)));
+    // 取り込みの応答を待つ間は、入力の段階を変えない。一覧へ戻すと、待つ間に別のゲームを選べてしまい、届いた結果がそれを消すため。
+    // 消えたゲームは、取り込みの直前の読み直し（仕様書 8-N12）で取り込めなかったと返る
+    if (busy) return;
     const open = current?.id;
     chosen = chosen.filter((g) => ids.has(g.id));
     const i = chosen.findIndex((g) => g.id === open);
