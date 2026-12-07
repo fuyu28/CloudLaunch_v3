@@ -15,6 +15,9 @@ node = "26.13.1"
 description = "1Password の値を入れた .env を、.env.op から作る（PC に入れた op と、そのサインインが要る）"
 run = "op inject --force --in-file .env.op --out-file .env"
 
+# check-frontend が dist/ を作り直している途中に、lint・test が cloudlaunch-gui の go:embed で dist/ を読むと落ちる。
+# lint-windows・lint-linux・test は wait_for で、同じ実行に check-frontend があるときだけその終わりを待つ。
+# depends にすると、lint や test を単独で走らせるときにもフロントのビルドが走るため
 [tasks.check]
 description = "PR を出す前の確認を、CI と同じ組み合わせでまとめて行う（フォーマットの確認、両方の GOOS のリント、テスト、フロント）"
 depends = ["lint", "test", "check-frontend"]
@@ -33,18 +36,24 @@ depends = ["lint-windows", "lint-linux"]
 [tasks.lint-windows]
 hide = true
 env = { GOOS = "windows" }
+wait_for = ["check-frontend"]
 run = "golangci-lint run --allow-serial-runners ./..."
 
 # run は formatters の差分を報告しないので、fmt --diff で別に確かめる。結果は GOOS に依らないため、こちらでだけ行う
 [tasks.lint-linux]
 hide = true
 env = { GOOS = "linux" }
+wait_for = ["check-frontend"]
 run = ["golangci-lint run --allow-serial-runners ./...", "golangci-lint fmt --diff ./..."]
 
 # .env に契約テストの接続先があれば、objstore の契約テストもその接続先に対して走る
+# mise は usage の引数を ${usage_args} や Tera の arg() に単一引用符で包んで入れるが、Windows の mise はタスクを cmd で実行し、
+# cmd は単一引用符を外さない。引数を 1 つずつ二重引用符で包んで並べ、cmd でも sh でも 1 つの引数として go test に届くようにする
 [tasks.test]
 description = "Go のテストを -race で走らせる。引数はそのまま go test に渡す（例: mise run test -- ./internal/syncore -run TestPush）"
-run = 'go test -race {{arg(name="args", var=true, default="./...")}}'
+usage = 'arg "[args]" var=#true default="./..."'
+wait_for = ["check-frontend"]
+run = 'go test -race {% for a in usage.args %}"{{ a }}" {% endfor %}'
 
 # compose のプロジェクト名は既定でフォルダ名になり、worktree ごとに別のコンテナが同じポートを取り合うので、名前を固定する
 [tasks.start-versitygw]
