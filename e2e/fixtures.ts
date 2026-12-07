@@ -13,7 +13,7 @@ import { promisify } from "node:util";
 
 const execFileAsync = promisify(execFile);
 const root = path.resolve(import.meta.dirname, "..");
-const cliPath = path.join(root, "bin", "cloudlaunch-cli.exe");
+const cliPath = path.join(root, "bin", "e2e", "cloudlaunch-cli.exe");
 const guiPath = path.join(root, "bin", "e2e", "cloudlaunch-gui.exe");
 
 // 1x1 の PNG。metasync は画像を読んで寸法を確かめるので、ダミーでも正しい PNG にする
