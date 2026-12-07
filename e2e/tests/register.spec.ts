@@ -116,6 +116,15 @@ test("登録/登録するとモーダルが閉じてホームに戻り、足し�
   await expect(a.getByRole("dialog")).toBeHidden();
 });
 
+test("登録/最小の大きさの窓でも、「やめる」「登録」がスクロールせずに見える", async ({ pcA }) => {
+  const a = await pcA.launch();
+  // main.go の最小の大きさ（720×520）は窓の枠を含むので、枠を引いた表示の領域で確かめる
+  await a.setViewportSize({ width: 707, height: 484 });
+  await openRegister(a);
+  await expect(registerDialog(a).getByRole("button", { name: "やめる" })).toBeInViewport({ ratio: 1 });
+  await expect(registerDialog(a).getByRole("button", { name: "登録", exact: true })).toBeInViewport({ ratio: 1 });
+});
+
 test("登録/Esc で閉じて開き直すと、入力が残っている", async ({ pcA }) => {
   const a = await pcA.launch();
   await openRegister(a);
