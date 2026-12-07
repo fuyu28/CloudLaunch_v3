@@ -30,6 +30,8 @@ test("ホーム/転送中のカードは、バッジの位置に進み具合を�
   const dialog = a.getByRole("dialog");
   await dialog.getByRole("button", { name: "この PC" }).click({ timeout: remoteTimeout });
   await dialog.getByRole("button", { name: "アップロード", exact: true }).click();
+  // 確かめの段階にも「戻る」があるので、ダイアログが閉じてから詳細の「戻る」を押す
+  await expect(dialog).toBeHidden();
   await a.getByRole("button", { name: "戻る" }).click();
 
   const card = a.locator("button.card", { hasText: game.title });
