@@ -1,5 +1,6 @@
 <script lang="ts">
   // 登録・編集の中身。入れ物（モーダル）は呼ぶ側が持ち、onClose で外す。閉じると入力を下書きに残す
+  import CloudDownload from "@lucide/svelte/icons/cloud-download";
   import { onDestroy, onMount, tick, untrack } from "svelte";
   import { GameService } from "../bindings/github.com/fuyu28/CloudLaunch_v3/cmd/cloudlaunch-gui";
   import type {
@@ -250,22 +251,24 @@
   }
 </script>
 
-{#snippet fieldNote(field: CheckField)}
-  {@const c: FieldCheck | undefined = touched[field] ? check?.[field] : undefined}
-  <!-- 文がなくても 1 行分の場所を取る。検査の応答で文が出入りして、押している間にボタンがずれないため（#201） -->
+{#snippet fieldNote(field?: CheckField)}
+  {@const c: FieldCheck | undefined = field && touched[field] ? check?.[field] : undefined}
+  <!-- 文がなくても 1 行分の場所を取る。検査の応答で文が出入りして、押している間にボタンがずれないため（#201）。
+       この行が欄どうしの間隔を兼ねるので、検査のない欄にも置き、欄の間隔を揃える -->
   <span class="note error">{c?.error ?? ""}</span>
 {/snippet}
 
 {#if loadError}
   <p class="error">{loadError}</p>
-  <div class="actions"><button onclick={onClose}>閉じる</button></div>
+  <div class="modal-actions"><button onclick={onClose}>閉じる</button></div>
 {:else if !ready}
   <p class="hint">読み込み中…</p>
 {:else if !gameId}
+  <div class="modal-scroll">
   {#if !isEdit}
     <!-- 取り込みがページのままの間は、モーダルを閉じて（下書きは残す）取り込みのページへ移る -->
     <p class="switch">
-      <button class="ghost" disabled={busy} onclick={onImport}>リモートにあるゲームを取り込む</button>
+      <button class="ghost" disabled={busy} onclick={onImport}><CloudDownload size={16} />リモートにあるゲームを取り込む</button>
     </p>
   {/if}
   <fieldset disabled={busy}>
@@ -278,12 +281,14 @@
     <label>
       ブランド（任意）
       <input bind:value={form.brand} />
+      {@render fieldNote()}
     </label>
     {#if isEdit}
       <div class="field">
         セーブフォルダ
         <span class="readonly">{form.saveFolderPath}</span>
         <span class="hint">セーブフォルダは編集では変えられません</span>
+        {@render fieldNote()}
       </div>
     {:else}
       <label>
@@ -318,6 +323,7 @@
           <input type="checkbox" bind:checked={form.removeImage} />
           画像を外す
         </label>
+        {@render fieldNote()}
       </div>
     {/if}
     <label>
@@ -334,7 +340,8 @@
   </fieldset>
   {#if checkError}<p class="error">{checkError}</p>{/if}
   {#if error}<p class="error">{error}</p>{/if}
-  <div class="actions">
+  </div>
+  <div class="modal-actions">
     <button disabled={busy} onclick={cancel}>やめる</button>
     {#if isEdit}
       <button class="primary" disabled={busy} onclick={save}>{busy ? "保存中…" : "保存"}</button>
@@ -343,7 +350,7 @@
     {/if}
   </div>
 {:else}
-  <div class="after" bind:this={after}>
+  <div class="modal-scroll after" bind:this={after}>
     <p class="hint">登録しました</p>
     {#if warning}<p class="error">{warning}</p>{/if}
     {#if legacy}
@@ -351,22 +358,24 @@
       <!-- 閉じ方によらず、選んでいない分は取り込まない（仕様書 9-K1） -->
       <LegacyChooser {gameId} {legacy} onSkip={onClose} onLinked={showClose} />
     {/if}
-    {#if !choosingLegacy}
-      <div class="actions"><button bind:this={closeButton} onclick={onClose}>閉じる</button></div>
-    {/if}
   </div>
+  {#if !choosingLegacy}
+    <div class="modal-actions"><button bind:this={closeButton} onclick={onClose}>閉じる</button></div>
+  {/if}
 {/if}
 
 <style>
   .switch {
     margin: 0;
   }
+  /* 枠のないボタンの文字とアイコンの左端を、欄の左端に揃える */
   .switch button {
-    padding-inline: 0;
+    margin-left: calc(-1 * var(--space-3));
   }
+  /* 欄の下の 1 行分の予約（.note）が欄どうしの間隔を兼ねるので、gap は詰める */
   fieldset {
     display: grid;
-    gap: var(--space-3);
+    gap: var(--space-1);
     min-width: 0;
     margin: var(--space-3) 0 0;
     padding: 0;
@@ -409,12 +418,6 @@
     display: flex;
     align-items: center;
     gap: var(--space-2);
-  }
-  .actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: var(--space-2);
-    margin-top: var(--space-4);
   }
   .after {
     display: grid;

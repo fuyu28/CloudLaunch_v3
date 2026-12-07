@@ -22,6 +22,7 @@
 </script>
 
 <Modal title={view.title} {onClose}>
+  <div class="modal-scroll">
   <p class="situation">{view.situation}</p>
   {#if view.warning}<p class="error warning">{view.warning}</p>{/if}
   <div class="sides">
@@ -59,7 +60,8 @@
       </button>
     {/each}
   </div>
-  <div class="actions">
+  </div>
+  <div class="modal-actions">
     <!-- おすすめがない（競合・変更なし）ときは、Enter の押し直しで上書きが始まらないよう、やめるにフォーカスを当てる -->
     <!-- svelte-ignore a11y_autofocus -->
     <button autofocus={!view.sides.some((s) => s.recommended)} onclick={onClose}>やめる</button>
@@ -138,10 +140,5 @@
   }
   .detail {
     font-size: var(--text-xs);
-  }
-  .actions {
-    display: flex;
-    justify-content: flex-end;
-    margin-top: var(--space-5);
   }
 </style>
