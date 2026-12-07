@@ -1138,6 +1138,7 @@ export class SettingsView {
      */
     "remoteError": string;
     "deviceError": string;
+    "logPath": string;
 
     /** Creates a new SettingsView instance. */
     constructor($$source: Partial<SettingsView> = {}) {
@@ -1164,6 +1165,9 @@ export class SettingsView {
         }
         if (!("deviceError" in $$source)) {
             this["deviceError"] = "";
+        }
+        if (!("logPath" in $$source)) {
+            this["logPath"] = "";
         }
 
         Object.assign(this, $$source);

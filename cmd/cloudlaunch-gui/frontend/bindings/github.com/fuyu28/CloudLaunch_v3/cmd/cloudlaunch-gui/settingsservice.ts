@@ -15,6 +15,16 @@ export function Load(): $CancellablePromise<$models.SettingsView> {
     });
 }
 
+/**
+ * OpenLogs は、ログのフォルダを gui.log を選んだ状態で開く。開けたときは空を返す。Windows では、explorer が窓を開けなくても
+ * エラーを返さない。Wails が explorer の終了コードを見ないため。
+ */
+export function OpenLogs(): $CancellablePromise<$models.SaveView> {
+    return $Call.ByID(1563724247).then(($result: any) => {
+        return $$createType1($result);
+    });
+}
+
 export function SaveDeviceName(name: string): $CancellablePromise<$models.SaveView> {
     return $Call.ByID(2306191796, name).then(($result: any) => {
         return $$createType1($result);
