@@ -31,6 +31,10 @@ export function SaveDeviceName(name: string): $CancellablePromise<$models.SaveVi
     });
 }
 
+/**
+ * SaveRemote は、保存してコアを作り直した後に、新しい接続情報で R2 につながるかを確かめる。つながらなくても、保存した値は
+ * 残す。つながらない理由が、接続情報ではなくネットワークの一時的な不調でありうるため。
+ */
 export function SaveRemote(f: $models.RemoteForm): $CancellablePromise<$models.SaveView> {
     return $Call.ByID(1207464559, f).then(($result: any) => {
         return $$createType1($result);

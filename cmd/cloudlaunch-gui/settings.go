@@ -1,12 +1,15 @@
 // 設定画面（R2 の接続情報と deviceName、仕様書 3 章。ログのフォルダを開く操作）。保存したら、再起動せずにコアを作り直して
-// 差し替える。
+// 差し替え、接続情報なら R2 につながるかを確かめる。
 package main
 
 import (
 	"context"
 	"errors"
 	"log/slog"
+	"strings"
+	"time"
 
+	"github.com/fuyu28/CloudLaunch_v3/internal/objstore"
 	"github.com/fuyu28/CloudLaunch_v3/internal/settings"
 )
 
@@ -44,11 +47,16 @@ type RemoteForm struct {
 	SecretAccessKey string `json:"secretAccessKey"`
 }
 
-// SaveView は、保存の結果。どちらか一方だけが入る。
+// SaveView は、保存の結果。Status と Error はどちらか一方だけが入る。Warning は、保存はできたが手を打つ必要のあることで、
+// Status と一緒に入る。Error に入れると、設定画面が保存に失敗したと扱い、読み直しと保存の通知をしないため分ける。
 type SaveView struct {
-	Status string `json:"status"`
-	Error  string `json:"error"`
+	Status  string `json:"status"`
+	Error   string `json:"error"`
+	Warning string `json:"warning"`
 }
+
+// checkTimeout は、応答のないホストに向けたときに、SDK の再試行で保存の結果がいつまでも返らないようにする上限。
+const checkTimeout = 15 * time.Second
 
 func (v *SettingsService) Load(ctx context.Context) SettingsView {
 	view := SettingsView{LogPath: v.logPath}
@@ -67,12 +75,42 @@ func (v *SettingsService) Load(ctx context.Context) SettingsView {
 	return view
 }
 
+// SaveRemote は、保存してコアを作り直した後に、新しい接続情報で R2 につながるかを確かめる。つながらなくても、保存した値は
+// 残す。つながらない理由が、接続情報ではなくネットワークの一時的な不調でありうるため。
 func (v *SettingsService) SaveRemote(ctx context.Context, f RemoteForm) SaveView {
-	return v.save(ctx, func(ctx context.Context) error {
+	view, c := v.save(ctx, func(ctx context.Context) error {
 		return v.settings.SaveRemote(ctx, settings.RemoteInput{
 			Endpoint: f.Endpoint, Region: f.Region, Bucket: f.Bucket, AccessKeyID: f.AccessKeyID, SecretAccessKey: f.SecretAccessKey,
 		})
 	})
+	if c == nil || c.remote == nil {
+		return view
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), checkTimeout)
+	defer cancel()
+	if err := c.remote.Check(ctx); err != nil {
+		v.logger.Warn("remote check failed", "err", err)
+		view.Warning = "R2 につながりません: " + checkMessage(err, strings.TrimSpace(f.Bucket))
+		return view
+	}
+	view.Status += "。R2 につながりました"
+	return view
+}
+
+func checkMessage(err error, bucket string) string {
+	switch {
+	case errors.Is(err, objstore.ErrAccessDenied):
+		// 使えるバケットを限ったキーでは、R2 はないバケットにも 403 を返すので、バケット名の誤りもここに入る
+		return "アクセスキー ID・シークレットアクセスキー・バケット名のどれかが違うか、このキーにバケット「" + bucket + "」を読む権限がありません"
+	case errors.Is(err, objstore.ErrBucketNotFound):
+		return "バケット「" + bucket + "」がありません"
+	case errors.Is(err, objstore.ErrUnreachable):
+		return "エンドポイントに届きません。エンドポイントの URL とネットワークを確かめてください"
+	case errors.Is(err, context.DeadlineExceeded):
+		return "15 秒以内に応答がありませんでした"
+	default:
+		return err.Error()
+	}
 }
 
 // OpenLogs は、ログのフォルダを gui.log を選んだ状態で開く。開けたときは空を返す。Windows では、explorer が窓を開けなくても
@@ -85,31 +123,32 @@ func (v *SettingsService) OpenLogs() SaveView {
 }
 
 func (v *SettingsService) SaveDeviceName(ctx context.Context, name string) SaveView {
-	return v.save(ctx, func(ctx context.Context) error { return v.settings.SaveDeviceName(ctx, name) })
+	view, _ := v.save(ctx, func(ctx context.Context) error { return v.settings.SaveDeviceName(ctx, name) })
+	return view
 }
 
 // save は、終了の処理を始めた後か、確認中か転送中のゲームがあれば、何も書かずに拒否する。走っている操作のコアと表示が
-// 食い違わないようにするため。書けなければ、コアを差し替えない。
-func (v *SettingsService) save(ctx context.Context, write func(context.Context) error) SaveView {
+// 食い違わないようにするため。書けなければ、コアを差し替えない。保存できたときだけ、作り直したコアを返す。
+func (v *SettingsService) save(ctx context.Context, write func(context.Context) error) (SaveView, *cores) {
 	// 画面の再読み込みなどで呼び出しが取り消されても、書き込みとコアの作り直しを途中で止めない。止めると、取り消しのエラーが
 	// 同期の設定のエラーとして残り、保存し直すか再起動するまで確認できなくなる
 	ctx = context.WithoutCancel(ctx)
 	if refused := v.sync.beginReplace(); refused != "" {
-		return SaveView{Error: refused}
+		return SaveView{Error: refused}, nil
 	}
 	if err := write(ctx); err != nil {
 		v.sync.endReplace(nil, setupErrors{})
 		if errors.Is(err, settings.ErrInvalidSettings) {
-			return SaveView{Error: "入力を確かめてください: " + err.Error()}
+			return SaveView{Error: "入力を確かめてください: " + err.Error()}, nil
 		}
 		v.logger.Error("save settings failed", "err", err)
-		return SaveView{Error: "保存できませんでした: " + err.Error()}
+		return SaveView{Error: "保存できませんでした: " + err.Error()}, nil
 	}
 	c, setup := v.open(ctx)
 	v.sync.endReplace(&c, setup)
 	if !setup.ok() {
 		setup.log(v.logger)
-		return SaveView{Status: "保存しました。" + setupMessage(setup)}
+		return SaveView{Status: "保存しました。" + setupMessage(setup)}, &c
 	}
-	return SaveView{Status: "保存しました"}
+	return SaveView{Status: "保存しました"}, &c
 }

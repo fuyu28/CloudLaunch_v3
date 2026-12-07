@@ -54,7 +54,7 @@
         await load([section]).catch((e) => (r = { ...r, error: "保存した値を読み直せませんでした: " + String(e) }));
       }
     } catch (e) {
-      r = { status: "", error: String(e) };
+      r = { status: "", error: String(e), warning: "" };
     } finally {
       saving = false;
     }
@@ -115,6 +115,7 @@
         </button>
       </div>
       {#if remoteResult?.status}<p class="status">{remoteResult.status}</p>{/if}
+      {#if remoteResult?.warning}<p class="error">{remoteResult.warning}</p>{/if}
       {#if remoteResult?.error}<p class="error">{remoteResult.error}</p>{/if}
     </section>
 
