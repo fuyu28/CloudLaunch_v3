@@ -1,4 +1,5 @@
-// 設定画面（R2 の接続情報と deviceName、仕様書 3 章）。保存したら、再起動せずにコアを作り直して差し替える。
+// 設定画面（R2 の接続情報と deviceName、仕様書 3 章。ログのフォルダを開く操作）。保存したら、再起動せずにコアを作り直して
+// 差し替える。
 package main
 
 import (
@@ -14,6 +15,9 @@ type SettingsService struct {
 	sync     *SyncService
 	open     func(ctx context.Context) (cores, setupErrors)
 	logger   *slog.Logger
+	logPath  string
+	// selectFile は、Wails のアプリを作った後に入れる。サービスはアプリより先に作るため
+	selectFile func(path string) error
 }
 
 // SettingsView は、設定画面に出す値。シークレットは WebView に渡さず、保存してあるかだけを渡す。
@@ -28,6 +32,7 @@ type SettingsView struct {
 	// 欄は空のまま出す
 	RemoteError string `json:"remoteError"`
 	DeviceError string `json:"deviceError"`
+	LogPath     string `json:"logPath"`
 }
 
 // RemoteForm は、設定画面で入れた接続情報。SecretAccessKey が空なら、保存してある値を残す。
@@ -46,7 +51,7 @@ type SaveView struct {
 }
 
 func (v *SettingsService) Load(ctx context.Context) SettingsView {
-	var view SettingsView
+	view := SettingsView{LogPath: v.logPath}
 	if r, err := v.settings.SavedRemote(ctx); err != nil {
 		v.logger.Error("read settings failed", "err", err)
 		view.RemoteError = "保存した接続情報を読めませんでした。入れ直して保存してください: " + err.Error()
@@ -68,6 +73,15 @@ func (v *SettingsService) SaveRemote(ctx context.Context, f RemoteForm) SaveView
 			Endpoint: f.Endpoint, Region: f.Region, Bucket: f.Bucket, AccessKeyID: f.AccessKeyID, SecretAccessKey: f.SecretAccessKey,
 		})
 	})
+}
+
+// OpenLogs は、ログのフォルダを gui.log を選んだ状態で開く。開けたときは空を返す。Windows では、explorer が窓を開けなくても
+// エラーを返さない。Wails が explorer の終了コードを見ないため。
+func (v *SettingsService) OpenLogs() SaveView {
+	if err := v.selectFile(v.logPath); err != nil {
+		return SaveView{Error: "ログのフォルダを開けませんでした: " + err.Error()}
+	}
+	return SaveView{}
 }
 
 func (v *SettingsService) SaveDeviceName(ctx context.Context, name string) SaveView {

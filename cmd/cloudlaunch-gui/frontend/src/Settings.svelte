@@ -18,6 +18,20 @@
   let deviceResult = $state<SaveView | null>(null);
   let saving = $state(false);
   $effect(() => guardBack(() => saving));
+  let openingLogs = $state(false);
+  let logsError = $state("");
+
+  async function openLogs() {
+    openingLogs = true;
+    logsError = "";
+    try {
+      logsError = (await SettingsService.OpenLogs()).error;
+    } catch (e) {
+      logsError = String(e);
+    } finally {
+      openingLogs = false;
+    }
+  }
 
   // load は、入力欄のうち sections の欄だけを読んだ値に揃える。片方を保存した後に、もう片方の入力中の値を消さないため。
   // 読めなければ、そのエラーを投げる
@@ -137,6 +151,17 @@
       </div>
     </section>
   {/if}
+
+  <!-- 設定を読み込めなかったときこそログを見たいので、読み込みの成否によらず出す。開く操作は読み込みに頼らない -->
+  <section aria-labelledby="logs-heading">
+    <h2 id="logs-heading">ログ</h2>
+    {#if view}<p class="log-path">{view.logPath}</p>{/if}
+    <span class="hint">不具合を報告するときは、このファイルを添えてください</span>
+    <div class="actions">
+      <button disabled={openingLogs} onclick={openLogs}>ログのフォルダを開く</button>
+    </div>
+    {#if logsError}<p class="error">{logsError}</p>{/if}
+  </section>
 </main>
 
 {#snippet result(r: SaveView | null)}
@@ -203,5 +228,10 @@
   }
   .actions button {
     flex-shrink: 0;
+  }
+  .log-path {
+    margin: 0;
+    font-size: var(--text-sm);
+    overflow-wrap: anywhere;
   }
 </style>
