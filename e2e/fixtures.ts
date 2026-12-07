@@ -276,44 +276,32 @@ export async function makeGameFiles(pc: PC, game: string, saves: Record<string, 
   return { saveDir, exe };
 }
 
-// Games は、シナリオで作ったダミーのゲームを覚えておき、後片付けでリモートから消す。消すときは、最後にタイトルを
-// 変えた PC から消す。game delete --remote は、その PC の登録のタイトルを --confirm-title で確かめるため。
+// Games は、シナリオで作ったダミーのゲームを覚えておき、後片付けで e2e purge --game を使い、ゲームの tombstone まで
+// リモートから消す。e2e のバケットの PC はシナリオごとに捨てるので、削除を伝える相手がいない（docs/adr/2026-12-08_02-02_e2e-bucket-purge.md）
 export class Games {
-  private readonly games: { game: DummyGame; owner: PC }[] = [];
+  private readonly ids = new Set<string>();
   private readonly files = new Map<string, GameFiles>();
 
   async add(pc: PC, opts: { title: string; brand?: string; saves: Record<string, string> }): Promise<DummyGame> {
-    const files = await makeGameFiles(pc, String(this.games.length), opts.saves);
+    const files = await makeGameFiles(pc, String(this.ids.size), opts.saves);
     const brand = opts.brand === undefined ? [] : ["--brand", opts.brand];
     const out = await pc.cli("game", "add", "--title", opts.title, ...brand, "--save-dir", files.saveDir, "--exe", files.exe);
     const game = { id: out.split(/\r?\n/)[0].trim(), title: opts.title };
-    this.games.push({ game, owner: pc });
+    this.ids.add(game.id);
     this.files.set(`${pc.name}/${game.id}`, files);
     return game;
   }
 
-  // collectFromDb は、GUI を止めた後に PC の DB を読み、GUI で登録したゲームを後片付けの対象に足し、GUI で変えたタイトルを
-  // 写す。GUI は登録の直後の確認でメタ情報を上げるので、リモートから消す必要がある。シナリオの中で覚えると、途中で落ちたときに
-  // 覚える前のゲームがリモートに残るので、後片付けで DB から集める。ほかの PC から取り込んだゲームは、取り込み元の PC から消す
+  // collectFromDb は、GUI を止めた後に PC の DB を読み、GUI で登録したゲームを後片付けの対象に足す。GUI は登録の直後の確認で
+  // メタ情報を上げるので、リモートから消す必要がある。シナリオの中で覚えると、途中で落ちたときに覚える前のゲームがリモートに
+  // 残るので、後片付けで DB から集める
   collectFromDb(pc: PC): void {
     const file = path.join(pc.dataDir, "cloudlaunch.db");
     if (!existsSync(file)) return;
     const db = new DatabaseSync(file, { readOnly: true });
     try {
-      const rows = db
-        .prepare("SELECT g.id, g.title, l.remote_deleted_at IS NOT NULL AS deleted FROM games g JOIN game_locals l ON l.game_id = g.id")
-        .all() as { id: string; title: string; deleted: number }[];
-      for (const row of rows) {
-        const i = this.games.findIndex((g) => g.game.id === row.id);
-        // この PC がリモートで削除済みと記録したゲームは、game delete --remote が拒むので、覚えていても外す
-        if (row.deleted) {
-          if (i >= 0 && this.games[i].owner === pc) this.games.splice(i, 1);
-        } else if (i < 0) {
-          this.games.push({ game: { id: row.id, title: row.title }, owner: pc });
-        } else if (this.games[i].owner === pc) {
-          this.games[i].game.title = row.title;
-        }
-      }
+      const rows = db.prepare("SELECT g.id FROM games g JOIN game_locals l ON l.game_id = g.id").all() as { id: string }[];
+      for (const row of rows) this.ids.add(row.id);
     } finally {
       db.close();
     }
@@ -334,8 +322,6 @@ export class Games {
   async rename(pc: PC, game: DummyGame, title: string): Promise<void> {
     await pc.cli("game", "edit", "--game", game.id, "--title", title);
     game.title = title;
-    const entry = this.games.find((g) => g.game.id === game.id);
-    if (entry) entry.owner = pc;
   }
 
   async setImage(pc: PC, game: DummyGame): Promise<void> {
@@ -351,12 +337,11 @@ export class Games {
   }
 
   // 消せなかったゲームがあれば、全部を試してからまとめてエラーにする。テストが通っても、後片付けの失敗として落とす
-  async removeAll(): Promise<void> {
+  // e2e purge はどの PC からでも同じように消せるので、渡された PC の接続情報で消す
+  async removeAll(pc: PC): Promise<void> {
     const errors: string[] = [];
-    for (const { game, owner } of this.games) {
-      await owner
-        .cli("game", "delete", "--game", game.id, "--remote", "--confirm-title", game.title)
-        .catch((e) => errors.push(`${game.id}（${game.title}）: ${e}`));
+    for (const id of this.ids) {
+      await pc.cli("e2e", "purge", "--game", id).catch((e) => errors.push(`${id}: ${e}`));
     }
     if (errors.length > 0) throw new Error(`リモートからダミーのゲームを消せませんでした:\n${errors.join("\n")}`);
   }
@@ -393,7 +378,7 @@ export const test = base.extend<Fixtures>({
         errors.push(new Error(`PC ${pc.name} の後片付けの準備（止める・DB から集める）に失敗しました: ${e}`));
       }
     }
-    await games.removeAll().catch((e) => errors.push(e));
+    await games.removeAll(pcA).catch((e) => errors.push(e));
     if (errors.length > 0) throw new AggregateError(errors, errors.map(String).join("\n"));
   },
 });
