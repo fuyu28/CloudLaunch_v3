@@ -128,6 +128,14 @@ run = [
   "node node_modules/@playwright/test/cli.js test",
 ]
 
+# 同時に走っているシナリオのゲームも消すので、test-e2e からは呼ばず、ほかにシナリオが走っていないときに手で走らせる。
+# 処理は e2e/purge.ts に置く。シナリオと接続先の確かめを共有し、cmd と sh の両方の書き方に合わせずに済むため
+[tasks.clean-e2e-bucket]
+description = "e2e のバケット（.env の CLOUDLAUNCH_E2E_*）の games/ を、ゲームの tombstone も含めてすべて消す。ほかにシナリオが走っていないときだけ使う"
+depends = ["build-cli-e2e"]
+dir = "e2e"
+run = "node purge.ts"
+
 # Windows の mise は cmd で実行し、/ で始まる部分をオプションとして読むので、パスを分ける
 [tasks.run-gui]
 description = "GUI をビルドして起動する"
