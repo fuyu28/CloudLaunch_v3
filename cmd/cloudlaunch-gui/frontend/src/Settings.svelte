@@ -52,14 +52,12 @@
 
 <PageHeader>
   {#snippet start()}
-    <!-- 保存中に戻ると、保存で捨てられる途中の plan のダイアログを詳細の「同期…」で開けるので、終わるまで待たせる。
-         disabled にすると押した後にフォーカスが外れるので、aria-disabled にする -->
+    <!-- 保存中に戻ると、保存で捨てられる途中の plan のダイアログを詳細の「同期…」で開けるので、終わるまで待たせる -->
     <button class="ghost icon" aria-label="戻る" aria-disabled={saving} onclick={() => saving || back()}>
       <ArrowLeft size={20} />
     </button>
     <h1>設定</h1>
   {/snippet}
-  {#snippet end()}{/snippet}
 </PageHeader>
 
 <main>
@@ -71,27 +69,24 @@
     <section>
       <h2>R2 の接続情報</h2>
       {#if view.remoteError}<p class="error">{view.remoteError}</p>{/if}
-      <div class="fields">
+      <!-- 保存の後に読み直した値で欄を置き換えるので、保存中に打った値が黙って消えないよう、欄を止める -->
+      <fieldset disabled={saving}>
         <label>
           エンドポイント
           <input bind:value={remote.endpoint} placeholder="https://<アカウント ID>.r2.cloudflarestorage.com" />
-          <span class="note"></span>
         </label>
         <label>
           バケット
           <input bind:value={remote.bucket} />
-          <span class="note"></span>
         </label>
         <label>
           Region
           <input bind:value={remote.region} placeholder="auto" />
           <span class="hint">通常は空（auto）のままでかまいません</span>
-          <span class="note"></span>
         </label>
         <label>
           アクセスキー ID
           <input bind:value={remote.accessKeyId} autocomplete="off" />
-          <span class="note"></span>
         </label>
         <label>
           シークレットアクセスキー
@@ -104,15 +99,16 @@
           {#if view.secretSaved}
             <span class="hint">アクセスキー ID を変えるときは、シークレットも入れてください</span>
           {/if}
-          <span class="note"></span>
         </label>
-      </div>
+      </fieldset>
       <div class="actions">
         {@render result(remoteResult)}
+        <!-- disabled にすると、押したボタンからフォーカスが外れ、保存の後に Tab が文書の先頭からになる -->
         <button
           class="primary"
-          disabled={saving}
-          onclick={() => save("remote", () => SettingsService.SaveRemote($state.snapshot(remote)), (r) => (remoteResult = r))}
+          aria-disabled={saving}
+          onclick={() =>
+            saving || save("remote", () => SettingsService.SaveRemote($state.snapshot(remote)), (r) => (remoteResult = r))}
         >
           接続情報を保存
         </button>
@@ -122,20 +118,19 @@
     <section>
       <h2>この PC の名前（deviceName）</h2>
       {#if view.deviceError}<p class="error">{view.deviceError}</p>{/if}
-      <div class="fields">
+      <fieldset disabled={saving}>
         <label>
           deviceName
           <input bind:value={deviceName} />
           <span class="hint">確認ダイアログで、どの PC が保存したセーブかを表すのに使います</span>
-          <span class="note"></span>
         </label>
-      </div>
+      </fieldset>
       <div class="actions">
         {@render result(deviceResult)}
         <button
           class="primary"
-          disabled={saving}
-          onclick={() => save("device", () => SettingsService.SaveDeviceName(deviceName), (r) => (deviceResult = r))}
+          aria-disabled={saving}
+          onclick={() => saving || save("device", () => SettingsService.SaveDeviceName(deviceName), (r) => (deviceResult = r))}
         >
           deviceName を保存
         </button>
@@ -145,7 +140,7 @@
 </main>
 
 {#snippet result(r: SaveView | null)}
-  <div class="result">
+  <div class="result" role="status">
     {#if r?.status}<p class="hint">{r.status}</p>{/if}
     {#if r?.error}<p class="error">{r.error}</p>{/if}
   </div>
@@ -180,10 +175,13 @@
   p {
     margin: 0;
   }
-  /* 欄の下の 1 行分の予約（.note）が欄どうしの間隔を兼ねるので、gap は詰める。登録のフォームと揃える */
-  .fields {
+  fieldset {
     display: grid;
-    gap: var(--space-1);
+    gap: var(--space-5);
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: none;
   }
   label {
     display: grid;
@@ -193,10 +191,6 @@
   .hint {
     font-size: var(--text-xs);
     color: var(--color-muted);
-  }
-  .note {
-    min-height: 1lh;
-    font-size: var(--text-xs);
   }
   .actions {
     display: flex;
