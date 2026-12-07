@@ -13,6 +13,8 @@ import (
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
+	"github.com/aws/smithy-go"
+	smithyhttp "github.com/aws/smithy-go/transport/http"
 )
 
 type Config struct {
@@ -62,8 +64,36 @@ var (
 	ErrUnreachable = errors.New("objstore: endpoint unreachable")
 )
 
+// Check は、同期が最初に読む games/ の一覧を 1 回の要求で読み、つながるかを確かめる。リモートには何も書かない。
+// ctx の取り消しと時間切れは、センチネルで包まずに返す。
 func (s *S3) Check(ctx context.Context) error {
-	return nil
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	_, err := s.client.ListObjectsV2(ctx, &s3.ListObjectsV2Input{
+		Bucket: &s.bucket, Prefix: aws.String("games/"), MaxKeys: aws.Int32(1),
+	})
+	if err == nil {
+		return nil
+	}
+	if ctx.Err() != nil {
+		return fmt.Errorf("check: %w", err)
+	}
+	var apiErr smithy.APIError
+	if errors.As(err, &apiErr) && apiErr.ErrorCode() == "NoSuchBucket" {
+		return fmt.Errorf("check: %w: %w", ErrBucketNotFound, err)
+	}
+	// 応答がないときも SDK は ResponseError で包み、状態コードを 0 にする
+	var respErr *smithyhttp.ResponseError
+	if errors.As(err, &respErr) {
+		switch respErr.HTTPStatusCode() {
+		case 401, 403:
+			return fmt.Errorf("check: %w: %w", ErrAccessDenied, err)
+		case 0:
+			return fmt.Errorf("check: %w: %w", ErrUnreachable, err)
+		}
+	}
+	return fmt.Errorf("check: %w", err)
 }
 
 // Get はキーがなければ fs.ErrNotExist で包んだエラーを返す。
