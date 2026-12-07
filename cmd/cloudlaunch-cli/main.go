@@ -24,6 +24,7 @@ import (
 	"github.com/fuyu28/CloudLaunch_v3/internal/settings"
 	"github.com/fuyu28/CloudLaunch_v3/internal/store"
 	"github.com/fuyu28/CloudLaunch_v3/internal/syncore"
+	"github.com/fuyu28/CloudLaunch_v3/internal/uuidv7"
 )
 
 const usage = `usage:
@@ -1093,8 +1094,10 @@ func resolveGameID(id string) (string, error) {
 		}
 		return u.String(), nil
 	}
+	// 大文字などの書き方の揺れは uuid.Parse で正規の形に直し、variant まで uuidv7.Valid で確かめる。版だけを見ると、
+	// ほかの PC が 8-N6 で除くゲーム ID を登録できてしまう
 	u, err := uuid.Parse(id)
-	if err != nil || u.Version() != 7 {
+	if err != nil || !uuidv7.Valid(u.String()) {
 		return "", fmt.Errorf("--id must be a UUIDv7: %q", id)
 	}
 	return u.String(), nil

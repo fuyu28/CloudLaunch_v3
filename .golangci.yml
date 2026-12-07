@@ -17,8 +17,8 @@ linters:
       skip-regexp: "^$"
   exclusions:
     rules:
-      # 公開 API 経由のテストを強制するのはコアだけ。store・platform は SQL や OS の細部を内部から確かめる
-      - path-except: ^internal/(syncore|metasync|legacy|settings)/
+      # 公開 API 経由のテストを強制するのはコアと、コアが共有する uuidv7 だけ。store・platform は SQL や OS の細部を内部から確かめる
+      - path-except: ^internal/(syncore|metasync|legacy|settings|uuidv7)/
         linters:
           - testpackage
 

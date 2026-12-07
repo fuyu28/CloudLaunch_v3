@@ -78,8 +78,8 @@ e2e/                   GUI の実機のシナリオ（Playwright Test）。e2e �
 
 ### 方針
 
-- syncore・metasync・gamesync・legacy・settings は TDD で書く。UI・Wails の配線・CLI の配線にはテストを書かない
-- syncore・metasync・gamesync・legacy・settings のテストは外部のテストパッケージ（`package syncore_test`）に置き、公開 API 経由で書く。golangci-lint の `testpackage` で検査する
+- syncore・metasync・gamesync・legacy・settings・uuidv7 は TDD で書く。UI・Wails の配線・CLI の配線にはテストを書かない
+- syncore・metasync・gamesync・legacy・settings・uuidv7 のテストは外部のテストパッケージ（`package syncore_test`）に置き、公開 API 経由で書く。golangci-lint の `testpackage` で検査する
 - サブパッケージに切り出した部分は、それ自身の公開 API でテストしてよい
 - テストはテーブル駆動で書き、`t.Run` のケース名を日本語にする
   - 仕様書の ID に当たるケースは「{ID} {項目}」にする（例: `4-D5 base なし・local あり・remote あり（local と異なる） → 競合`）。1 つのケースには、主に検査する ID を 1 つだけ書く
