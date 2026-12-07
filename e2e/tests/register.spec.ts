@@ -21,6 +21,9 @@ async function fillForm(page: Page, pc: PC, key: string, title: string, saves: R
   await dialog.getByRole("textbox", { name: "実行ファイル" }).fill(files.exe);
 }
 
+// GUI で登録するシナリオは、使わなくても games を受け取る。登録の直後の確認でメタ情報が上がるので、games の後片付けが
+// PC の DB から登録したゲームを集めて、リモートから消す
+
 // importLegacyExport は、title の旧ゲームと、そのプレイ履歴 1 件を持つ旧版のエクスポートを読み込む
 async function importLegacyExport(pc: PC, title: string) {
   const file = path.join(pc.dir, "cloudlaunch_export_e2e.json");
@@ -54,7 +57,7 @@ test("登録の画面/実行ファイルの欄にいたまま「登録」を押�
 
   await dialog.getByRole("button", { name: "登録", exact: true }).click();
   await expect(dialog).toBeHidden();
-  await games.trackRegistered(pcA, a, title);
+  await expect(a.locator("button.card", { hasText: title })).toBeVisible();
 });
 
 test("登録の画面/エラーの出ている実行ファイルの欄を直し、欄にいたまま人の速さで「登録」を押すと、1 回目で登録できてモーダルが閉じる", async ({
@@ -86,7 +89,7 @@ test("登録の画面/エラーの出ている実行ファイルの欄を直し�
   await a.waitForTimeout(150);
   await a.mouse.up();
   await expect(dialog).toBeHidden();
-  await games.trackRegistered(pcA, a, title);
+  await expect(a.locator("button.card", { hasText: title })).toBeVisible();
 });
 
 test("登録/登録するとモーダルが閉じてホームに戻り、足したカードに判定のバッジが出る", async ({ pcA, games }) => {
@@ -102,7 +105,6 @@ test("登録/登録するとモーダルが閉じてホームに戻り、足し�
   // 登録の直後にそのゲームだけを確かめ、ダイアログは開かない
   await expect(card.locator(".badge")).toHaveText("アップロード", { timeout: remoteTimeout });
   await expect(a.getByRole("dialog")).toBeHidden();
-  await games.trackRegistered(pcA, a, title);
 });
 
 test("登録/Esc で閉じて開き直すと、入力が残っている", async ({ pcA }) => {
@@ -150,9 +152,6 @@ test("登録/旧版の履歴を選ぶ段階で閉じると、取り込まずに�
   await expect(registerDialog(a)).toBeHidden();
 
   await expect(a.locator("button.card", { hasText: title })).toHaveCount(2);
-  await games.trackRegistered(pcA, a, title, 0);
-  await a.getByRole("button", { name: "戻る" }).click();
-  await games.trackRegistered(pcA, a, title, 1);
 });
 
 test("登録/「リモートにあるゲームを取り込む」で、取り込みのページへ移る", async ({ pcA }) => {

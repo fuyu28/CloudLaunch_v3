@@ -1,9 +1,11 @@
 // シナリオの準備と後片付け。一時フォルダに 2 つのデータの置き場所（PC A と PC B）を作ってシナリオ専用の R2 のバケットにつなぎ、
 // e2e のビルドの GUI を起動して CDP で操作する。後片付けは、シナリオが落ちても Playwright が走らせる。
-import { test as base, chromium, expect, type Browser, type Page, type TestInfo } from "@playwright/test";
+import { test as base, chromium, type Browser, type Page, type TestInfo } from "@playwright/test";
 import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
 import { createServer } from "node:net";
+import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -289,20 +291,22 @@ export class Games {
     return game;
   }
 
-  // trackRegistered は、GUI で登録したゲームを後片付けの対象に入れる。GUI は登録の直後の確認でメタ情報を上げるので、リモート
-  // から消す必要がある。gameId は画面に出ないので、カードから詳細を開き、URL から読む。確認が終わる前に GUI を止めると、
-  // 後片付けの後に上がることはないが、確認の途中の書き込みと削除が重ならないよう、カードの判定が出るのを待ってから開く
-  // 同じタイトルのカードが複数あるときは、nth で選ぶ
-  async trackRegistered(pc: PC, page: Page, title: string, nth = 0): Promise<DummyGame> {
-    const card = page.locator("button.card", { hasText: title }).nth(nth);
-    await expect(card.locator(".badge")).toHaveText(/.+/, { timeout: remoteTimeout });
-    await card.click();
-    await page.getByRole("heading", { name: title }).waitFor();
-    const id = /#\/game\/([^/?]+)/.exec(page.url())?.[1];
-    if (!id) throw new Error(`詳細の URL から gameId を読めません: ${page.url()}`);
-    const game = { id: decodeURIComponent(id), title };
-    this.games.push({ game, owner: pc });
-    return game;
+  // collectFromDb は、GUI を止めた後に PC の DB を読み、GUI で登録したゲームを後片付けの対象に足し、GUI で変えたタイトルを
+  // 写す。GUI は登録の直後の確認でメタ情報を上げるので、リモートから消す必要がある。シナリオの中で覚えると、途中で落ちたときに
+  // 覚える前のゲームがリモートに残るので、後片付けで DB から集める。ほかの PC から取り込んだゲームは、取り込み元の PC から消す
+  collectFromDb(pc: PC): void {
+    const file = path.join(pc.dataDir, "cloudlaunch.db");
+    if (!existsSync(file)) return;
+    const db = new DatabaseSync(file, { readOnly: true });
+    try {
+      for (const row of db.prepare("SELECT id, title FROM games").all() as { id: string; title: string }[]) {
+        const entry = this.games.find((g) => g.game.id === row.id);
+        if (!entry) this.games.push({ game: { id: row.id, title: row.title }, owner: pc });
+        else if (entry.owner === pc) entry.game.title = row.title;
+      }
+    } finally {
+      db.close();
+    }
   }
 
   // prepareImport は、取り込むときに入れる空のセーブフォルダとダミーの exe を、取り込む PC に作る
@@ -371,12 +375,13 @@ export const test = base.extend<Fixtures>({
     for (const pc of [pcA, pcB]) {
       await pc.stopClis();
       await pc.closeGuis(testInfo);
+      games.collectFromDb(pc);
     }
     await games.removeAll();
   },
 });
 
-export { expect };
+export { expect } from "@playwright/test";
 
 // openGame は起動の直後にも呼ぶので、一覧の最初の読み込み（DB を開くところから）を、画面の待ちより長く待つ
 export async function openGame(page: Page, title: string): Promise<void> {

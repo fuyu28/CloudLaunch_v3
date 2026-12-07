@@ -43,8 +43,6 @@ test("編集/保存すると閉じて、詳細に変えた内容が出る", asyn
   await editDialog(a).getByRole("textbox", { name: "タイトル" }).fill("E2E 保存した後");
   await editDialog(a).getByRole("textbox", { name: "ブランド（任意）" }).fill("E2E 変えたブランド");
   await editDialog(a).getByRole("button", { name: "保存", exact: true }).click();
-  // 後片付けの game delete --remote は、この PC の登録のタイトルで確かめる
-  game.title = "E2E 保存した後";
 
   await expect(editDialog(a)).toBeHidden();
   await expect(a.getByRole("heading", { name: "E2E 保存した後" })).toBeVisible();
