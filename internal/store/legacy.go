@@ -93,7 +93,7 @@ func (s *Store) LinkLegacySessions(ctx context.Context, legacyGameID, gameID str
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	// 旧履歴がなければ INSERT は外部キーに当たらず、登録していない gameId が 0 件として通るので、先に確かめる
+	// 旧履歴がなければ INSERT は外部キーに当たらず、登録していない gameId が 0 件として通る
 	if err := checkRegistered(ctx, tx, gameID); err != nil {
 		return legacy.LinkResult{}, err
 	}
