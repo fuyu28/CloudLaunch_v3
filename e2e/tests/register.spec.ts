@@ -22,7 +22,15 @@ async function fillForm(page: Page, pc: PC, key: string, title: string, saves: R
 }
 
 // GUI で登録するシナリオは、使わなくても games を受け取る。登録の直後の確認でメタ情報が上がるので、games の後片付けが
-// PC の DB から登録したゲームを集めて、リモートから消す
+// PC の DB から登録したゲームを集めて、リモートから消す。確認がリモートへ書いている途中で後片付けが GUI を止めないよう、
+// 最後に waitChecked で、足したカードに判定が出るまで待つ
+async function waitChecked(page: Page, title: string, count = 1) {
+  const cards = page.locator("button.card", { hasText: title });
+  await expect(cards).toHaveCount(count);
+  for (let i = 0; i < count; i++) {
+    await expect(cards.nth(i).locator(".badge")).toHaveText(/.+/, { timeout: remoteTimeout });
+  }
+}
 
 // importLegacyExport は、title の旧ゲームと、そのプレイ履歴 1 件を持つ旧版のエクスポートを読み込む
 async function importLegacyExport(pc: PC, title: string) {
@@ -57,7 +65,7 @@ test("登録の画面/実行ファイルの欄にいたまま「登録」を押�
 
   await dialog.getByRole("button", { name: "登録", exact: true }).click();
   await expect(dialog).toBeHidden();
-  await expect(a.locator("button.card", { hasText: title })).toBeVisible();
+  await waitChecked(a, title);
 });
 
 test("登録の画面/エラーの出ている実行ファイルの欄を直し、欄にいたまま人の速さで「登録」を押すと、1 回目で登録できてモーダルが閉じる", async ({
@@ -89,7 +97,7 @@ test("登録の画面/エラーの出ている実行ファイルの欄を直し�
   await a.waitForTimeout(150);
   await a.mouse.up();
   await expect(dialog).toBeHidden();
-  await expect(a.locator("button.card", { hasText: title })).toBeVisible();
+  await waitChecked(a, title);
 });
 
 test("登録/登録するとモーダルが閉じてホームに戻り、足したカードに判定のバッジが出る", async ({ pcA, games }) => {
@@ -151,7 +159,7 @@ test("登録/旧版の履歴を選ぶ段階で閉じると、取り込まずに�
   await a.keyboard.press("Escape");
   await expect(registerDialog(a)).toBeHidden();
 
-  await expect(a.locator("button.card", { hasText: title })).toHaveCount(2);
+  await waitChecked(a, title, 2);
 });
 
 test("登録/「リモートにあるゲームを取り込む」で、取り込みのページへ移る", async ({ pcA }) => {

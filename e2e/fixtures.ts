@@ -299,7 +299,11 @@ export class Games {
     if (!existsSync(file)) return;
     const db = new DatabaseSync(file, { readOnly: true });
     try {
-      for (const row of db.prepare("SELECT id, title FROM games").all() as { id: string; title: string }[]) {
+      // リモートで削除済みのゲームは、game delete --remote が拒むので外す
+      const rows = db
+        .prepare("SELECT g.id, g.title FROM games g JOIN game_locals l ON l.game_id = g.id WHERE l.remote_deleted_at IS NULL")
+        .all() as { id: string; title: string }[];
+      for (const row of rows) {
         const entry = this.games.find((g) => g.game.id === row.id);
         if (!entry) this.games.push({ game: { id: row.id, title: row.title }, owner: pc });
         else if (entry.owner === pc) entry.game.title = row.title;
@@ -372,12 +376,19 @@ export const test = base.extend<Fixtures>({
   games: async ({ pcA, pcB }, use, testInfo) => {
     const games = new Games();
     await use(games);
+    // DB を読めなくても、集められた分と games.add の分は消すよう、エラーは消した後に投げる
+    const errors: unknown[] = [];
     for (const pc of [pcA, pcB]) {
       await pc.stopClis();
       await pc.closeGuis(testInfo);
-      games.collectFromDb(pc);
+      try {
+        games.collectFromDb(pc);
+      } catch (e) {
+        errors.push(new Error(`PC ${pc.name} の DB から登録したゲームを集められませんでした: ${e}`));
+      }
     }
-    await games.removeAll();
+    await games.removeAll().catch((e) => errors.push(e));
+    if (errors.length > 0) throw new AggregateError(errors, errors.map(String).join("\n"));
   },
 });
 
