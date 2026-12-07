@@ -21,7 +21,8 @@
   let note = $derived(app.backupNotes[gameId]);
   let checking = $derived(app.isChecking(gameId));
   let playing = $derived(app.isPlaying(gameId));
-  let busy = $derived(!!app.checking[gameId] || !!transfer || playing);
+  // 起動の応答を待つ間は、Go がすでにプレイ中として確認と転送を断るので、同期の操作も押せなくする
+  let busy = $derived(!!app.checking[gameId] || !!transfer || playing || !!app.launching[gameId]);
   // 起動は、全ゲームの確認を待っている間も受け付けない。Go がその確認を打ち切らずに断るため
   let launchBusy = $derived(checking || !!transfer || playing || !!app.launching[gameId]);
   let launchError = $derived(app.launchErrors[gameId]);
@@ -85,11 +86,12 @@
         {#if game.brand}<div class="brand">{game.brand}</div>{/if}
 
         <div class="buttons">
-          <!-- 全ゲームの確認を待っている間も押せる。押すと、その確認を打ち切って確かめ直す。確認中・転送中は disabled に
-               せず aria-disabled にする。disabled にするとフォーカスが外れ、閉じたダイアログからフォーカスを戻す先がなくなるため -->
+          <!-- 押せない間も disabled にせず aria-disabled にする。disabled にするとフォーカスが外れ、閉じたダイアログから
+               フォーカスを戻す先がなくなるため -->
           <button class="primary" aria-disabled={launchBusy} onclick={() => !launchBusy && app.launch(game.id)}>
             <Play size={16} />起動
           </button>
+          <!-- 「同期…」と「確かめ直す」は、全ゲームの確認を待っている間も押せる。押すと、その確認を打ち切って確かめ直す -->
           <button aria-disabled={busy} onclick={() => !busy && app.sync(game.id, game.title)}>同期…</button>
           <button class="icon" aria-label="確かめ直す" aria-disabled={busy} onclick={() => !busy && app.check(game.id, game.title)}>
             <RefreshCw size={16} />

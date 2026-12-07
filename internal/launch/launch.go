@@ -20,7 +20,6 @@ const (
 var (
 	// ErrGameRunning は、起動の操作をした時点でゲームが実行中だったことを表す（8-P2）。
 	ErrGameRunning = errors.New("game is already running")
-	// ErrExeNotFound は、登録した実行ファイルが見つからないことを表す。
 	ErrExeNotFound = errors.New("game executable not found")
 )
 

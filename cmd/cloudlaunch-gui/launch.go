@@ -11,7 +11,6 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 
 	"github.com/fuyu28/CloudLaunch_v3/internal/launch"
-	"github.com/fuyu28/CloudLaunch_v3/internal/metasync"
 	"github.com/fuyu28/CloudLaunch_v3/internal/syncore"
 )
 
@@ -40,7 +39,6 @@ type LaunchView struct {
 
 type launchGameReader interface {
 	GameLocal(ctx context.Context, gameID string) (syncore.GameLocal, error)
-	GameInfo(ctx context.Context, gameID string) (metasync.GameInfo, error)
 }
 
 type LaunchService struct {
@@ -56,7 +54,7 @@ type LaunchService struct {
 	// stop は、終了のときに待機を打ち切る。打ち切った待機は、終了を通知しない（仕様書 8-P7）
 	ctx  context.Context
 	stop context.CancelFunc
-	// waits は、起動の操作と待機。終了のときに、終わるのを待つ
+	// waits は、起動のための DB の読み込みと待機。終了のときに、終わるのを待つ
 	waits sync.WaitGroup
 }
 
@@ -84,41 +82,35 @@ func (l *LaunchService) Playing() []PlayingGame {
 
 // Launch は、起動できたら、終了を待たずに戻る。終了は別の goroutine で待ち、プレイ中の一覧から外してイベントで知らせる。
 func (l *LaunchService) Launch(ctx context.Context, gameID string) LaunchView {
-	l.mu.Lock()
-	if l.closed {
-		l.mu.Unlock()
-		return LaunchView{Error: "終了しているところです"}
-	}
-	l.waits.Add(1)
-	l.mu.Unlock()
-
-	local, err := l.games.GameLocal(ctx, gameID)
-	if err != nil {
-		l.waits.Done()
-		l.logger.Error("read game local failed", "gameId", gameID, "err", err)
-		return LaunchView{Error: "ゲームの設定を読めませんでした: " + err.Error()}
-	}
-	title := "このゲーム"
-	if g, err := l.games.GameInfo(ctx, gameID); err != nil {
-		l.logger.Warn("read game title failed", "gameId", gameID, "err", err)
-	} else {
-		title = g.Title
-	}
-
-	// プレイ中の印は、実行中の確認と起動の前に付ける。起動の途中に確認や転送を始めさせないため
-	if refused := l.sync.beginPlay(gameID); refused != "" {
-		l.waits.Done()
+	local, title, refused := l.readGame(ctx, gameID)
+	if refused != "" {
 		return LaunchView{Error: refused}
 	}
-	l.add(PlayingGame{GameID: gameID, Title: title})
+	// SyncService のプレイ中の印は、実行中の確認と起動の前に付ける。起動の途中に確認や転送を始めさせないため。画面に知らせる
+	// プレイ中の一覧には、起動できてから足す。実行中で断ったときや、UAC の確認を取りやめたときに、プレイ中と出さないため
+	if refused := l.sync.beginPlay(gameID); refused != "" {
+		return LaunchView{Error: refused}
+	}
+	// Start は UAC の確認の間も戻らないので、終了のときに待つ waits に数えない。数えると、確認を出したままアプリを閉じたときに、
+	// 終了の処理が確認に答えるまで止まる
 	p, err := l.launcher.Start(local.ExePath)
 	if err != nil {
-		l.finish(gameID)
-		l.waits.Done()
+		l.sync.endPlay(gameID)
 		l.logger.Error("launch failed", "gameId", gameID, "err", err)
 		return explainLaunchError(err)
 	}
 	l.logger.Info("game launched", "gameId", gameID, "exePath", local.ExePath)
+
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.closed {
+		// 起動の途中にアプリを閉じ始めたので、待たない（8-P7）
+		l.sync.endPlay(gameID)
+		return LaunchView{}
+	}
+	l.waits.Add(1)
+	l.playing = append(l.playing, PlayingGame{GameID: gameID, Title: title})
+	l.emitLocked()
 	go func() {
 		defer l.waits.Done()
 		defer l.finish(gameID)
@@ -132,13 +124,27 @@ func (l *LaunchService) Launch(ctx context.Context, gameID string) LaunchView {
 	return LaunchView{}
 }
 
-func (l *LaunchService) add(g PlayingGame) {
+// readGame は、DB を閉じた後に読まないよう、読む間だけ終了の処理を待たせる。
+func (l *LaunchService) readGame(ctx context.Context, gameID string) (local syncore.GameLocal, title, refused string) {
 	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.playing = append(l.playing, g)
-	l.emitLocked()
+	if l.closed {
+		l.mu.Unlock()
+		return syncore.GameLocal{}, "", "終了しているところです"
+	}
+	l.waits.Add(1)
+	l.mu.Unlock()
+	defer l.waits.Done()
+
+	local, err := l.games.GameLocal(ctx, gameID)
+	if err != nil {
+		l.logger.Error("read game local failed", "gameId", gameID, "err", err)
+		return syncore.GameLocal{}, "", "ゲームの設定を読めませんでした: " + err.Error()
+	}
+	return local, l.sync.gameTitle(ctx, gameID), ""
 }
 
+// finish は、SyncService の印を外してから、画面に知らせる一覧から外す。逆の順だと、画面が同期の操作を押せるようにした後の
+// 一瞬に押された確認を、Go がプレイ中として断り、カードにエラーが残る
 func (l *LaunchService) finish(gameID string) {
 	l.sync.endPlay(gameID)
 	l.mu.Lock()

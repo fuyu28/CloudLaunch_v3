@@ -440,7 +440,11 @@
     } finally {
       launching[gameId] = false;
     }
-    if (!v.error) return;
+    if (!v.error) {
+      // プレイでセーブが変わるので、起動前の確認の結果から「同期…」を開かせず、確かめ直させる
+      delete dialogs[gameId];
+      return;
+    }
     launchErrors[gameId] = v;
     if (detailId !== gameId) go(gamePath(gameId));
   }
