@@ -158,8 +158,20 @@ test("確認ダイアログ/最小の大きさの窓でも、確かめの段階�
   const dialog = a.getByRole("dialog");
   await dialog.getByRole("button", { name: "この PC" }).click({ timeout: remoteTimeout });
   await expect(dialog.getByRole("listitem")).toHaveCount(40);
-  await expect(dialog.getByRole("button", { name: "戻る" })).toBeInViewport({ ratio: 1 });
-  await expect(dialog.getByRole("button", { name: "アップロード", exact: true })).toBeInViewport({ ratio: 1 });
+  const back = dialog.getByRole("button", { name: "戻る" });
+  const approve = dialog.getByRole("button", { name: "アップロード", exact: true });
+  // 承認の autofocus で中身の全体が末尾までスクロールしても見えてしまうので、一覧を先頭と末尾まで動かしても、
+  // ボタンが動かずに見え続けることで、中身だけがスクロールしていることを確かめる
+  const scroll = dialog.locator(".modal-scroll");
+  expect(await scroll.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+  const before = await approve.boundingBox();
+  for (const top of [0, 1e6]) {
+    await scroll.evaluate((el, t) => (el.scrollTop = t), top);
+    await expect(back).toBeInViewport({ ratio: 1 });
+    await expect(approve).toBeInViewport({ ratio: 1 });
+    expect(await approve.boundingBox()).toEqual(before);
+  }
+  await expect(dialog.getByRole("listitem").first()).not.toBeInViewport({ ratio: 1 });
 });
 
 test("確認ダイアログ/選べない側のカードは押せず、理由が出る", async ({ pcA, games }) => {
