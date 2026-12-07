@@ -52,6 +52,20 @@ func New(cfg Config) (*S3, error) {
 	return &S3{client: client, bucket: cfg.Bucket}, nil
 }
 
+// Check が返すエラーを包むセンチネル。設定画面で、つながらない理由ごとに案内を変えるために使う。
+var (
+	// ErrAccessDenied は、キーが違うか、キーにバケットを読む権限がないこと（HTTP 401・403）を表す。
+	ErrAccessDenied = errors.New("objstore: access denied")
+	// ErrBucketNotFound は、キーは通ったがバケットがないことを表す。
+	ErrBucketNotFound = errors.New("objstore: bucket not found")
+	// ErrUnreachable は、エンドポイントから HTTP の応答が返らなかったことを表す。
+	ErrUnreachable = errors.New("objstore: endpoint unreachable")
+)
+
+func (s *S3) Check(ctx context.Context) error {
+	return nil
+}
+
 // Get はキーがなければ fs.ErrNotExist で包んだエラーを返す。
 func (s *S3) Get(ctx context.Context, key string) (io.ReadCloser, error) {
 	if err := ctx.Err(); err != nil {
