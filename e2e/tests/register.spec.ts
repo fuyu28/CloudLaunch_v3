@@ -33,13 +33,14 @@ async function waitChecked(page: Page, title: string, count = 1) {
   }
 }
 
-// importLegacyExport は、title の旧ゲームと、そのプレイ履歴 1 件を持つ旧版のエクスポートを読み込む
-async function importLegacyExport(pc: PC, title: string) {
+// importLegacyExport は、title の旧ゲームを count 件と、それぞれのプレイ履歴 1 件を持つ旧版のエクスポートを読み込む。2 件以上
+// なら、登録したときに提案ではなく候補の一覧が出る（仕様書 9-K2）
+async function importLegacyExport(pc: PC, title: string, count = 1) {
   const file = path.join(pc.dir, "cloudlaunch_export_e2e.json");
-  const legacyGameId = randomBytes(16).toString("hex");
+  const ids = Array.from({ length: count }, () => randomBytes(16).toString("hex"));
   const exported = {
-    games: [{ id: legacyGameId, title }],
-    sessions: [{ id: randomBytes(16).toString("hex"), gameId: legacyGameId, playedAt: "2024-01-02T03:04:05Z", duration: 600 }],
+    games: ids.map((id) => ({ id, title })),
+    sessions: ids.map((id) => ({ id: randomBytes(16).toString("hex"), gameId: id, playedAt: "2024-01-02T03:04:05Z", duration: 600 })),
   };
   await writeFile(file, JSON.stringify(exported));
   await pc.importLegacy(file);
@@ -170,6 +171,24 @@ test("登録/旧版の履歴を選ぶ段階で閉じると、取り込まずに�
   await expect(registerDialog(a)).toBeHidden();
 
   await waitChecked(a, title, 2);
+});
+
+test("登録/最小の大きさの窓でも、旧版の履歴の候補が多いときに「取り込まない」「取り込む」がスクロールせずに見える", async ({
+  pcA,
+  games,
+}) => {
+  const title = "E2E 旧版の候補が多い";
+  await importLegacyExport(pcA, title, 8);
+  const a = await pcA.launch();
+  await a.setViewportSize({ width: 707, height: 484 });
+  await openRegister(a);
+  await fillForm(a, pcA, "many-legacy", title);
+  await registerDialog(a).getByRole("button", { name: "登録", exact: true }).click();
+  await expect(registerDialog(a).getByText("取り込むゲームを選ぶか")).toBeVisible();
+  await expect(registerDialog(a).getByRole("button", { name: "取り込まない" })).toBeInViewport({ ratio: 1 });
+  await expect(registerDialog(a).getByRole("button", { name: "取り込む", exact: true })).toBeInViewport({ ratio: 1 });
+  await a.keyboard.press("Escape");
+  await waitChecked(a, title);
 });
 
 test("登録/「リモートにあるゲームを取り込む」で、取り込みのページへ移る", async ({ pcA }) => {

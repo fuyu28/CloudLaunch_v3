@@ -32,6 +32,18 @@ test("確認ダイアログ/この PC とリモートのカードが並び、判
   await expect(a.getByRole("button", { name: "同期…" })).toBeFocused();
 });
 
+test("確認ダイアログ/最小の大きさの窓でも、「やめる」がスクロールせずに見える", async ({ pcA, games }) => {
+  const game = await games.add(pcA, { title: "E2E 狭い窓のダイアログ", saves: { "slot1.sav": "セーブ" } });
+  const a = await pcA.launch();
+  // main.go の最小の大きさ（720×520）は窓の枠を含むので、枠を引いた表示の領域で確かめる
+  await a.setViewportSize({ width: 707, height: 484 });
+  await openGame(a, game.title);
+  await a.getByRole("button", { name: "同期…" }).click();
+  const dialog = a.getByRole("dialog");
+  await expect(dialog.getByRole("button", { name: "この PC" })).toBeEnabled({ timeout: remoteTimeout });
+  await expect(dialog.getByRole("button", { name: "やめる" })).toBeInViewport({ ratio: 1 });
+});
+
 test("確認ダイアログ/選べない側のカードは押せず、理由が出る", async ({ pcA, games }) => {
   // 上げていないので、リモートにセーブがない
   const game = await games.add(pcA, { title: "E2E 選べないカード", saves: { "slot1.sav": "セーブ" } });
