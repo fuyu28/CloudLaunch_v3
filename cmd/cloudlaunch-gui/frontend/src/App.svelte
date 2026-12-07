@@ -108,34 +108,55 @@
   // adding は、ゲームを足すモーダル（ホームの「ゲームを登録」から開く）に出している中身。モーダルは 1 つのまま中身を差し替え、
   // 入口の列に今出していない中身を並べる。中身を足すときは、addPanes に足して、下の {#if} に差し込む
   // （docs/adr/2026-12-07_01-44_gui-look-and-screens.md「登録と取り込みの切り替え」）。登録はホームから開き、閉じてもホームの
-  // ままにする（「登録した後の行き先」）
+  // ままにする（「登録した後の行き先」）。pending の間は、その中身を開き直させない（「応答を待つ間に開き直すとき」）。
+  // clearFailure は、開き直したときに、閉じた後に届いた失敗の帯を消す
   type AddPane = "register" | "import";
-  const addPanes: { id: AddPane; title: string; entry: string; icon: typeof Plus }[] = [
-    { id: "register", title: "ゲームを登録", entry: "新しく登録する", icon: Plus },
-    { id: "import", title: "リモートのゲームを取り込む", entry: "リモートにあるゲームを取り込む", icon: CloudDownload },
+  const addPanes: {
+    id: AddPane;
+    title: string;
+    entry: string;
+    icon: typeof Plus;
+    pending: () => boolean;
+    clearFailure: () => void;
+  }[] = [
+    {
+      id: "register",
+      title: "ゲームを登録",
+      entry: "新しく登録する",
+      icon: Plus,
+      pending: () => !!formPending[registerKey],
+      clearFailure: () => delete formFailures[registerKey],
+    },
+    {
+      id: "import",
+      title: "リモートのゲームを取り込む",
+      entry: "リモートにあるゲームを取り込む",
+      icon: CloudDownload,
+      pending: () => importStatus.pending,
+      clearFailure: () => (importStatus.failure = ""),
+    },
   ];
   let adding = $state<AddPane | null>(null);
   let addTitle = $derived(addPanes.find((p) => p.id === adding)?.title ?? "");
   let switchRow = $state<HTMLElement>();
 
-  // 応答を待つ間は、その中身を開き直させない（「応答を待つ間に開き直すとき」）
-  function panePending(id: AddPane): boolean {
-    return id === "register" ? !!formPending[registerKey] : importStatus.pending;
-  }
-
   // 「ゲームを登録」で開いたときは、いつも登録の中身から始める
   function openRegister() {
-    if (panePending("register")) return;
-    delete formFailures[registerKey];
-    adding = "register";
+    showPane("register");
+  }
+
+  // showPane は、開いた中身の失敗の帯を消し、開けたかを返す
+  function showPane(id: AddPane): boolean {
+    const p = addPanes.find((p) => p.id === id);
+    if (!p || p.pending()) return false;
+    p.clearFailure();
+    adding = id;
+    return true;
   }
 
   // switchPane は、押したボタンが消えてフォーカスが外れるので、入口の列の先頭に当てる
   async function switchPane(id: AddPane) {
-    if (panePending(id)) return;
-    if (id === "register") delete formFailures[registerKey];
-    else importStatus.failure = "";
-    adding = id;
+    if (!showPane(id)) return;
     await tick();
     switchRow?.querySelector("button")?.focus();
   }
@@ -446,7 +467,7 @@
   <!-- 中身の上の入口の列。今出していない中身への入口を横に並べる。出している中身の応答を待つ間は切り替えさせない -->
   <div class="switch" bind:this={switchRow}>
     {#each addPanes.filter((p) => p.id !== adding) as p (p.id)}
-      <button class="ghost" disabled={busy} aria-disabled={panePending(p.id)} onclick={() => switchPane(p.id)}>
+      <button class="ghost" disabled={busy} aria-disabled={p.pending()} onclick={() => switchPane(p.id)}>
         <p.icon size={16} />{p.entry}
       </button>
     {/each}

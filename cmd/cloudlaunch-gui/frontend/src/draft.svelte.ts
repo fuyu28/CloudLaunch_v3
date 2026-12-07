@@ -43,9 +43,11 @@ export function clearDraft(key: string) {
 }
 
 // ImportDraft は、取り込みの下書き。chosen と index は入力の段階に出すゲームと開いていたゲームで、開き直したときに
-// リモートの一覧を読み直して、消えたゲームを外す。checks と touched は、欄に出していた検査の結果
+// リモートの一覧を読み直して、消えたゲームを外す。checks と touched は、欄に出していた検査の結果。error は、閉じた後に届いた
+// 取り込みの失敗で、開き直すとホームの帯が消えるので、入力の段階に出す
 export type ImportDraft = {
   stage: "list" | "input";
+  error: string;
   selected: Record<string, boolean>;
   chosen: RemoteGameView[];
   index: number;

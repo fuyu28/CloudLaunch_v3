@@ -56,7 +56,8 @@
   // 失敗した検査の欄も残し、次に届いた最新の応答でまとめて出す。表示に使わないので $state にしない
   const waiting: Record<string, Set<CheckField>> = {};
   let checkError = $state("");
-  let error = $state("");
+  // error は、閉じた後に届いた取り込みの失敗を、開き直したときにも出すよう、下書きに残す
+  let error = $state(draft?.error ?? "");
   let busy = $state(false);
   let saveInput = $state<HTMLInputElement>();
   let resultScroll = $state<HTMLElement>();
@@ -92,17 +93,21 @@
   let discarded = false;
   let closed = false;
 
+  // load は、前の読み込みを取り消してから読む。開き直した直後の読み込みの間に「選び直す」を押されたときに、古い一覧の応答で
+  // 選択を戻さず、閉じたときにどれも取り消せるようにするため
   async function load() {
+    pending?.cancel();
+    const call = ImportService.RemoteGames();
+    pending = call;
     loading = true;
     let v: RemoteGamesView;
     try {
-      pending = ImportService.RemoteGames();
-      v = await pending;
+      v = await call;
     } catch (e) {
       v = { setup: "", error: `リモートのゲームを読み込めませんでした: ${e}`, games: [], skipped: "" };
-    } finally {
-      pending = null;
     }
+    if (pending !== call) return;
+    pending = null;
     loading = false;
     list = v;
     if (v.setup || v.error) return;
@@ -126,14 +131,16 @@
   onDestroy(() => {
     closed = true;
     pending?.cancel();
-    if (discarded || stage === "result") return;
+    if (discarded) return;
     if (stage === "list" && !Object.values(selected).some(Boolean)) saveImportDraft(null);
     else keepDraft();
   });
 
+  // keepDraft は、結果の段階では呼ばない。結果を返した時点で discarded を立てるため
   function keepDraft() {
     saveImportDraft({
-      stage: stage === "result" ? "input" : stage,
+      stage: stage === "list" ? "list" : "input",
+      error,
       selected: $state.snapshot(selected),
       chosen: $state.snapshot(chosen),
       index,
@@ -168,9 +175,12 @@
     load();
   }
 
-  // move は、開いたゲームの最初の欄にフォーカスを当てる。押したボタンが「取り込む」に変わって外れることがあるため
+  // move は、開いたゲームの最初の欄にフォーカスを当てる。押したボタンが「取り込む」に変わって外れることがあるため。文言の
+  // エラーは前のゲームのものなので消す
   async function move(to: number) {
     index = to;
+    error = "";
+    checkError = "";
     await tick();
     saveInput?.focus();
   }
@@ -260,7 +270,10 @@
       resultScroll?.parentElement?.querySelector<HTMLElement>("input, button")?.focus();
     } catch (e) {
       error = String(e);
-      if (closed) importStatus.failure = "取り込めませんでした: " + error;
+      if (closed) {
+        importStatus.failure = "取り込めませんでした: " + error;
+        keepDraft();
+      }
     } finally {
       busy = false;
       importStatus.pending = false;
@@ -361,6 +374,7 @@
   </div>
   <div class="modal-actions">
     <button class="reselect" disabled={busy} onclick={reselect}>選び直す</button>
+    <button disabled={busy} onclick={cancel}>やめる</button>
     <button disabled={busy || index === 0} onclick={() => move(index - 1)}>前へ</button>
     {#if index < chosen.length - 1}
       <button class="primary" disabled={busy} onclick={() => move(index + 1)}>次へ</button>
