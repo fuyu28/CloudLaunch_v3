@@ -348,6 +348,7 @@ Pull は `entries` の `path` に従って stage にファイルを書く。path
   - アップロード: 追加と変更のファイルの大きさの合計。Push は remote の `objects/` にある中身を送らない（5-P3）ので、名前を変えただけのファイルなどの分、実際の転送量より大きく出る。判定では `objects/` を一覧しないので、これは上限として扱う
 - remote の deviceName と createdAt
 - local の最終更新日時（ファイルの mtime の最大値）。Pull で取得したファイルの mtime は、その世代の `createdAt` になる（6-F1）
+- 変わるファイルの一覧: ファイルごとの変わり方（追加・変更・削除）とパス。数と同じく、転送先の entries と転送元の entries を path で突き合わせて求める。数だけでは、どのファイルが消えるかが分からないためである
 
 競合のときは、local と remote の情報を並べて出す。
 
