@@ -262,8 +262,8 @@ export type DummyGame = { id: string; title: string };
 
 type GameFiles = { saveDir: string; exe: string };
 
-// makeGameFiles は、PC の一時フォルダにセーブフォルダとダミーの exe を作る。GUI で新しく登録するシナリオは、登録が PC の DB に
-// だけ書き、リモートに何も上げないので、Games を通さずにこれを直接使う
+// makeGameFiles は、PC の一時フォルダにセーブフォルダとダミーの exe を作る。GUI で新しく登録するシナリオは、CLI で登録しないので、
+// Games.add を通さずにこれを直接使う。登録したゲームは GUI の確認でメタ情報が上がるが、games の後片付けが PC の DB から集めて消す
 export async function makeGameFiles(pc: PC, game: string, saves: Record<string, string>): Promise<GameFiles> {
   const dir = path.join(pc.dir, "games", `${pc.name}-${game}`);
   const saveDir = path.join(dir, "save");
@@ -402,10 +402,10 @@ export { expect };
 
 // GUI で登録・取り込みするシナリオは、使わなくても games を受け取る。登録・取り込みの直後の確認でメタ情報が上がるので、games の
 // 後片付けが PC の DB から登録したゲームを集めて、リモートから消す。確認がリモートへ書いている途中で後片付けが GUI を止めないよう、
-// 最後に waitChecked で、足したカードに判定が出るまで待つ
+// 最後に waitChecked で、足したカードに判定が出るまで待つ。起動の直後にも呼ぶので、一覧の最初の読み込みを画面の待ちより長く待つ
 export async function waitChecked(page: Page, title: string, count = 1) {
   const cards = page.locator("button.card", { hasText: title });
-  await expect(cards).toHaveCount(count);
+  await expect(cards).toHaveCount(count, { timeout: startupTimeout });
   for (let i = 0; i < count; i++) {
     // 確かめている間もバッジに「確認中」が出るので、それ以外の判定になるまで待つ
     await expect(cards.nth(i).locator(".badge")).toHaveText(/^(?!確認中$).+/, { timeout: remoteTimeout });

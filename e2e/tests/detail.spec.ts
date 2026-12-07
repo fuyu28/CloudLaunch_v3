@@ -1,7 +1,6 @@
 import { expect, openGame, remoteTimeout, test, waitChecked } from "../fixtures";
 
-// メニューのシナリオはセーブを上げないが、GUI の起動時の確認がメタ情報を上げるので、games を通して後片付けでリモートから消す。
-// 確認がリモートへ書いている途中で後片付けが GUI を止めないよう、詳細を開く前に waitChecked で確認が終わるのを待つ
+// メニューのシナリオはセーブを上げないが、GUI の起動時の確認がメタ情報を上げるので、games を通して後片付けでリモートから消す
 
 test("詳細/「⋯」メニューから編集の画面を開ける", async ({ pcA, games }) => {
   const { title } = await games.add(pcA, { title: "E2E メニューから編集", saves: {} });
