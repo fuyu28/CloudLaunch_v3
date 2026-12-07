@@ -124,21 +124,29 @@ func (s *SideView) setChoice(plan syncore.Plan, recommended bool, d syncore.Dire
 		s.Tag = "上書き"
 	}
 	s.Detail = changesNote(plan, d)
-	s.Confirm = confirmView(plan, s.Direction, s.Action, d)
+	s.Confirm = confirmView(plan, s.Action, d)
 }
 
 // confirmView の文は、同期がどちらの向きでも相手側を置き換えるので、上書きかどうかによらず「置き換わります」まで書く。
-func confirmView(plan syncore.Plan, td TransferDirection, action string, d syncore.Direction) *ConfirmView {
-	c := &ConfirmView{Direction: td, Action: action, Files: []FileChange{}}
-	if d == syncore.DirectionUpload {
-		c.Message = "この PC のセーブをリモートへアップロードします。リモートのセーブは置き換わります。よろしいですか？"
-	} else {
-		c.Message = "リモートのセーブをダウンロードします。この PC のセーブは置き換わります。よろしいですか？"
-	}
+// 転送先にセーブがないときと、local と remote が同じで転送しない（7-O5）ときは、置き換わるものがないので書かない。
+func confirmView(plan syncore.Plan, action string, d syncore.Direction) *ConfirmView {
+	c := &ConfirmView{Action: action, Files: []FileChange{}}
 	if plan.SameContent() {
-		c.Note = "同じ内容なので転送しません"
+		c.Message = "この PC とリモートは同じ内容なので、転送しません。何も置き換わりません。よろしいですか？"
 		return c
 	}
+	if d == syncore.DirectionUpload {
+		c.Message = "この PC のセーブをリモートへアップロードします。"
+		if plan.Remote.Hash != "" {
+			c.Message += "リモートのセーブは置き換わります。"
+		}
+	} else {
+		c.Message = "リモートのセーブをダウンロードします。"
+		if plan.Local.Hash != "" {
+			c.Message += "この PC のセーブは置き換わります。"
+		}
+	}
+	c.Message += "よろしいですか？"
 	c.Files = fileChanges(plan, d)
 	return c
 }
@@ -170,17 +178,16 @@ func fileChanges(plan syncore.Plan, d syncore.Direction) []FileChange {
 	}
 	files := []FileChange{}
 	for _, g := range []struct {
-		kind  ChangeKind
 		label string
 		paths []string
 	}{
-		{ChangeDeleted, "削除", deleted},
-		{ChangeModified, "変更", modified},
-		{ChangeAdded, "追加", added},
+		{"削除", deleted},
+		{"変更", modified},
+		{"追加", added},
 	} {
 		slices.Sort(g.paths)
 		for _, p := range g.paths {
-			files = append(files, FileChange{Kind: g.kind, Label: g.label, Path: p})
+			files = append(files, FileChange{Label: g.label, Path: p})
 		}
 	}
 	return files

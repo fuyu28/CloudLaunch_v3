@@ -20,7 +20,6 @@ export {
     BackupView,
     Badge,
     BadgeKind,
-    ChangeKind,
     CheckView,
     CheckedEvent,
     ConfirmView,

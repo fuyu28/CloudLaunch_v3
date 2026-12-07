@@ -17,13 +17,13 @@
     onBack: () => void;
     backLabel?: string;
   } = $props();
+
+  const id = $props.id();
 </script>
 
 <div class="modal-scroll">
-  <p class="message">{view.message}</p>
-  {#if view.note}
-    <p class="note">{view.note}</p>
-  {:else}
+  <p class="message" id={`${id}-message`}>{view.message}</p>
+  {#if view.files.length > 0}
     <ul class="files" aria-label="変わるファイル">
       {#each view.files as file (file.path)}
         <li><span class="kind">{file.label}</span><span class="path">{file.path}</span></li>
@@ -31,20 +31,19 @@
     </ul>
   {/if}
 </div>
+<!-- 段階を差し替えるとフォーカスはボタンに移るので、何が置き換わるかをボタンの説明として読ませる。一覧は長くなりうるので結ばない -->
 <div class="modal-actions">
   <!-- svelte-ignore a11y_autofocus -->
-  <button autofocus={!recommended} onclick={onBack}>{backLabel}</button>
+  <button autofocus={!recommended} aria-describedby={`${id}-message`} onclick={onBack}>{backLabel}</button>
   <!-- svelte-ignore a11y_autofocus -->
-  <button class="primary" autofocus={recommended} onclick={onApprove}>{view.action}</button>
+  <button class="primary" autofocus={recommended} aria-describedby={`${id}-message`} onclick={onApprove}>
+    {view.action}
+  </button>
 </div>
 
 <style>
   .message {
     margin: 0 0 var(--space-3);
-  }
-  .note {
-    margin: 0;
-    color: var(--color-muted);
   }
   .files {
     display: grid;

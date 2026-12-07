@@ -156,29 +156,19 @@ type SideView struct {
 	Confirm *ConfirmView `json:"confirm"`
 }
 
-// ConfirmView は、確かめの段階。カードの段階を経ずに単独でも出せるよう、向きと操作の名前を自分で持つ。
+// ConfirmView は、確かめの段階。カードの段階を経ずに単独でも出せるよう、操作の名前を自分で持つ。
 type ConfirmView struct {
-	Direction TransferDirection `json:"direction"`
-	Message   string            `json:"message"`
-	Action    string            `json:"action"`
-	// Files は、削除・変更・追加の順に並べる。local と remote が同じなら空で、Note に転送しないことが入る
+	Message string `json:"message"`
+	Action  string `json:"action"`
+	// Files は、削除・変更・追加の順に並べる。local と remote が同じなら空
 	Files []FileChange `json:"files"`
-	Note  string       `json:"note"`
 }
 
 type FileChange struct {
-	Kind  ChangeKind `json:"kind"`
-	Label string     `json:"label"`
-	Path  string     `json:"path"`
+	// Label は、変わり方（削除・変更・追加）
+	Label string `json:"label"`
+	Path  string `json:"path"`
 }
-
-type ChangeKind string
-
-const (
-	ChangeDeleted  ChangeKind = "deleted"
-	ChangeModified ChangeKind = "modified"
-	ChangeAdded    ChangeKind = "added"
-)
 
 type FieldRow struct {
 	Label string `json:"label"`

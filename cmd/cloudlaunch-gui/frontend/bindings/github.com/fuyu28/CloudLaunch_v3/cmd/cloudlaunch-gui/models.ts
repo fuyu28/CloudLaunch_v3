@@ -80,17 +80,6 @@ export enum BadgeKind {
     BadgeCanceled = "canceled",
 };
 
-export enum ChangeKind {
-    /**
-     * The Go zero value for the underlying type of the enum.
-     */
-    $zero = "",
-
-    ChangeDeleted = "deleted",
-    ChangeModified = "modified",
-    ChangeAdded = "added",
-};
-
 export class CheckView {
     /**
      * Superseded は、同じゲームの新しい確認に置き換えられたことを表す。このときはほかの項目を使わず、表示も変えない
@@ -197,24 +186,19 @@ export class CheckedEvent {
 }
 
 /**
- * ConfirmView は、確かめの段階。カードの段階を経ずに単独でも出せるよう、向きと操作の名前を自分で持つ。
+ * ConfirmView は、確かめの段階。カードの段階を経ずに単独でも出せるよう、操作の名前を自分で持つ。
  */
 export class ConfirmView {
-    "direction": TransferDirection;
     "message": string;
     "action": string;
 
     /**
-     * Files は、削除・変更・追加の順に並べる。local と remote が同じなら空で、Note に転送しないことが入る
+     * Files は、削除・変更・追加の順に並べる。local と remote が同じなら空
      */
     "files": FileChange[];
-    "note": string;
 
     /** Creates a new ConfirmView instance. */
     constructor($$source: Partial<ConfirmView> = {}) {
-        if (!("direction" in $$source)) {
-            this["direction"] = TransferDirection.$zero;
-        }
         if (!("message" in $$source)) {
             this["message"] = "";
         }
@@ -224,9 +208,6 @@ export class ConfirmView {
         if (!("files" in $$source)) {
             this["files"] = [];
         }
-        if (!("note" in $$source)) {
-            this["note"] = "";
-        }
 
         Object.assign(this, $$source);
     }
@@ -235,10 +216,10 @@ export class ConfirmView {
      * Creates a new ConfirmView instance from a string or object.
      */
     static createFrom($$source: any = {}): ConfirmView {
-        const $$createField3_0 = $$createType5;
+        const $$createField2_0 = $$createType5;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("files" in $$parsedSource) {
-            $$parsedSource["files"] = $$createField3_0($$parsedSource["files"]);
+            $$parsedSource["files"] = $$createField2_0($$parsedSource["files"]);
         }
         return new ConfirmView($$parsedSource as Partial<ConfirmView>);
     }
@@ -393,15 +374,14 @@ export class FieldRow {
 }
 
 export class FileChange {
-    "kind": ChangeKind;
+    /**
+     * Label は、変わり方（削除・変更・追加）
+     */
     "label": string;
     "path": string;
 
     /** Creates a new FileChange instance. */
     constructor($$source: Partial<FileChange> = {}) {
-        if (!("kind" in $$source)) {
-            this["kind"] = ChangeKind.$zero;
-        }
         if (!("label" in $$source)) {
             this["label"] = "";
         }
