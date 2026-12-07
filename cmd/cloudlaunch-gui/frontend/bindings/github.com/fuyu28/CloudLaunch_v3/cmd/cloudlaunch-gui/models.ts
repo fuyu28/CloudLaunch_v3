@@ -9,51 +9,6 @@ import { Create as $Create } from "@wailsio/runtime";
 // @ts-ignore: Unused imports
 import * as syncore$0 from "../../internal/syncore/models.js";
 
-export class ActionView {
-    "direction": TransferDirection;
-    "label": string;
-
-    /**
-     * Note は、転送で変わるものか、選べない理由
-     */
-    "note": string;
-    "disabled": boolean;
-
-    /**
-     * Primary は、判定どおりの同期であることを表す
-     */
-    "primary": boolean;
-
-    /** Creates a new ActionView instance. */
-    constructor($$source: Partial<ActionView> = {}) {
-        if (!("direction" in $$source)) {
-            this["direction"] = TransferDirection.$zero;
-        }
-        if (!("label" in $$source)) {
-            this["label"] = "";
-        }
-        if (!("note" in $$source)) {
-            this["note"] = "";
-        }
-        if (!("disabled" in $$source)) {
-            this["disabled"] = false;
-        }
-        if (!("primary" in $$source)) {
-            this["primary"] = false;
-        }
-
-        Object.assign(this, $$source);
-    }
-
-    /**
-     * Creates a new ActionView instance from a string or object.
-     */
-    static createFrom($$source: any = {}): ActionView {
-        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
-        return new ActionView($$parsedSource as Partial<ActionView>);
-    }
-}
-
 /**
  * BackupView は、カードに出す文。どちらか一方だけが入る。
  */
@@ -82,6 +37,49 @@ export class BackupView {
     }
 }
 
+/**
+ * Badge は、ホームのカードに出す判定。Svelte は Kind からアイコンと色を選ぶ。
+ */
+export class Badge {
+    "kind": BadgeKind;
+    "label": string;
+
+    /** Creates a new Badge instance. */
+    constructor($$source: Partial<Badge> = {}) {
+        if (!("kind" in $$source)) {
+            this["kind"] = BadgeKind.$zero;
+        }
+        if (!("label" in $$source)) {
+            this["label"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new Badge instance from a string or object.
+     */
+    static createFrom($$source: any = {}): Badge {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new Badge($$parsedSource as Partial<Badge>);
+    }
+}
+
+export enum BadgeKind {
+    /**
+     * The Go zero value for the underlying type of the enum.
+     */
+    $zero = "",
+
+    BadgeUpload = "upload",
+    BadgeDownload = "download",
+    BadgeConflict = "conflict",
+    BadgeSynced = "synced",
+    BadgeError = "error",
+    BadgeDeleted = "deleted",
+    BadgeCanceled = "canceled",
+};
+
 export class CheckView {
     /**
      * Superseded は、同じゲームの新しい確認に置き換えられたことを表す。このときはほかの項目を使わず、表示も変えない
@@ -89,9 +87,10 @@ export class CheckView {
     "superseded": boolean;
 
     /**
-     * Status は、カードに出す判定。確認に失敗したときは空
+     * Status は、詳細に出す判定の説明。確認に失敗したときは空
      */
     "status": string;
+    "badge": Badge;
 
     /**
      * Error は、空でなければ失敗の文言として出す
@@ -116,6 +115,9 @@ export class CheckView {
         if (!("status" in $$source)) {
             this["status"] = "";
         }
+        if (!("badge" in $$source)) {
+            this["badge"] = (new Badge());
+        }
         if (!("error" in $$source)) {
             this["error"] = "";
         }
@@ -133,10 +135,14 @@ export class CheckView {
      * Creates a new CheckView instance from a string or object.
      */
     static createFrom($$source: any = {}): CheckView {
-        const $$createField3_0 = $$createType1;
+        const $$createField2_0 = $$createType0;
+        const $$createField4_0 = $$createType2;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("badge" in $$parsedSource) {
+            $$parsedSource["badge"] = $$createField2_0($$parsedSource["badge"]);
+        }
         if ("dialog" in $$parsedSource) {
-            $$parsedSource["dialog"] = $$createField3_0($$parsedSource["dialog"]);
+            $$parsedSource["dialog"] = $$createField4_0($$parsedSource["dialog"]);
         }
         return new CheckView($$parsedSource as Partial<CheckView>);
     }
@@ -170,7 +176,7 @@ export class CheckedEvent {
      * Creates a new CheckedEvent instance from a string or object.
      */
     static createFrom($$source: any = {}): CheckedEvent {
-        const $$createField2_0 = $$createType2;
+        const $$createField2_0 = $$createType3;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("view" in $$parsedSource) {
             $$parsedSource["view"] = $$createField2_0($$parsedSource["view"]);
@@ -179,72 +185,39 @@ export class CheckedEvent {
     }
 }
 
-export class CompareRow {
-    "label": string;
-    "local": string;
-    "remote": string;
-
-    /** Creates a new CompareRow instance. */
-    constructor($$source: Partial<CompareRow> = {}) {
-        if (!("label" in $$source)) {
-            this["label"] = "";
-        }
-        if (!("local" in $$source)) {
-            this["local"] = "";
-        }
-        if (!("remote" in $$source)) {
-            this["remote"] = "";
-        }
-
-        Object.assign(this, $$source);
-    }
-
-    /**
-     * Creates a new CompareRow instance from a string or object.
-     */
-    static createFrom($$source: any = {}): CompareRow {
-        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
-        return new CompareRow($$parsedSource as Partial<CompareRow>);
-    }
-}
-
 /**
- * DialogView は、確認ダイアログ。判定どおりの同期と、上書き（仕様書 7 章）の両方をここから選ぶ。
+ * DialogView は、確認ダイアログ。判定どおりの同期と、上書き（仕様書 7 章）の両方を、向きごとのカードから選ぶ。
  */
 export class DialogView {
     /**
      * Token は、Transfer へそのまま返す
      */
     "token": string;
+    "title": string;
+    "situation": string;
+    "warning": string;
 
     /**
-     * Open は、確認の直後に開くことを表す。判定が変更なしのときは開かず、利用者が上書きを選ぶときに開く
+     * Sides は、この PC（アップロード）とリモート（ダウンロード）の順に並べる
      */
-    "open": boolean;
-    "title": string;
-    "warning": string;
-    "compare": CompareRow[];
-    "actions": ActionView[];
+    "sides": SideView[];
 
     /** Creates a new DialogView instance. */
     constructor($$source: Partial<DialogView> = {}) {
         if (!("token" in $$source)) {
             this["token"] = "";
         }
-        if (!("open" in $$source)) {
-            this["open"] = false;
-        }
         if (!("title" in $$source)) {
             this["title"] = "";
+        }
+        if (!("situation" in $$source)) {
+            this["situation"] = "";
         }
         if (!("warning" in $$source)) {
             this["warning"] = "";
         }
-        if (!("compare" in $$source)) {
-            this["compare"] = [];
-        }
-        if (!("actions" in $$source)) {
-            this["actions"] = [];
+        if (!("sides" in $$source)) {
+            this["sides"] = [];
         }
 
         Object.assign(this, $$source);
@@ -254,14 +227,10 @@ export class DialogView {
      * Creates a new DialogView instance from a string or object.
      */
     static createFrom($$source: any = {}): DialogView {
-        const $$createField4_0 = $$createType4;
-        const $$createField5_0 = $$createType6;
+        const $$createField4_0 = $$createType5;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
-        if ("compare" in $$parsedSource) {
-            $$parsedSource["compare"] = $$createField4_0($$parsedSource["compare"]);
-        }
-        if ("actions" in $$parsedSource) {
-            $$parsedSource["actions"] = $$createField5_0($$parsedSource["actions"]);
+        if ("sides" in $$parsedSource) {
+            $$parsedSource["sides"] = $$createField4_0($$parsedSource["sides"]);
         }
         return new DialogView($$parsedSource as Partial<DialogView>);
     }
@@ -306,7 +275,7 @@ export class EditView {
      * Creates a new EditView instance from a string or object.
      */
     static createFrom($$source: any = {}): EditView {
-        const $$createField1_0 = $$createType7;
+        const $$createField1_0 = $$createType6;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("form" in $$parsedSource) {
             $$parsedSource["form"] = $$createField1_0($$parsedSource["form"]);
@@ -339,6 +308,31 @@ export class FieldCheck {
     }
 }
 
+export class FieldRow {
+    "label": string;
+    "value": string;
+
+    /** Creates a new FieldRow instance. */
+    constructor($$source: Partial<FieldRow> = {}) {
+        if (!("label" in $$source)) {
+            this["label"] = "";
+        }
+        if (!("value" in $$source)) {
+            this["value"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new FieldRow instance from a string or object.
+     */
+    static createFrom($$source: any = {}): FieldRow {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new FieldRow($$parsedSource as Partial<FieldRow>);
+    }
+}
+
 export class FormCheck {
     "title": FieldCheck;
     "saveFolder": FieldCheck;
@@ -367,10 +361,10 @@ export class FormCheck {
      * Creates a new FormCheck instance from a string or object.
      */
     static createFrom($$source: any = {}): FormCheck {
-        const $$createField0_0 = $$createType8;
-        const $$createField1_0 = $$createType8;
-        const $$createField2_0 = $$createType8;
-        const $$createField3_0 = $$createType8;
+        const $$createField0_0 = $$createType7;
+        const $$createField1_0 = $$createType7;
+        const $$createField2_0 = $$createType7;
+        const $$createField3_0 = $$createType7;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("title" in $$parsedSource) {
             $$parsedSource["title"] = $$createField0_0($$parsedSource["title"]);
@@ -509,7 +503,7 @@ export class HomeView {
      * Creates a new HomeView instance from a string or object.
      */
     static createFrom($$source: any = {}): HomeView {
-        const $$createField0_0 = $$createType10;
+        const $$createField0_0 = $$createType9;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("games" in $$parsedSource) {
             $$parsedSource["games"] = $$createField0_0($$parsedSource["games"]);
@@ -538,8 +532,8 @@ export class ImportCheck {
      * Creates a new ImportCheck instance from a string or object.
      */
     static createFrom($$source: any = {}): ImportCheck {
-        const $$createField0_0 = $$createType8;
-        const $$createField1_0 = $$createType8;
+        const $$createField0_0 = $$createType7;
+        const $$createField1_0 = $$createType7;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("saveFolder" in $$parsedSource) {
             $$parsedSource["saveFolder"] = $$createField0_0($$parsedSource["saveFolder"]);
@@ -598,7 +592,7 @@ export class ImportResultView {
      * Creates a new ImportResultView instance from a string or object.
      */
     static createFrom($$source: any = {}): ImportResultView {
-        const $$createField4_0 = $$createType12;
+        const $$createField4_0 = $$createType11;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("legacy" in $$parsedSource) {
             $$parsedSource["legacy"] = $$createField4_0($$parsedSource["legacy"]);
@@ -667,8 +661,8 @@ export class ImportView {
      * Creates a new ImportView instance from a string or object.
      */
     static createFrom($$source: any = {}): ImportView {
-        const $$createField0_0 = $$createType14;
-        const $$createField2_0 = $$createType16;
+        const $$createField0_0 = $$createType13;
+        const $$createField2_0 = $$createType15;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("checks" in $$parsedSource) {
             $$parsedSource["checks"] = $$createField0_0($$parsedSource["checks"]);
@@ -740,8 +734,8 @@ export class LegacyView {
      * Creates a new LegacyView instance from a string or object.
      */
     static createFrom($$source: any = {}): LegacyView {
-        const $$createField0_0 = $$createType18;
-        const $$createField1_0 = $$createType19;
+        const $$createField0_0 = $$createType17;
+        const $$createField1_0 = $$createType18;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("suggested" in $$parsedSource) {
             $$parsedSource["suggested"] = $$createField0_0($$parsedSource["suggested"]);
@@ -806,7 +800,7 @@ export class ProgressEvent {
      * Creates a new ProgressEvent instance from a string or object.
      */
     static createFrom($$source: any = {}): ProgressEvent {
-        const $$createField1_0 = $$createType20;
+        const $$createField1_0 = $$createType19;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("progress" in $$parsedSource) {
             $$parsedSource["progress"] = $$createField1_0($$parsedSource["progress"]);
@@ -858,8 +852,8 @@ export class RegisterView {
      * Creates a new RegisterView instance from a string or object.
      */
     static createFrom($$source: any = {}): RegisterView {
-        const $$createField0_0 = $$createType21;
-        const $$createField3_0 = $$createType12;
+        const $$createField0_0 = $$createType20;
+        const $$createField3_0 = $$createType11;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("check" in $$parsedSource) {
             $$parsedSource["check"] = $$createField0_0($$parsedSource["check"]);
@@ -986,7 +980,7 @@ export class RemoteGamesView {
      * Creates a new RemoteGamesView instance from a string or object.
      */
     static createFrom($$source: any = {}): RemoteGamesView {
-        const $$createField2_0 = $$createType23;
+        const $$createField2_0 = $$createType22;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("games" in $$parsedSource) {
             $$parsedSource["games"] = $$createField2_0($$parsedSource["games"]);
@@ -1022,7 +1016,7 @@ export class SaveGameView {
      * Creates a new SaveGameView instance from a string or object.
      */
     static createFrom($$source: any = {}): SaveGameView {
-        const $$createField0_0 = $$createType21;
+        const $$createField0_0 = $$createType20;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("check" in $$parsedSource) {
             $$parsedSource["check"] = $$createField0_0($$parsedSource["check"]);
@@ -1116,6 +1110,70 @@ export class SettingsView {
     }
 }
 
+export class SideView {
+    /**
+     * Direction は、このカードを選んだときの転送の向き
+     */
+    "direction": TransferDirection;
+    "name": string;
+
+    /**
+     * Tag は、判定どおりの側なら「おすすめ」、上書きになる側なら「上書き」。選べなければ空
+     */
+    "tag": string;
+    "recommended": boolean;
+    "rows": FieldRow[];
+    "action": string;
+
+    /**
+     * Detail は、転送で変わるものか、選べない理由
+     */
+    "detail": string;
+    "disabled": boolean;
+
+    /** Creates a new SideView instance. */
+    constructor($$source: Partial<SideView> = {}) {
+        if (!("direction" in $$source)) {
+            this["direction"] = TransferDirection.$zero;
+        }
+        if (!("name" in $$source)) {
+            this["name"] = "";
+        }
+        if (!("tag" in $$source)) {
+            this["tag"] = "";
+        }
+        if (!("recommended" in $$source)) {
+            this["recommended"] = false;
+        }
+        if (!("rows" in $$source)) {
+            this["rows"] = [];
+        }
+        if (!("action" in $$source)) {
+            this["action"] = "";
+        }
+        if (!("detail" in $$source)) {
+            this["detail"] = "";
+        }
+        if (!("disabled" in $$source)) {
+            this["disabled"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new SideView instance from a string or object.
+     */
+    static createFrom($$source: any = {}): SideView {
+        const $$createField4_0 = $$createType24;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("rows" in $$parsedSource) {
+            $$parsedSource["rows"] = $$createField4_0($$parsedSource["rows"]);
+        }
+        return new SideView($$parsedSource as Partial<SideView>);
+    }
+}
+
 export enum TransferDirection {
     /**
      * The Go zero value for the underlying type of the enum.
@@ -1132,6 +1190,7 @@ export enum TransferDirection {
  */
 export class TransferView {
     "status": string;
+    "badge": Badge;
     "error": string;
     "exeNotFound": boolean;
 
@@ -1139,6 +1198,9 @@ export class TransferView {
     constructor($$source: Partial<TransferView> = {}) {
         if (!("status" in $$source)) {
             this["status"] = "";
+        }
+        if (!("badge" in $$source)) {
+            this["badge"] = (new Badge());
         }
         if (!("error" in $$source)) {
             this["error"] = "";
@@ -1154,33 +1216,38 @@ export class TransferView {
      * Creates a new TransferView instance from a string or object.
      */
     static createFrom($$source: any = {}): TransferView {
+        const $$createField1_0 = $$createType0;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("badge" in $$parsedSource) {
+            $$parsedSource["badge"] = $$createField1_0($$parsedSource["badge"]);
+        }
         return new TransferView($$parsedSource as Partial<TransferView>);
     }
 }
 
 // Private type creation functions
-const $$createType0 = DialogView.createFrom;
-const $$createType1 = $Create.Nullable($$createType0);
-const $$createType2 = CheckView.createFrom;
-const $$createType3 = CompareRow.createFrom;
-const $$createType4 = $Create.Array($$createType3);
-const $$createType5 = ActionView.createFrom;
-const $$createType6 = $Create.Array($$createType5);
-const $$createType7 = GameForm.createFrom;
-const $$createType8 = FieldCheck.createFrom;
-const $$createType9 = GameCard.createFrom;
-const $$createType10 = $Create.Array($$createType9);
-const $$createType11 = LegacyView.createFrom;
-const $$createType12 = $Create.Nullable($$createType11);
-const $$createType13 = ImportCheck.createFrom;
-const $$createType14 = $Create.Array($$createType13);
-const $$createType15 = ImportResultView.createFrom;
-const $$createType16 = $Create.Array($$createType15);
-const $$createType17 = LegacyGameView.createFrom;
-const $$createType18 = $Create.Nullable($$createType17);
-const $$createType19 = $Create.Array($$createType17);
-const $$createType20 = syncore$0.Progress.createFrom;
-const $$createType21 = FormCheck.createFrom;
-const $$createType22 = RemoteGameView.createFrom;
-const $$createType23 = $Create.Array($$createType22);
+const $$createType0 = Badge.createFrom;
+const $$createType1 = DialogView.createFrom;
+const $$createType2 = $Create.Nullable($$createType1);
+const $$createType3 = CheckView.createFrom;
+const $$createType4 = SideView.createFrom;
+const $$createType5 = $Create.Array($$createType4);
+const $$createType6 = GameForm.createFrom;
+const $$createType7 = FieldCheck.createFrom;
+const $$createType8 = GameCard.createFrom;
+const $$createType9 = $Create.Array($$createType8);
+const $$createType10 = LegacyView.createFrom;
+const $$createType11 = $Create.Nullable($$createType10);
+const $$createType12 = ImportCheck.createFrom;
+const $$createType13 = $Create.Array($$createType12);
+const $$createType14 = ImportResultView.createFrom;
+const $$createType15 = $Create.Array($$createType14);
+const $$createType16 = LegacyGameView.createFrom;
+const $$createType17 = $Create.Nullable($$createType16);
+const $$createType18 = $Create.Array($$createType16);
+const $$createType19 = syncore$0.Progress.createFrom;
+const $$createType20 = FormCheck.createFrom;
+const $$createType21 = RemoteGameView.createFrom;
+const $$createType22 = $Create.Array($$createType21);
+const $$createType23 = FieldRow.createFrom;
+const $$createType24 = $Create.Array($$createType23);

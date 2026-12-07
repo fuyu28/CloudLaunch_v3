@@ -1,107 +1,147 @@
 <script lang="ts">
-  import type {
-    DialogView,
+  import Cloud from "@lucide/svelte/icons/cloud";
+  import Monitor from "@lucide/svelte/icons/monitor";
+  import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
+  import {
     TransferDirection,
+    type DialogView,
   } from "../bindings/github.com/fuyu28/CloudLaunch_v3/cmd/cloudlaunch-gui";
+  import Modal from "./Modal.svelte";
 
   let {
-    title,
     view,
     onApprove,
     onClose,
   }: {
-    title: string;
     view: DialogView;
     onApprove: (direction: TransferDirection) => void;
     onClose: () => void;
   } = $props();
+
+  const id = $props.id();
 </script>
 
-<div class="backdrop">
-  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title">
-    <h2 id="dialog-title">{title}: {view.title}</h2>
-    {#if view.warning}<p class="error">{view.warning}</p>{/if}
-    <table>
-      <thead>
-        <tr><th></th><th>この PC</th><th>リモート</th></tr>
-      </thead>
-      <tbody>
-        {#each view.compare as row (row.label)}
-          <tr><th>{row.label}</th><td>{row.local}</td><td>{row.remote}</td></tr>
-        {/each}
-      </tbody>
-    </table>
-    <ul class="choices">
-      {#each view.actions as action (action.direction)}
-        <li>
-          <button class:primary={action.primary} disabled={action.disabled} onclick={() => onApprove(action.direction)}>
-            {action.label}
-          </button>
-          <span class="note">{action.note}</span>
-        </li>
-      {/each}
-    </ul>
-    <div class="actions">
-      <button onclick={onClose}>やめる</button>
-    </div>
+<Modal title={view.title} {onClose}>
+  <p class="situation">{view.situation}</p>
+  {#if view.warning}<p class="error warning">{view.warning}</p>{/if}
+  <div class="sides">
+    {#each view.sides as side (side.direction)}
+      <!-- 名前だけを読ませ、中身は説明として読ませる。中身をすべて名前にすると、カードを名前で探せない -->
+      <!-- svelte-ignore a11y_autofocus -->
+      <button
+        class="side"
+        class:recommended={side.recommended}
+        class:overwrite={!side.recommended && !side.disabled}
+        disabled={side.disabled}
+        autofocus={side.recommended}
+        aria-label={side.name}
+        aria-describedby={`${id}-${side.direction}-tag ${id}-${side.direction}`}
+        onclick={() => onApprove(side.direction)}
+      >
+        <span class="head">
+          {#if side.direction === TransferDirection.TransferUpload}<Monitor size={18} />{:else}<Cloud size={18} />{/if}
+          <span class="name">{side.name}</span>
+          {#if side.tag}
+            <span class="tag" id={`${id}-${side.direction}-tag`}>
+              {#if !side.recommended}<TriangleAlert size={14} />{/if}{side.tag}
+            </span>
+          {/if}
+        </span>
+        <span class="body" id={`${id}-${side.direction}`}>
+          <span class="rows">
+            {#each side.rows as row (row.label)}
+              <span class="label">{row.label}</span><span>{row.value}</span>
+            {/each}
+          </span>
+          {#if !side.disabled}<span class="action">{side.action}</span>{/if}
+          <span class="detail">{side.detail}</span>
+        </span>
+      </button>
+    {/each}
   </div>
-</div>
+  <div class="actions">
+    <!-- おすすめがない（競合・変更なし）ときは、Enter の押し直しで上書きが始まらないよう、やめるにフォーカスを当てる -->
+    <!-- svelte-ignore a11y_autofocus -->
+    <button autofocus={!view.sides.some((s) => s.recommended)} onclick={onClose}>やめる</button>
+  </div>
+</Modal>
 
 <style>
-  .error {
-    color: #b3261e;
+  .situation {
+    margin: 0 0 var(--space-4);
+    color: var(--color-muted);
   }
-  /* z-index を持つヘッダー（PageHeader.svelte）も覆う */
-  .backdrop {
-    position: fixed;
-    inset: 0;
-    z-index: 2;
+  .warning {
+    margin: 0 0 var(--space-4);
+  }
+  .sides {
     display: grid;
-    place-items: center;
-    background: rgb(0 0 0 / 0.3);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-3);
   }
-  .dialog {
-    min-width: 360px;
-    padding: 16px 20px;
-    background: #fff;
-    border-radius: 8px;
-  }
-  .dialog h2 {
-    margin-top: 0;
-    font-size: 1.1em;
-  }
-  .dialog th {
-    padding-right: 16px;
+  .side {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    gap: var(--space-3);
+    padding: var(--space-4);
     text-align: left;
     font-weight: normal;
-    color: #6e6e73;
+    border-width: 2px;
+    border-radius: var(--radius-box);
+    overflow-wrap: anywhere;
+  }
+  /* 紫は押して決めるところ（おすすめの枠）にだけ使い、カードの面は塗らない */
+  .side.recommended {
+    border-color: var(--color-primary);
+  }
+  .head {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .name {
+    flex: 1;
+    font-size: var(--text-md);
+    font-weight: 600;
+  }
+  .tag {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    font-size: var(--text-xs);
+    font-weight: 600;
+  }
+  .recommended .tag {
+    color: var(--color-primary);
+  }
+  .overwrite .tag {
+    color: var(--color-warning);
+  }
+  .body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+  .rows {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--space-1) var(--space-3);
+  }
+  .label,
+  .detail {
+    color: var(--color-muted);
+  }
+  .action {
+    font-weight: 600;
+  }
+  .detail {
+    font-size: var(--text-xs);
   }
   .actions {
     display: flex;
     justify-content: flex-end;
-    gap: 8px;
-    margin-top: 16px;
-  }
-  .primary {
-    font-weight: 600;
-  }
-  .dialog td {
-    padding-right: 16px;
-  }
-  .choices {
-    list-style: none;
-    padding: 0;
-    margin: 16px 0 0;
-    display: grid;
-    gap: 8px;
-  }
-  .choices li {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-  }
-  .note {
-    font-size: 0.875em;
-    color: #6e6e73;
+    margin-top: var(--space-5);
   }
 </style>

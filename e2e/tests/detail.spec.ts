@@ -1,4 +1,4 @@
-import { expect, makeGameFiles, openGame, test, type PC } from "../fixtures";
+import { expect, makeGameFiles, openGame, remoteTimeout, test, type PC } from "../fixtures";
 
 // addLocalGame は、登録を PC の DB にだけ書き、リモートに何も上げない。後片付けでリモートから消すものがないので、Games を通さない
 async function addLocalGame(pc: PC, title: string): Promise<void> {
@@ -50,4 +50,52 @@ test("詳細/「⋯」メニューは Esc と外側のクリックで閉じる",
   await expect(edit).toBeHidden();
   // 外側のクリックで閉じただけで、編集の画面には移らない
   await expect(a.getByRole("heading", { name: title })).toBeVisible();
+});
+
+test("詳細/起動時の確認の結果から、「同期…」でダイアログが開く", async ({ pcA, games }) => {
+  const game = await games.add(pcA, { title: "E2E 起動時の結果から同期", saves: { "slot1.sav": "セーブ" } });
+  const a = await pcA.launch();
+  const card = a.locator("button.card", { hasText: game.title });
+  await expect(card.locator(".badge")).toHaveText("アップロード", { timeout: remoteTimeout });
+  // 起動時の確認の後に上げ、今の状態を最新にする。ダイアログが確認し直さずに開けば、起動時の結果（アップロード）のまま出る
+  await pcA.cli("push", "--game", game.id);
+
+  await openGame(a, game.title);
+  await a.getByRole("button", { name: "同期…" }).click();
+  const local = a.getByRole("dialog").getByRole("button", { name: "この PC" });
+  await expect(local).toContainText("おすすめ");
+});
+
+test("詳細/判定が最新でも、「同期…」から逆向きの上書きを選べる", async ({ pcA, games }) => {
+  const game = await games.add(pcA, { title: "E2E 最新から上書き", saves: { "slot1.sav": "セーブ" } });
+  await pcA.cli("push", "--game", game.id);
+  const a = await pcA.launch();
+  await openGame(a, game.title);
+  await expect(a.locator("main .badge")).toHaveText("最新", { timeout: remoteTimeout });
+
+  await a.getByRole("button", { name: "同期…" }).click();
+  const dialog = a.getByRole("dialog");
+  const remote = dialog.getByRole("button", { name: "リモート" });
+  await expect(dialog.getByRole("button", { name: "この PC" })).toContainText("上書き");
+  await expect(remote).toContainText("上書き");
+  // おすすめがないので、Enter の押し直しで上書きが始まらないよう、開いた直後はやめるにフォーカスが当たる
+  await expect(dialog.getByRole("button", { name: "やめる" })).toBeFocused();
+  await remote.click();
+  // local と remote が同じなので、上書きでも転送しない（仕様書 7-O5）
+  await expect(a.getByText("local と remote が同じなので、転送しませんでした")).toBeVisible({ timeout: remoteTimeout });
+  // 選んで閉じたときも、転送の間に「同期…」からフォーカスが外れず、閉じた後に戻る
+  await expect(a.getByRole("button", { name: "同期…" })).toBeFocused();
+});
+
+test("詳細/↻ で確かめ直すと、判定が新しくなる", async ({ pcA, games }) => {
+  const game = await games.add(pcA, { title: "E2E 確かめ直す", saves: { "slot1.sav": "セーブ" } });
+  const a = await pcA.launch();
+  await openGame(a, game.title);
+  const badge = a.locator("main .badge");
+  await expect(badge).toHaveText("アップロード", { timeout: remoteTimeout });
+  await pcA.cli("push", "--game", game.id);
+
+  await a.getByRole("button", { name: "確かめ直す" }).click();
+  await expect(badge).toHaveText("最新", { timeout: remoteTimeout });
+  await expect(a.getByRole("dialog")).toBeHidden();
 });

@@ -16,6 +16,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"golang.org/x/sync/errgroup"
 
+	"github.com/fuyu28/CloudLaunch_v3/internal/metasync"
 	"github.com/fuyu28/CloudLaunch_v3/internal/settings"
 	"github.com/fuyu28/CloudLaunch_v3/internal/syncore"
 )
@@ -52,6 +53,7 @@ type ProgressEvent struct {
 
 type SyncService struct {
 	logger      *slog.Logger
+	games       gameInfoReader
 	emit        func(ProgressEvent)
 	emitChecked func(CheckedEvent)
 
@@ -82,7 +84,7 @@ type SyncService struct {
 }
 
 // gameOp は、ゲームごとの今の操作。確認中と転送中は cancel が、確認を終えて承認を待つ間は plan が入る。ダイアログを閉じても
-// plan は次の確認まで捨てず、カードから開き直せるようにする。承認の後に local・remote が変わっていれば syncore が
+// plan は次の確認まで捨てず、詳細の「同期…」から開き直せるようにする。承認の後に local・remote が変わっていれば syncore が
 // ErrPlanStale で止めるので、古い plan で利用者の見ていない転送はしない。
 type gameOp struct {
 	token string
@@ -98,8 +100,9 @@ type gameOp struct {
 type CheckView struct {
 	// Superseded は、同じゲームの新しい確認に置き換えられたことを表す。このときはほかの項目を使わず、表示も変えない
 	Superseded bool `json:"superseded"`
-	// Status は、カードに出す判定。確認に失敗したときは空
+	// Status は、詳細に出す判定の説明。確認に失敗したときは空
 	Status string `json:"status"`
+	Badge  Badge  `json:"badge"`
 	// Error は、空でなければ失敗の文言として出す
 	Error string `json:"error"`
 	// Dialog は、確認した plan があり、どちらかの向きに転送できるときに入る
@@ -108,32 +111,52 @@ type CheckView struct {
 	MetaError string `json:"metaError"`
 }
 
-// DialogView は、確認ダイアログ。判定どおりの同期と、上書き（仕様書 7 章）の両方をここから選ぶ。
+// Badge は、ホームのカードに出す判定。Svelte は Kind からアイコンと色を選ぶ。
+type Badge struct {
+	Kind  BadgeKind `json:"kind"`
+	Label string    `json:"label"`
+}
+
+type BadgeKind string
+
+const (
+	BadgeUpload   BadgeKind = "upload"
+	BadgeDownload BadgeKind = "download"
+	BadgeConflict BadgeKind = "conflict"
+	BadgeSynced   BadgeKind = "synced"
+	BadgeError    BadgeKind = "error"
+	BadgeDeleted  BadgeKind = "deleted"
+	BadgeCanceled BadgeKind = "canceled"
+)
+
+// DialogView は、確認ダイアログ。判定どおりの同期と、上書き（仕様書 7 章）の両方を、向きごとのカードから選ぶ。
 type DialogView struct {
 	// Token は、Transfer へそのまま返す
-	Token string `json:"token"`
-	// Open は、確認の直後に開くことを表す。判定が変更なしのときは開かず、利用者が上書きを選ぶときに開く
-	Open    bool         `json:"open"`
-	Title   string       `json:"title"`
-	Warning string       `json:"warning"`
-	Compare []CompareRow `json:"compare"`
-	Actions []ActionView `json:"actions"`
+	Token     string `json:"token"`
+	Title     string `json:"title"`
+	Situation string `json:"situation"`
+	Warning   string `json:"warning"`
+	// Sides は、この PC（アップロード）とリモート（ダウンロード）の順に並べる
+	Sides []SideView `json:"sides"`
 }
 
-type CompareRow struct {
-	Label  string `json:"label"`
-	Local  string `json:"local"`
-	Remote string `json:"remote"`
-}
-
-type ActionView struct {
+type SideView struct {
+	// Direction は、このカードを選んだときの転送の向き
 	Direction TransferDirection `json:"direction"`
-	Label     string            `json:"label"`
-	// Note は、転送で変わるものか、選べない理由
-	Note     string `json:"note"`
+	Name      string            `json:"name"`
+	// Tag は、判定どおりの側なら「おすすめ」、上書きになる側なら「上書き」。選べなければ空
+	Tag         string     `json:"tag"`
+	Recommended bool       `json:"recommended"`
+	Rows        []FieldRow `json:"rows"`
+	Action      string     `json:"action"`
+	// Detail は、転送で変わるものか、選べない理由
+	Detail   string `json:"detail"`
 	Disabled bool   `json:"disabled"`
-	// Primary は、判定どおりの同期であることを表す
-	Primary bool `json:"primary"`
+}
+
+type FieldRow struct {
+	Label string `json:"label"`
+	Value string `json:"value"`
 }
 
 type TransferDirection string
@@ -147,13 +170,20 @@ const (
 // （Status）は実行ファイルを確かめないので、CheckView には持たせない。
 type TransferView struct {
 	Status      string `json:"status"`
+	Badge       Badge  `json:"badge"`
 	Error       string `json:"error"`
 	ExeNotFound bool   `json:"exeNotFound"`
 }
 
-func newSyncService(c cores, logger *slog.Logger, setup setupErrors) *SyncService {
+// gameInfoReader は、確認ダイアログの見出しに出すタイトルを読む。メタ情報の同期で変わったタイトルを出すため、確認の後に読む。
+type gameInfoReader interface {
+	GameInfo(ctx context.Context, gameID string) (metasync.GameInfo, error)
+}
+
+func newSyncService(c cores, games gameInfoReader, logger *slog.Logger, setup setupErrors) *SyncService {
 	return &SyncService{
 		cores:  c,
+		games:  games,
 		logger: logger,
 		setup:  setup,
 		emit: func(e ProgressEvent) {
@@ -175,9 +205,9 @@ func (s *SyncService) Check(ctx context.Context, gameID string) CheckView {
 	defer cancel()
 	op, c, refused := s.beginCheck(gameID, cancel, false, 0)
 	if refused != "" {
-		return CheckView{Error: refused}
+		return CheckView{Error: refused, Badge: errorBadge}
 	}
-	return s.check(ctx, gameID, op, c, true)
+	return s.check(ctx, gameID, op, c)
 }
 
 // CheckAll は、アプリの起動時と一覧の更新のときに、gameIDs のゲームを確かめる（仕様書 7 章）。結果は 1 ゲームずつイベントで
@@ -212,7 +242,7 @@ func (s *SyncService) CheckAll(ctx context.Context, gameIDs []string, run int) {
 				return nil
 			}
 			checked.Add(1)
-			if v := s.check(ctx, gameID, op, c, false); !v.Superseded {
+			if v := s.check(ctx, gameID, op, c); !v.Superseded {
 				s.emitMu.Lock()
 				s.emitChecked(CheckedEvent{Run: run, GameID: gameID, View: v})
 				s.emitMu.Unlock()
@@ -246,10 +276,12 @@ func (s *SyncService) endCheckAll(id uint64) {
 }
 
 // check は、判定し、base の記録に当たれば確認を取らずに記録して（仕様書 4 章）、メタ情報を同期する（8 章）。ゲームの
-// tombstone があれば、gamesync が 8-T2 の扱いにする。open が false なら、確認ダイアログを開かせずに plan だけを残す。
-func (s *SyncService) check(ctx context.Context, gameID string, op *gameOp, c cores, open bool) CheckView {
+// tombstone があれば、gamesync が 8-T2 の扱いにする。
+func (s *SyncService) check(ctx context.Context, gameID string, op *gameOp, c cores) CheckView {
 	defer s.writers.Done()
 	plan, res, err := c.games.CheckWithMeta(ctx, gameID)
+	// 見出しのタイトルを DB から読むのは、ダイアログを作るときだけにし、ロックの外で読む
+	view := checkView(plan, err, func() string { return s.gameTitle(ctx, gameID) })
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -264,7 +296,6 @@ func (s *SyncService) check(ctx context.Context, gameID string, op *gameOp, c co
 	if err != nil {
 		s.logger.Error("check failed", "gameId", gameID, "err", err)
 	}
-	view := checkView(plan, err)
 	if res.MetaErr != nil {
 		view.MetaError = metaErrorNote
 	}
@@ -272,11 +303,24 @@ func (s *SyncService) check(ctx context.Context, gameID string, op *gameOp, c co
 		delete(s.ops, gameID)
 		return view
 	}
-	view.Dialog.Open = view.Dialog.Open && open
 	op.cancel = nil
 	op.plan = &plan
 	view.Dialog.Token = op.token
 	return view
+}
+
+// gameTitle は、読めなくても確認の結果は使えるので、ログに残して代わりの文言を返す。打ち切られた確認の結果は捨てるので、
+// そのときは読まない。
+func (s *SyncService) gameTitle(ctx context.Context, gameID string) string {
+	if ctx.Err() != nil {
+		return ""
+	}
+	g, err := s.games.GameInfo(ctx, gameID)
+	if err != nil {
+		s.logger.Warn("read game title failed", "gameId", gameID, "err", err)
+		return "このゲーム"
+	}
+	return g.Title
 }
 
 // beginCheck は、確認を始められなければ、その理由の文言を返す。background の確認は、走っている確認を打ち切らずに飛ばす。
@@ -455,7 +499,7 @@ func (s *SyncService) Transfer(ctx context.Context, gameID, token string, direct
 	defer cancel()
 	op, c, refused := s.beginTransfer(gameID, token, cancel)
 	if refused != "" {
-		return TransferView{Error: refused}
+		return TransferView{Error: refused, Badge: errorBadge}
 	}
 	defer s.finish(gameID, op)
 
@@ -474,12 +518,12 @@ func (s *SyncService) Transfer(ctx context.Context, gameID, token string, direct
 		err = fmt.Errorf("unknown transfer direction %q", direction)
 	}
 	if err == nil {
-		return TransferView{Status: transferredLabel(plan, direction, overwrite)}
+		return TransferView{Status: transferredLabel(plan, direction, overwrite), Badge: syncedBadge}
 	}
 	if errors.Is(err, context.Canceled) {
 		// 止めた後の片付け（stage やジャーナルの削除）の失敗も err に含まれうるので、キャンセルでもログに残す
 		s.logger.Info("transfer canceled", "gameId", gameID, "err", err)
-		return TransferView{Error: "キャンセルしました"}
+		return TransferView{Error: "キャンセルしました", Badge: canceledBadge}
 	}
 	s.logger.Error("transfer failed", "gameId", gameID, "err", err)
 	// 承認の後にほかの PC で削除されたときは、直後に 8-T2 の扱いにする（8-T7）。Push が PUT した object を残さないため。
@@ -487,7 +531,10 @@ func (s *SyncService) Transfer(ctx context.Context, gameID, token string, direct
 	// キャンセルと終了で打ち切れるよう、転送のものを使う
 	t, deleted, terr := c.save.HandleTombstone(ctx, gameID)
 	if deleted {
-		v := TransferView{Error: fmt.Sprintf("リモートで削除されました（%s、%s）", t.DeviceName, formatTime(t.DeletedAt))}
+		v := TransferView{
+			Error: fmt.Sprintf("リモートで削除されました（%s、%s）", t.DeviceName, formatTime(t.DeletedAt)),
+			Badge: Badge{Kind: BadgeDeleted, Label: "削除済み"},
+		}
 		if terr != nil {
 			s.logger.Error("delete game data failed", "gameId", gameID, "err", terr)
 			v.Error += "。リモートのデータの削除に失敗しました。もう一度確認すると削除し直します"
@@ -497,7 +544,7 @@ func (s *SyncService) Transfer(ctx context.Context, gameID, token string, direct
 	if terr != nil {
 		s.logger.Warn("check tombstone after transfer failed", "gameId", gameID, "err", terr)
 	}
-	return TransferView{Error: explainSyncError(err), ExeNotFound: errors.Is(err, syncore.ErrGameExeNotFound)}
+	return TransferView{Error: explainSyncError(err), Badge: errorBadge, ExeNotFound: errors.Is(err, syncore.ErrGameExeNotFound)}
 }
 
 // beginTransfer は、転送を始められなければ、その理由の文言を返す。保存の途中なら、保存に失敗したときに確認し直さずに

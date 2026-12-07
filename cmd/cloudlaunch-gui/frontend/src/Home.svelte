@@ -5,6 +5,7 @@
   import { getHome } from "./home";
   import { gamePath, go } from "./nav";
   import PageHeader from "./PageHeader.svelte";
+  import StatusBadge from "./StatusBadge.svelte";
 
   const app = getHome();
 </script>
@@ -50,25 +51,25 @@
         <li>
           <!-- button の中に置けるのは phrasing content だけなので、div ではなく span を使う -->
           <button class="card" onclick={() => go(gamePath(game.id))}>
-            {#if game.imageUrl}
-              <img class="thumb" src={game.imageUrl} alt="" />
-            {:else}
-              <span class="thumb"></span>
-            {/if}
+            <span class="art">
+              {#if game.imageUrl}
+                <img class="thumb" src={game.imageUrl} alt="" />
+              {:else}
+                <span class="thumb"></span>
+              {/if}
+              {#if transfer}<progress max="100" value={transfer.progress?.percent ?? 0}></progress>{/if}
+            </span>
             <span class="body">
               <span class="title">{game.title}</span>
-              {#if game.brand}<span class="brand">{game.brand}</span>{/if}
-              {#if transfer}
-                <span class="status">
-                  <progress max="100" value={transfer.progress?.percent ?? 0}></progress>
-                  <span>{transfer.progress?.text ?? "準備中…"}</span>
-                </span>
-              {:else if card}
-                <span class="status">
-                  {#if card.error}<span class="error">{card.error}</span>{:else}<span>{card.status}</span>{/if}
-                  {#if card.metaError}<span>{card.metaError}</span>{/if}
-                </span>
-              {/if}
+              <!-- 判定の説明・エラーの文言・ファイルの数は詳細と転送の帯に出し、カードには出さない -->
+              <span class="foot">
+                <span class="brand">{game.brand}</span>
+                <StatusBadge
+                  badge={card?.badge}
+                  checking={app.isChecking(game.id)}
+                  {transfer}
+                />
+              </span>
             </span>
           </button>
         </li>
@@ -84,8 +85,8 @@
   .banner {
     margin-bottom: var(--space-4);
     padding: var(--space-3) var(--space-4);
-    background: var(--color-warning-soft);
-    border: 1px solid var(--color-warning);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
     border-radius: var(--radius-field);
   }
   .settings-notice {
@@ -120,15 +121,31 @@
     border-color: var(--color-border);
     box-shadow: var(--shadow-md);
   }
+  .art {
+    position: relative;
+    display: block;
+  }
   /* カードが列の幅に合わせて伸びても、画像の縦横比は変えない */
   .thumb {
+    display: block;
     width: 100%;
     aspect-ratio: 11 / 8;
     object-fit: cover;
     background: var(--color-bg);
   }
+  /* 転送中は、カードの高さを変えないよう、画像の下の縁に重ねる */
+  progress {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: 100%;
+    height: 3px;
+    border-radius: 0;
+  }
   .body {
     display: flex;
+    flex: 1;
     flex-direction: column;
     gap: var(--space-1);
     min-width: 0;
@@ -143,20 +160,22 @@
     overflow: hidden;
     font-weight: 600;
   }
-  .brand,
-  .status {
+  /* バッジの有無でカードの高さが変わらないよう、行の高さをバッジに合わせて取っておく。
+     タイトルの行数が違っても同じ段のカードで揃うよう、カードの下端に寄せる */
+  .foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    min-height: 24px;
+    margin-top: auto;
+  }
+  .brand {
+    min-width: 0;
+    overflow: hidden;
     font-size: var(--text-xs);
     color: var(--color-muted);
-  }
-  .status {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-1);
-    margin-top: var(--space-1);
-    padding-top: var(--space-2);
-    border-top: 1px solid var(--color-border);
-  }
-  progress {
-    width: 100%;
+    white-space: nowrap;
+    text-overflow: ellipsis;
   }
 </style>
