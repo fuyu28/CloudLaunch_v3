@@ -89,6 +89,12 @@ async function attachFile(testInfo: TestInfo, name: string, body: string | Buffe
   }
 }
 
+// stopDummyGames は、起動したダミーのゲームを止める。動いたままだと、game delete がゲームの実行中として断り、exe も消せない。
+// 名前で止めるので、ほかの PC のものも止まるが、どの PC もシナリオの終わりに後片付けする
+async function stopDummyGames(): Promise<void> {
+  await execFileAsync("taskkill", ["/IM", "Dummy.exe", "/F"]).catch(() => {});
+}
+
 type Gui = { proc: ChildProcess; spawnError?: Error; browser?: Browser; page?: Page };
 
 export class PC {
@@ -253,9 +259,8 @@ export class PC {
         }
       }
     } finally {
-      // 起動したダミーのゲームが動いたままだと、exe を消せない。名前で止めるので、ほかの PC のものも止まるが、どの PC も
-      // シナリオの終わりに後片付けする
-      await execFileAsync("taskkill", ["/IM", "Dummy.exe", "/F"]).catch(() => {});
+      // games を使わないシナリオでも、exe を消せるよう止める
+      await stopDummyGames();
       // WebView2 のプロセスが止まりきるまで、フォルダのファイルが開いたままのことがあるので、何度か消し直す
       await rm(this.dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
     }
@@ -408,6 +413,8 @@ export const test = base.extend<Fixtures>({
         errors.push(new Error(`PC ${pc.name} の後片付けの準備（止める・DB から集める）に失敗しました: ${e}`));
       }
     }
+    // Playwright は games を pcA・pcB より先に片付けるので、PC の後片付けを待たずにここで止める
+    await stopDummyGames();
     await games.removeAll().catch((e) => errors.push(e));
     if (errors.length > 0) throw new AggregateError(errors, errors.map(String).join("\n"));
   },
