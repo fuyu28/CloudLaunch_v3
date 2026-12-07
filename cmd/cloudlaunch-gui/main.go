@@ -188,7 +188,6 @@ func openCores(ctx context.Context, dir string, s *store.Store, logger *slog.Log
 	}
 	meta := metasync.New(metaCfg)
 	games := gamesync.New(gamesync.Config{Save: save, Meta: meta, Logger: logger})
-	// remote は具体型のポインタなので、つなげなかったときは nil のまま入れてよい
 	return cores{save: save, games: games, meta: meta, remote: remote}, setupErrors{remote: remoteErr, device: deviceErr}
 }
 
