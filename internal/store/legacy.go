@@ -27,8 +27,6 @@ func (s *Store) AddLegacySessions(ctx context.Context, sessions []legacy.Session
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	// 先に SELECT で確かめてから INSERT すると、WAL では書き込みへの格上げが busy_timeout を待たずに失敗しうる
-	// （ImportSessions と同じ）。play_sessions に同じ ID があるかは、INSERT の中で確かめる
 	insert, err := tx.PrepareContext(ctx,
 		`INSERT INTO legacy_sessions (id, legacy_game_id, legacy_game_title, played_at, duration_sec)
 		 SELECT ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM play_sessions WHERE id = ?)
@@ -95,18 +93,16 @@ func (s *Store) LinkLegacySessions(ctx context.Context, legacyGameID, gameID str
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	// 最初に書き込みを行う（AddLegacySessions と同じ理由）。登録の確かめを最後にするのはこのためで、旧履歴がなければ
-	// INSERT は外部キーに当たらないので、確かめないと登録していない gameId が 0 件として通る
+	// 旧履歴がなければ INSERT は外部キーに当たらず、登録していない gameId が 0 件として通るので、先に確かめる
+	if err := checkRegistered(ctx, tx, gameID); err != nil {
+		return legacy.LinkResult{}, err
+	}
 	inserted, err := tx.ExecContext(ctx,
 		`INSERT INTO play_sessions (id, game_id, played_at, duration_sec)
 		 SELECT id, ?, played_at, duration_sec FROM legacy_sessions WHERE legacy_game_id = ?
 		 ON CONFLICT (id) DO NOTHING`,
 		gameID, legacyGameID)
 	if err != nil {
-		// 外部キーの生のエラーでは gameId が原因だと分からないので、旧履歴がないときと同じ文言にそろえる
-		if regErr := checkRegistered(ctx, tx, gameID); regErr != nil {
-			return legacy.LinkResult{}, regErr
-		}
 		return legacy.LinkResult{}, fmt.Errorf("insert play_sessions: %w", err)
 	}
 	linked, err := inserted.RowsAffected()
@@ -120,9 +116,6 @@ func (s *Store) LinkLegacySessions(ctx context.Context, legacyGameID, gameID str
 	removed, err := deleted.RowsAffected()
 	if err != nil {
 		return legacy.LinkResult{}, fmt.Errorf("delete legacy_sessions: %w", err)
-	}
-	if err := checkRegistered(ctx, tx, gameID); err != nil {
-		return legacy.LinkResult{}, err
 	}
 	if err := tx.Commit(); err != nil {
 		return legacy.LinkResult{}, fmt.Errorf("commit: %w", err)
