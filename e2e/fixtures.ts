@@ -3,7 +3,7 @@
 import { test as base, chromium, expect, type Browser, type Page, type TestInfo } from "@playwright/test";
 import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { createServer } from "node:net";
 import { DatabaseSync } from "node:sqlite";
@@ -15,6 +15,7 @@ const execFileAsync = promisify(execFile);
 const root = path.resolve(import.meta.dirname, "..");
 const cliPath = path.join(root, "bin", "cloudlaunch-cli.exe");
 const guiPath = path.join(root, "bin", "e2e", "cloudlaunch-gui.exe");
+const dummyGamePath = path.join(root, "bin", "e2e", "dummygame.exe");
 
 // 1x1 の PNG。metasync は画像を読んで寸法を確かめるので、ダミーでも正しい PNG にする
 const dummyPng = Buffer.from(
@@ -252,6 +253,9 @@ export class PC {
         }
       }
     } finally {
+      // 起動したダミーのゲームが動いたままだと、exe を消せない。名前で止めるので、ほかの PC のものも止まるが、どの PC も
+      // シナリオの終わりに後片付けする
+      await execFileAsync("taskkill", ["/IM", "Dummy.exe", "/F"]).catch(() => {});
       // WebView2 のプロセスが止まりきるまで、フォルダのファイルが開いたままのことがあるので、何度か消し直す
       await rm(this.dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
     }
@@ -270,8 +274,10 @@ export async function makeGameFiles(pc: PC, game: string, saves: Record<string, 
   const exe = path.join(dir, "game", "Dummy.exe");
   await mkdir(saveDir, { recursive: true });
   await mkdir(path.dirname(exe), { recursive: true });
-  // 実行中かどうかの確かめは、登録した実行ファイルがあることを前提にするので、中身のないファイルを置く
-  await writeFile(exe, "");
+  // 起動するシナリオのために、ダミーのゲームを写す。動く時間は setRunSeconds で決め、決めなければ起動してすぐ終わる
+  await copyFile(dummyGamePath, exe).catch((e) => {
+    throw new Error(`ダミーのゲームを写せません。mise run test-e2e でビルドしてから走らせてください: ${e}`);
+  });
   for (const [name, body] of Object.entries(saves)) await writeFile(path.join(saveDir, name), body);
   return { saveDir, exe };
 }
@@ -345,9 +351,18 @@ export class Games {
   }
 
   saveDir(pc: PC, game: DummyGame): string {
+    return this.gameFiles(pc, game).saveDir;
+  }
+
+  // setRunSeconds は、ダミーのゲームを起動したときに動き続ける秒数を決める（e2e/dummygame）
+  async setRunSeconds(pc: PC, game: DummyGame, seconds: number): Promise<void> {
+    await writeFile(path.join(path.dirname(this.gameFiles(pc, game).exe), "dummygame.txt"), String(seconds));
+  }
+
+  private gameFiles(pc: PC, game: DummyGame): GameFiles {
     const files = this.files.get(`${pc.name}/${game.id}`);
     if (!files) throw new Error(`PC ${pc.name} に ${game.title} のファイルを作っていません`);
-    return files.saveDir;
+    return files;
   }
 
   // 消せなかったゲームがあれば、全部を試してからまとめてエラーにする。テストが通っても、後片付けの失敗として落とす
