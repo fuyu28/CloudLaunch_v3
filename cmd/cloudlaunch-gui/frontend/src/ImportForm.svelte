@@ -1,8 +1,9 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  // リモートのゲームの取り込みの中身（一覧・入力・結果の段階）。入れ物（モーダル）は呼ぶ側が持ち、onClose で外す。閉じると、
+  // 一覧と入力の段階の入力を下書きに残す（docs/adr/2026-12-07_01-44_gui-look-and-screens.md「取り込みの下書き」）
+  import { onDestroy, onMount, tick, type Snippet } from "svelte";
   import { GameService, ImportService } from "../bindings/github.com/fuyu28/CloudLaunch_v3/cmd/cloudlaunch-gui";
   import type {
-    FieldCheck,
     ImportCheck,
     ImportResultView,
     ImportRow,
@@ -10,32 +11,44 @@
     RemoteGameView,
     RemoteGamesView,
   } from "../bindings/github.com/fuyu28/CloudLaunch_v3/cmd/cloudlaunch-gui";
-  import { formPending, registerKey } from "./draft.svelte";
-  import { getHome } from "./home";
-  import { back, go, guardBack } from "./nav";
+  import { importStatus, loadImportDraft, saveImportDraft } from "./draft.svelte";
+  import { go } from "./nav";
   import LegacyChooser from "./LegacyChooser.svelte";
+  import PathField from "./PathField.svelte";
 
-  // onImported は、1 件でも取り込めたときに呼ぶ。結果の段階からどの戻り方で離れても、ホームで確かめさせるため
-  let { onImported }: { onImported?: (gameIds: string[]) => void } = $props();
-  const app = getHome();
+  // onImported は、閉じた後に届いた応答でも、1 件でも取り込めたら呼ぶ。switcher は、ほかの中身への入口の列で、引数は
+  // 取り込みの応答を待っているか
+  let {
+    onClose,
+    onImported,
+    switcher,
+  }: {
+    onClose: () => void;
+    onImported: (gameIds: string[]) => void;
+    switcher?: Snippet<[boolean]>;
+  } = $props();
 
   type CheckField = keyof ImportCheck;
-  type PathField = Exclude<keyof ImportRow, "gameId">;
+  type PathKey = Exclude<keyof ImportRow, "gameId">;
 
-  let stage = $state<"list" | "input" | "result">("list");
+  const draft = loadImportDraft();
+  let stage = $state<"list" | "input" | "result">(draft?.stage ?? "list");
   let list = $state<RemoteGamesView | null>(null);
   let loading = $state(false);
-  let selected = $state<Record<string, boolean>>({});
-  // pending は、読み込み中の呼び出し。画面を離れたら取り消し、もう見ていない一覧をリモートから読み続けない
+  let selected = $state<Record<string, boolean>>(draft?.selected ?? {});
+  // pending は、読み込み中の呼び出し。閉じたら取り消し、もう見ていない一覧をリモートから読み続けない
   let pending: ReturnType<typeof ImportService.RemoteGames> | null = null;
   let selectedCount = $derived(list?.games?.filter((g) => selected[g.id]).length ?? 0);
 
-  // chosen は、入力の段階に出すゲーム。rows は「選び直す」で一覧に戻っても残し、選び直したゲームの入力をやり直させない
-  let chosen = $state<RemoteGameView[]>([]);
-  let rows = $state<Record<string, ImportRow>>({});
-  let checks = $state<Record<string, ImportCheck>>({});
-  // 登録の画面と同じく、まだ触っていない空の欄に「入れてください」を出さないよう、触った欄の結果だけを出す
-  let touched = $state<Record<string, Partial<Record<CheckField, boolean>>>>({});
+  // chosen は、入力の段階に出すゲームで、index は開いているゲーム。rows は「選び直す」で一覧に戻っても残し、選び直したゲームの
+  // 入力をやり直させない
+  let chosen = $state<RemoteGameView[]>(draft?.chosen ?? []);
+  let index = $state(draft?.index ?? 0);
+  let current = $derived(chosen[index]);
+  let rows = $state<Record<string, ImportRow>>(draft?.rows ?? {});
+  let checks = $state<Record<string, ImportCheck>>(draft?.checks ?? {});
+  // 登録のフォームと同じく、まだ触っていない空の欄に「入れてください」を出さないよう、触った欄の結果だけを出す
+  let touched = $state<Record<string, Partial<Record<CheckField, boolean>>>>(draft?.touched ?? {});
   // checkSeqs は、ゲームごとに検査を始めた順の番号。後から始めた検査の後に届いた古い応答で、欄の文を戻さないために使う。
   // 表示に使わないので $state にしない
   const checkSeqs: Record<string, number> = {};
@@ -45,6 +58,8 @@
   let checkError = $state("");
   let error = $state("");
   let busy = $state(false);
+  let saveInput = $state<HTMLInputElement>();
+  let resultScroll = $state<HTMLElement>();
 
   let results = $state<ImportResultView[]>([]);
   // skipped は旧履歴を取り込まないことにしたゲームで、区画を閉じる。linked は旧ゲームを取り込んだゲームとその旧ゲームで、
@@ -69,11 +84,13 @@
     }
     return out;
   });
-  let undecided = $derived(Object.keys(choices).some((id) => !linked[id]));
   let anyLinking = $derived(Object.values(linking).some(Boolean));
-  let titles = $derived(Object.fromEntries(chosen.map((g) => [g.id, g.title])));
-  // 旧履歴を選び終えるまで戻らせない。戻ると 9-K1 の提案を見ないまま終わるため
-  $effect(() => guardBack(() => busy || undecided));
+  let titles = $state<Record<string, string>>({});
+
+  // discarded は、下書きを残さないか。「やめる」と、取り込みが結果を返したときに立てる。closed は、外された後か。どちらも表示に
+  // 使わないので $state にしない
+  let discarded = false;
+  let closed = false;
 
   async function load() {
     loading = true;
@@ -89,21 +106,58 @@
     loading = false;
     list = v;
     if (v.setup || v.error) return;
-    // 読み直した一覧にないゲームは、ほかの PC で削除されたか、取り込めなくなったゲームなので、チェックを外す。読めなかったときは
-    // 外さず、読み直せたときにチェックを残す
+    // 読み直した一覧にないゲームは、ほかの PC で削除されたか、取り込めなくなったゲームなので、選択から外す。読めなかったときは
+    // 外さず、読み直せたときに選択を残す
     const ids = new Set(v.games.map((g) => g.id));
     selected = Object.fromEntries(Object.entries(selected).filter(([id, on]) => on && ids.has(id)));
+    const open = current?.id;
+    chosen = chosen.filter((g) => ids.has(g.id));
+    const i = chosen.findIndex((g) => g.id === open);
+    index = i >= 0 ? i : Math.min(index, Math.max(chosen.length - 1, 0));
+    if (stage === "input" && chosen.length === 0) stage = "list";
   }
 
   // $effect で呼ぶと、load の中で読む selected が変わるたびに読み直すので、開いたときに 1 回だけ呼ぶ
   onMount(() => {
     load();
-    return () => pending?.cancel();
   });
+
+  // 結果の段階では取り込みが終わっていて、残すものがない。一覧の段階で何も選んでいなければ残さない
+  onDestroy(() => {
+    closed = true;
+    pending?.cancel();
+    if (discarded || stage === "result") return;
+    if (stage === "list" && !Object.values(selected).some(Boolean)) saveImportDraft(null);
+    else keepDraft();
+  });
+
+  function keepDraft() {
+    saveImportDraft({
+      stage: stage === "result" ? "input" : stage,
+      selected: $state.snapshot(selected),
+      chosen: $state.snapshot(chosen),
+      index,
+      rows: $state.snapshot(rows),
+      checks: $state.snapshot(checks),
+      touched: $state.snapshot(touched),
+    });
+  }
+
+  function cancel() {
+    discarded = true;
+    saveImportDraft(null);
+    onClose();
+  }
+
+  function openSettings() {
+    onClose();
+    go("/settings");
+  }
 
   function startInput() {
     chosen = list?.games?.filter((g) => selected[g.id]) ?? [];
     for (const g of chosen) rows[g.id] ??= { gameId: g.id, saveFolderPath: "", exePath: "" };
+    index = 0;
     error = "";
     checkError = "";
     stage = "input";
@@ -112,6 +166,17 @@
   function reselect() {
     stage = "list";
     load();
+  }
+
+  // move は、開いたゲームの最初の欄にフォーカスを当てる。押したボタンが「取り込む」に変わって外れることがあるため
+  async function move(to: number) {
+    index = to;
+    await tick();
+    saveInput?.focus();
+  }
+
+  function fieldError(gameId: string, field: CheckField): string {
+    return touched[gameId]?.[field] ? (checks[gameId]?.[field]?.error ?? "") : "";
   }
 
   // runCheck と pick は、取り込みの間は何もしない。取り込みの応答の欄ごとのエラーを、古い検査の応答で戻さないため
@@ -134,7 +199,7 @@
     }
   }
 
-  async function pick(gameId: string, field: PathField, checkField: CheckField, call: (current: string) => Promise<string>) {
+  async function pick(gameId: string, field: PathKey, checkField: CheckField, call: (current: string) => Promise<string>) {
     if (busy) return;
     try {
       const path = await call(rows[gameId][field]);
@@ -148,288 +213,268 @@
     }
   }
 
+  // runImport は、閉じた後に応答が届いても、旧版の履歴の提案を出さない
+  // （docs/adr/2026-12-07_01-44_gui-look-and-screens.md「処理を待っている間に閉じたとき」）
   async function runImport() {
     busy = true;
+    importStatus.pending = true;
     error = "";
     checkError = "";
-    for (const g of chosen) {
+    // 送ったゲームの並びで結果を受け取る。待つ間に開き直したときの一覧の読み直しで chosen が変わっても、ずれないため
+    const sent = $state.snapshot(chosen);
+    for (const g of sent) {
       touched[g.id] = { saveFolder: true, exe: true };
       waiting[g.id]?.clear();
       checkSeqs[g.id] = (checkSeqs[g.id] ?? 0) + 1;
     }
     try {
-      const v = await ImportService.Import(chosen.map((g) => $state.snapshot(rows[g.id])));
-      chosen.forEach((g, i) => {
+      const v = await ImportService.Import(sent.map((g) => $state.snapshot(rows[g.id])));
+      sent.forEach((g, i) => {
         if (v.checks?.[i]) checks[g.id] = v.checks[i];
       });
       // 生成したバインディングは Go の nil のスライスを [] にするので、件数で見分ける
       if (!v.results.length) {
-        error = v.error;
+        rejected(sent, v.error);
+        return;
+      }
+      discarded = true;
+      saveImportDraft(null);
+      const ids = v.results.filter((r) => r.imported).map((r) => r.gameId);
+      if (ids.length > 0) onImported(ids);
+      titles = Object.fromEntries(sent.map((g) => [g.id, g.title]));
+      const problems = v.results.filter((r) => !r.imported || r.warning);
+      if (closed) {
+        if (problems.length > 0) importStatus.failure = problemText(problems);
+        return;
+      }
+      if (problems.length === 0 && !v.results.some((r) => r.legacy)) {
+        onClose();
         return;
       }
       results = v.results;
       // 初期値を持つ bindable の prop に undefined をバインドすると、Svelte が描画の途中で例外を出す
       linking = Object.fromEntries(v.results.filter((r) => r.legacy).map((r) => [r.gameId, false]));
-      const ids = v.results.filter((r) => r.imported).map((r) => r.gameId);
-      if (ids.length > 0) onImported?.(ids);
       stage = "result";
+      // 押した「取り込む」が消えてフォーカスが外れるので、結果の最初の操作に当てる
+      await tick();
+      resultScroll?.parentElement?.querySelector<HTMLElement>("input, button")?.focus();
     } catch (e) {
       error = String(e);
+      if (closed) importStatus.failure = "取り込めませんでした: " + error;
     } finally {
       busy = false;
+      importStatus.pending = false;
     }
   }
 
-  function skipRest() {
-    for (const id of Object.keys(choices)) if (!linked[id]) skipped[id] = true;
+  // rejected は、Go の検査で弾かれて何も取り込まなかったときに、エラーのある最初のゲームを開く。閉じた後なら、開き直したときに
+  // そのゲームから出るよう、下書きに入れる
+  async function rejected(sent: RemoteGameView[], message: string) {
+    error = message;
+    const bad = sent.find((g) => checks[g.id] && (checks[g.id].saveFolder.error || checks[g.id].exe.error));
+    const i = bad ? chosen.findIndex((g) => g.id === bad.id) : -1;
+    if (i >= 0) index = i;
+    if (closed) {
+      importStatus.failure =
+        message || "取り込めませんでした。「ゲームを登録」から取り込みを開き直して、入力を直してください";
+      keepDraft();
+      return;
+    }
+    await tick();
+    saveInput?.focus();
+  }
+
+  function problemText(problems: ImportResultView[]): string {
+    return problems.map((r) => `「${titles[r.gameId]}」: ${r.imported ? r.warning : r.error}`).join("、");
   }
 </script>
 
-{#snippet fieldNote(gameId: string, field: CheckField)}
-  {@const c: FieldCheck | undefined = touched[gameId]?.[field] ? checks[gameId]?.[field] : undefined}
-  <!-- 文がなくても 1 行分の場所を取る。検査の応答で文が出入りして、押している間にボタンがずれないため（#201） -->
-  <span class="note error">{c?.error ?? ""}</span>
-{/snippet}
-
-<main>
-  <div class="top">
-    <h1>リモートのゲームを取り込む</h1>
-    <button disabled={busy || undecided} onclick={back}>← 戻る</button>
-  </div>
-  {#if stage === "list"}
-    <!-- 登録はホームのモーダルなので、ホームへ戻ってから開く。取り込みもモーダルにする PR 4 で、モーダルどうしの切り替えにする -->
-    <p class="switch">
-      <!-- 登録の応答を待つ間は、ホームで開けないので押させない -->
-      <button
-        aria-disabled={!!formPending[registerKey]}
-        onclick={() => {
-          if (formPending[registerKey]) return;
-          app.openRegisterOnHome();
-          back();
-        }}>新しく登録する</button
-      >
-    </p>
-  {/if}
-
-  {#if stage === "list"}
-    <section>
-      <div class="head">
-        <p class="hint">ほかの PC で登録したゲームのうち、この PC にまだ登録していないものを出します。</p>
-        <button disabled={loading} onclick={load}>{loading ? "読み込み中…" : "再読み込み"}</button>
+{#if stage === "list"}
+  {@render switcher?.(false)}
+  <div class="modal-scroll">
+    <div class="head">
+      <p class="hint">ほかの PC で登録したゲームのうち、この PC にまだ登録していないものを出します。</p>
+      <button disabled={loading} onclick={load}>{loading ? "読み込み中…" : "再読み込み"}</button>
+    </div>
+    {#if list === null}
+      <p>読み込み中…</p>
+    {:else if list.setup}
+      <div class="notice" role="alert">
+        <span>{list.setup}</span>
+        <button onclick={openSettings}>設定を開く</button>
       </div>
-      {#if list === null}
-        <p>読み込み中…</p>
-      {:else if list.setup}
-        <div class="notice" role="alert">
-          <span>{list.setup}</span>
-          <button onclick={() => go("/settings")}>設定を開く</button>
-        </div>
-      {:else if list.error}
-        <p class="error">{list.error}</p>
+    {:else if list.error}
+      <p class="error">{list.error}</p>
+    {:else}
+      {#if list.skipped}<p class="hint">{list.skipped}</p>{/if}
+      {#if !list.games?.length}
+        <p>取り込めるゲームはありません</p>
       {:else}
-        {#if list.skipped}<p class="hint">{list.skipped}</p>{/if}
-        {#if !list.games?.length}
-          <p>取り込めるゲームはありません</p>
-        {:else}
-          <ul class="games">
-            {#each list.games as g (g.id)}
-              <li>
-                <label class="choice">
-                  <input type="checkbox" bind:checked={selected[g.id]} />
-                  <span>
-                    <span class="title">{g.title}</span>
-                    {#if g.brand}<span class="hint">{g.brand}</span>{/if}
-                    <span class="hint">最終更新: {g.updatedAt}</span>
-                  </span>
-                </label>
-              </li>
-            {/each}
-          </ul>
-          <div class="actions">
-            <button class="primary" disabled={loading || selectedCount === 0} onclick={startInput}>
-              選んだ {selectedCount} 件を取り込む
-            </button>
-          </div>
-        {/if}
+        <ul class="games">
+          {#each list.games as g (g.id)}
+            <li>
+              <label class="choice">
+                <input type="checkbox" bind:checked={selected[g.id]} />
+                <span>
+                  <span class="title">{g.title}</span>
+                  {#if g.brand}<span class="hint">{g.brand}</span>{/if}
+                  <span class="hint">最終更新: {g.updatedAt}</span>
+                </span>
+              </label>
+            </li>
+          {/each}
+        </ul>
       {/if}
-    </section>
-  {:else if stage === "input"}
-    <section>
-      <fieldset disabled={busy}>
-        {#each chosen as g (g.id)}
-          <div class="row">
-            <div class="name">
-              <span class="title">{g.title}</span>
-              {#if g.brand}<span class="hint">{g.brand}</span>{/if}
-            </div>
-            <label>
-              セーブフォルダ
-              <span class="path">
-                <input bind:value={rows[g.id].saveFolderPath} onblur={() => runCheck(g.id, "saveFolder")} />
-                <button onclick={() => pick(g.id, "saveFolderPath", "saveFolder", GameService.PickSaveFolder)}>参照…</button>
-              </span>
-              {@render fieldNote(g.id, "saveFolder")}
-            </label>
-            <label>
-              実行ファイル
-              <span class="path">
-                <input bind:value={rows[g.id].exePath} onblur={() => runCheck(g.id, "exe")} />
-                <button onclick={() => pick(g.id, "exePath", "exe", GameService.PickExe)}>参照…</button>
-              </span>
-              {@render fieldNote(g.id, "exe")}
-            </label>
-          </div>
-        {/each}
-      </fieldset>
-      <div class="actions">
-        <button disabled={busy} onclick={reselect}>選び直す</button>
-        <button class="primary" disabled={busy} onclick={runImport}>{busy ? "取り込み中…" : "取り込む"}</button>
-      </div>
-      {#if checkError}<p class="error">{checkError}</p>{/if}
-      {#if error}<p class="error">{error}</p>{/if}
-    </section>
-  {:else}
-    <section>
-      <ul class="games">
-        {#each results as r (r.gameId)}
-          <li class="name">
-            <span class="title">{titles[r.gameId]}</span>
-            {#if r.imported}<span class="status">{r.status}</span>{:else}<span class="error">{r.error}</span>{/if}
-            {#if r.warning}<span class="error">{r.warning}</span>{/if}
-          </li>
-        {/each}
-      </ul>
-    </section>
+    {/if}
+  </div>
+  <div class="modal-actions">
+    <button onclick={cancel}>やめる</button>
+    <button class="primary" disabled={loading || selectedCount === 0} onclick={startInput}>
+      選んだ {selectedCount} 件を取り込む
+    </button>
+  </div>
+{:else if stage === "input" && current}
+  {@const g = current}
+  {@render switcher?.(busy)}
+  <div class="modal-scroll">
+    <h3><span class="count">{index + 1} / {chosen.length}</span>{g.title}</h3>
+    {#if g.brand}<p class="hint">{g.brand}</p>{/if}
+    <fieldset disabled={busy}>
+      <PathField
+        label="セーブフォルダ"
+        bind:value={rows[g.id].saveFolderPath}
+        bind:input={saveInput}
+        error={fieldError(g.id, "saveFolder")}
+        onblur={() => runCheck(g.id, "saveFolder")}
+        onpick={() => pick(g.id, "saveFolderPath", "saveFolder", GameService.PickSaveFolder)}
+      />
+      <PathField
+        label="実行ファイル"
+        bind:value={rows[g.id].exePath}
+        error={fieldError(g.id, "exe")}
+        onblur={() => runCheck(g.id, "exe")}
+        onpick={() => pick(g.id, "exePath", "exe", GameService.PickExe)}
+      />
+    </fieldset>
+    {#if checkError}<p class="error">{checkError}</p>{/if}
+    {#if error}<p class="error">{error}</p>{/if}
+  </div>
+  <div class="modal-actions">
+    <button class="reselect" disabled={busy} onclick={reselect}>選び直す</button>
+    <button disabled={busy || index === 0} onclick={() => move(index - 1)}>前へ</button>
+    {#if index < chosen.length - 1}
+      <button class="primary" disabled={busy} onclick={() => move(index + 1)}>次へ</button>
+    {:else}
+      <button class="primary" disabled={busy} onclick={runImport}>{busy ? "取り込み中…" : "取り込む"}</button>
+    {/if}
+  </div>
+{:else if stage === "result"}
+  <div class="modal-scroll" bind:this={resultScroll}>
+    <ul class="games">
+      {#each results as r (r.gameId)}
+        <li class="result">
+          <span class="title">{titles[r.gameId]}</span>
+          {#if r.imported}<span class="hint">{r.status}</span>{:else}<span class="error">{r.error}</span>{/if}
+          {#if r.warning}<span class="error">{r.warning}</span>{/if}
+        </li>
+      {/each}
+    </ul>
     {#each Object.entries(choices) as [gameId, legacy] (gameId)}
       <section>
-        <h2>「{titles[gameId]}」の旧版のプレイ履歴の取り込み</h2>
+        <h3>「{titles[gameId]}」の旧版のプレイ履歴の取り込み</h3>
+        <!-- 閉じ方によらず、選んでいない分は取り込まない（仕様書 9-K1） -->
         <LegacyChooser
           {gameId}
           {legacy}
+          section
           bind:busy={linking[gameId]}
           onSkip={() => (skipped[gameId] = true)}
           onLinked={(legacyGameId) => (linked[gameId] = legacyGameId)}
         />
       </section>
     {/each}
-    <div class="actions">
-      <!-- 取り込んでいる途中の区画を閉じると、その結果を出せない -->
-      {#if undecided}<button disabled={anyLinking} onclick={skipRest}>残りは取り込まない</button>{/if}
-      <button class="primary" disabled={undecided} onclick={back}>ホームへ</button>
-    </div>
-  {/if}
-</main>
+  </div>
+  <div class="modal-actions">
+    <!-- 取り込んでいる途中の区画を閉じると、その結果を出せない -->
+    <button disabled={anyLinking} onclick={onClose}>閉じる</button>
+  </div>
+{/if}
 
 <style>
-  main {
-    padding: 16px 24px 80px;
-    max-width: 720px;
-    display: grid;
-    gap: 12px;
-  }
-  .top {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-  }
-  .switch {
-    margin: 0;
-  }
-  section {
-    display: grid;
-    gap: 12px;
-    padding: 12px 16px;
-    background: #fff;
-    border: 1px solid #e0e0e3;
-    border-radius: 8px;
-  }
-  h2 {
-    margin: 0;
-    font-size: 1.05em;
-  }
   .head {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-2);
   }
-  .head p {
+  p,
+  h3 {
     margin: 0;
+  }
+  .modal-scroll {
+    display: grid;
+    align-content: start;
+    gap: var(--space-3);
   }
   .notice {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 8px;
-    padding: 8px 12px;
-    background: #fff4d6;
-    border: 1px solid #e8c766;
-    border-radius: 4px;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-field);
   }
   .games {
-    list-style: none;
-    padding: 0;
-    margin: 0;
     display: grid;
-    gap: 8px;
+    gap: var(--space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
   }
   .choice {
     display: flex;
     align-items: flex-start;
-    gap: 8px;
+    gap: var(--space-2);
   }
   .choice > span,
-  .name {
+  .result {
     display: grid;
-    gap: 2px;
+    gap: var(--space-1);
+  }
+  h3 {
+    display: flex;
+    gap: var(--space-3);
+    font-size: var(--text-md);
+    overflow-wrap: anywhere;
+  }
+  .count {
+    flex: none;
+    font-weight: normal;
+    color: var(--color-muted);
   }
   fieldset {
     display: grid;
-    gap: 16px;
+    gap: var(--space-1);
+    min-width: 0;
     margin: 0;
     padding: 0;
     border: none;
   }
-  .row {
-    display: grid;
-    gap: 8px;
-    padding-top: 12px;
-    border-top: 1px solid #e0e0e3;
-  }
-  label {
-    display: grid;
-    gap: 4px;
-  }
-  input:not([type="checkbox"]) {
-    padding: 4px 6px;
-  }
-  .path {
-    display: flex;
-    gap: 8px;
-  }
-  .path input {
-    flex: 1;
-  }
   .title {
     font-weight: 600;
   }
-  .hint,
-  .status {
-    font-size: 0.875em;
-    color: #6e6e73;
+  .hint {
+    font-size: var(--text-xs);
+    color: var(--color-muted);
   }
-  .error {
-    color: #b3261e;
+  section {
+    display: grid;
+    gap: var(--space-2);
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--color-border);
   }
-  .note {
-    min-height: 1lh;
-  }
-  .actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: 8px;
-  }
-  .primary {
-    font-weight: 600;
+  .reselect {
+    margin-right: auto;
   }
 </style>

@@ -1,8 +1,14 @@
-// 登録・編集のモーダルを閉じても残すもの（下書き、応答の待ち、閉じた後に届いた失敗）。アプリを開いている間だけ持ち、保存しない
-// （docs/adr/2026-12-07_01-44_gui-look-and-screens.md「モーダルを閉じたときの入力」「応答を待つ間に開き直すとき」
-// 「閉じた後に届いた失敗の出し方」）。
-// どれも、編集はゲームの ID、登録は空の文字列を鍵にする。モーダルを外しても、開いた画面を離れても残るよう、部品の外に置く
-import type { FormCheck, GameForm } from "../bindings/github.com/fuyu28/CloudLaunch_v3/cmd/cloudlaunch-gui";
+// 登録・編集・取り込みのモーダルを閉じても残すもの（下書き、応答の待ち、閉じた後に届いた失敗）。アプリを開いている間だけ持ち、
+// 保存しない（docs/adr/2026-12-07_01-44_gui-look-and-screens.md「モーダルを閉じたときの入力」「応答を待つ間に開き直すとき」
+// 「閉じた後に届いた失敗の出し方」「取り込みの下書き」）。
+// 登録・編集の分は、編集はゲームの ID、登録は空の文字列を鍵にする。モーダルを外しても、開いた画面を離れても残るよう、部品の外に置く
+import type {
+  FormCheck,
+  GameForm,
+  ImportCheck,
+  ImportRow,
+  RemoteGameView,
+} from "../bindings/github.com/fuyu28/CloudLaunch_v3/cmd/cloudlaunch-gui";
 
 // registerKey は、登録の鍵
 export const registerKey = "";
@@ -35,3 +41,28 @@ export function saveDraft(key: string, draft: Draft) {
 export function clearDraft(key: string) {
   drafts.delete(key);
 }
+
+// ImportDraft は、取り込みの下書き。chosen と index は入力の段階に出すゲームと開いていたゲームで、開き直したときに
+// リモートの一覧を読み直して、消えたゲームを外す。checks と touched は、欄に出していた検査の結果
+export type ImportDraft = {
+  stage: "list" | "input";
+  selected: Record<string, boolean>;
+  chosen: RemoteGameView[];
+  index: number;
+  rows: Record<string, ImportRow>;
+  checks: Record<string, ImportCheck>;
+  touched: Record<string, Partial<Record<keyof ImportCheck, boolean>>>;
+};
+
+let importDraft: ImportDraft | null = null;
+
+export function loadImportDraft(): ImportDraft | null {
+  return importDraft;
+}
+
+export function saveImportDraft(draft: ImportDraft | null) {
+  importDraft = draft;
+}
+
+// importStatus は、取り込みの応答の待ちと、閉じた後に届いた失敗。登録の formPending・formFailures と同じ扱いにする
+export const importStatus = $state({ pending: false, failure: "" });

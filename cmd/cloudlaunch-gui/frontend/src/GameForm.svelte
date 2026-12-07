@@ -1,7 +1,6 @@
 <script lang="ts">
   // 登録・編集の中身。入れ物（モーダル）は呼ぶ側が持ち、onClose で外す。閉じると入力を下書きに残す
-  import CloudDownload from "@lucide/svelte/icons/cloud-download";
-  import { onDestroy, onMount, tick, untrack } from "svelte";
+  import { onDestroy, onMount, tick, untrack, type Snippet } from "svelte";
   import { GameService } from "../bindings/github.com/fuyu28/CloudLaunch_v3/cmd/cloudlaunch-gui";
   import type {
     FieldCheck,
@@ -11,26 +10,28 @@
   } from "../bindings/github.com/fuyu28/CloudLaunch_v3/cmd/cloudlaunch-gui";
   import { clearDraft, failedChecks, formFailures, formPending, loadDraft, registerKey, saveDraft } from "./draft.svelte";
   import LegacyChooser from "./LegacyChooser.svelte";
+  import PathField from "./PathField.svelte";
 
   // editGameId があれば編集にする。onRegistered と onSaved は、閉じた後に届いた応答でも呼ぶ。閉じた後に届いた失敗は、この中に
-  // 出せないので formFailures に書き、開いた画面が出す
+  // 出せないので formFailures に書き、開いた画面が出す。switcher は、登録のモーダルのほかの中身への入口の列で、入力の段階の
+  // 上にだけ出す。引数は、登録の応答を待っているか
   let {
     editGameId = "",
     focusExe = false,
     onClose,
     onSaved,
     onRegistered,
-    onImport,
+    switcher,
   }: {
     editGameId?: string;
     focusExe?: boolean;
     onClose: () => void;
     onSaved?: (gameId: string) => void;
     onRegistered?: (gameId: string) => void;
-    onImport?: () => void;
+    switcher?: Snippet<[boolean]>;
   } = $props();
 
-  type PathField = "saveFolderPath" | "exePath" | "imagePath";
+  type PathKey = "saveFolderPath" | "exePath" | "imagePath";
   type CheckField = keyof FormCheck;
 
   // key は、下書き・待ち・失敗の鍵。呼ぶ側は、別のゲームを編集するときにこの部品を外して作り直すので、開いたときの値に固定する。
@@ -103,6 +104,11 @@
   let checkError = $state("");
   let error = $state("");
   let busy = $state(false);
+
+  function fieldError(field: CheckField): string {
+    const c: FieldCheck | undefined = touched[field] ? check?.[field] : undefined;
+    return c?.error ?? "";
+  }
   // checkSeq は、検査を始めた順の番号。後から始めた検査や登録の後に届いた古い応答で、欄の文を戻さないために使う。
   // 表示に使わないので $state にしない
   let checkSeq = 0;
@@ -174,7 +180,7 @@
     }
   }
 
-  async function pick(field: PathField, checkField: CheckField, call: (current: string) => Promise<string>) {
+  async function pick(field: PathKey, checkField: CheckField, call: (current: string) => Promise<string>) {
     if (busy) return;
     try {
       const path = await call(form[field]);
@@ -253,10 +259,9 @@
 </script>
 
 {#snippet fieldNote(field?: CheckField)}
-  {@const c: FieldCheck | undefined = field && touched[field] ? check?.[field] : undefined}
   <!-- 文がなくても 1 行分の場所を取る。検査の応答で文が出入りして、押している間にボタンがずれないため（#201）。
        この行が欄どうしの間隔を兼ねるので、検査のない欄にも置き、欄の間隔を揃える -->
-  {#if field}<span class="note error">{c?.error ?? ""}</span>{:else}<span class="note"></span>{/if}
+  {#if field}<span class="note error">{fieldError(field)}</span>{:else}<span class="note"></span>{/if}
 {/snippet}
 
 {#if loadError}
@@ -265,13 +270,8 @@
 {:else if !ready}
   <p class="hint">読み込み中…</p>
 {:else if !gameId}
+  {@render switcher?.(busy)}
   <div class="modal-scroll">
-    {#if !isEdit}
-      <!-- 取り込みがページのままの間は、モーダルを閉じて（下書きは残す）取り込みのページへ移る -->
-      <p class="switch">
-        <button class="ghost" disabled={busy} onclick={onImport}><CloudDownload size={16} />リモートにあるゲームを取り込む</button>
-      </p>
-    {/if}
     <fieldset disabled={busy}>
       <label>
         タイトル
@@ -292,23 +292,22 @@
           {@render fieldNote()}
         </div>
       {:else}
-        <label>
-          セーブフォルダ
-          <span class="path">
-            <input bind:value={form.saveFolderPath} onblur={() => runCheck("saveFolder")} />
-            <button onclick={() => pick("saveFolderPath", "saveFolder", GameService.PickSaveFolder)}>参照…</button>
-          </span>
-          {@render fieldNote("saveFolder")}
-        </label>
+        <PathField
+          label="セーブフォルダ"
+          bind:value={form.saveFolderPath}
+          error={fieldError("saveFolder")}
+          onblur={() => runCheck("saveFolder")}
+          onpick={() => pick("saveFolderPath", "saveFolder", GameService.PickSaveFolder)}
+        />
       {/if}
-      <label>
-        実行ファイル
-        <span class="path">
-          <input bind:this={exeInput} bind:value={form.exePath} onblur={() => runCheck("exe")} />
-          <button onclick={() => pick("exePath", "exe", GameService.PickExe)}>参照…</button>
-        </span>
-        {@render fieldNote("exe")}
-      </label>
+      <PathField
+        label="実行ファイル"
+        bind:value={form.exePath}
+        bind:input={exeInput}
+        error={fieldError("exe")}
+        onblur={() => runCheck("exe")}
+        onpick={() => pick("exePath", "exe", GameService.PickExe)}
+      />
       {#if hasImage}
         <div class="field">
           今の画像
@@ -324,17 +323,14 @@
           {@render fieldNote()}
         </div>
       {/if}
-      <label>
-        {isEdit ? "新しい画像（任意）" : "画像（任意）"}
-        <span class="path">
-          <input bind:value={form.imagePath} onblur={() => runCheck("image")} />
-          <button onclick={() => pick("imagePath", "image", GameService.PickImage)}>参照…</button>
-        </span>
-        <span class="hint">
-          PNG・JPEG・WebP で、10 MiB まで{isEdit ? "。選ぶと今の画像と差し替えます。保存するまで表示しません" : ""}
-        </span>
-        {@render fieldNote("image")}
-      </label>
+      <PathField
+        label={isEdit ? "新しい画像（任意）" : "画像（任意）"}
+        bind:value={form.imagePath}
+        hint={`PNG・JPEG・WebP で、10 MiB まで${isEdit ? "。選ぶと今の画像と差し替えます。保存するまで表示しません" : ""}`}
+        error={fieldError("image")}
+        onblur={() => runCheck("image")}
+        onpick={() => pick("imagePath", "image", GameService.PickImage)}
+      />
     </fieldset>
     {#if checkError}<p class="error">{checkError}</p>{/if}
     {#if error}<p class="error">{error}</p>{/if}
@@ -365,13 +361,6 @@
 {/if}
 
 <style>
-  .switch {
-    margin: 0;
-  }
-  /* 枠のないボタンの文字とアイコンの左端を、欄の左端に揃える。theme.css のボタンの横の余白（--space-3）と同じだけ戻す */
-  .switch button {
-    margin-left: calc(-1 * var(--space-3));
-  }
   /* 欄の下の 1 行分の予約（.note）が欄どうしの間隔を兼ねるので、gap は詰める */
   fieldset {
     display: grid;
@@ -397,14 +386,6 @@
   }
   .removed {
     opacity: 0.3;
-  }
-  .path {
-    display: flex;
-    gap: var(--space-2);
-  }
-  .path input {
-    flex: 1;
-    min-width: 0;
   }
   .hint {
     font-size: var(--text-xs);
