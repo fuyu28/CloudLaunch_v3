@@ -52,15 +52,16 @@ internal/syncore/      セーブ同期のコア（仕様書 2・4〜7 章）。�
 internal/metasync/     メタ情報の同期（仕様書 8 章）
 internal/gamesync/     1 ゲームのセーブとメタ情報の同期の手順（仕様書 8-M1〜8-M3）と、取り込み（8-N7）に渡すゲームの tombstone の読み手。syncore と metasync を組み合わせる
 internal/legacy/       旧版からのプレイ履歴の取り込み（仕様書 9 章）
+internal/launch/       GUI から起動したゲームの、起動の時点の実行中の確認と終了の待機（仕様書 8-P2〜8-P4）。syncore を import しない
 internal/settings/     R2 の接続情報と deviceName の読み書き（仕様書 3 章）。DB の設定と資格情報を、CLI と GUI で同じように読む。環境変数からは読まない
 internal/store/        SQLite（goose の migration を含む）
 internal/objstore/     S3 互換オブジェクトストアのクライアント
-internal/platform/     OS 固有の処理（PC 全体の同期ロックに使うファイルロック、reparse point の検出、プロセス検出、資格情報の置き場所）
+internal/platform/     OS 固有の処理（PC 全体の同期ロックに使うファイルロック、reparse point の検出、プロセス検出、ゲームの起動、資格情報の置き場所）
 internal/uuidv7/       仕様書 2 章・8 章が参照する UUIDv7 の形の検証。syncore と metasync が共有する
 e2e/                   GUI の実機のシナリオ（Playwright Test）。e2e のビルドの GUI と CLI を、一時フォルダの置き場所とシナリオ専用の R2 のバケットで動かす
 ```
 
-- 理由: `docs/adr/2026-10-23_00-30_package-structure.md`・`docs/adr/2026-10-23_00-30_remote-object-store.md`・`docs/adr/2026-10-23_00-30_db-migration-goose.md`・`docs/adr/2026-11-04_15-21_sync-lock.md`（synclock を作らない）・`docs/adr/2026-11-16_23-47_game-sync-orchestration.md`（gamesync）・`docs/adr/2026-11-18_22-15_settings-connection.md`（settings）・`docs/adr/2026-12-07_20-59_uuidv7-package.md`（uuidv7）
+- 理由: `docs/adr/2026-10-23_00-30_package-structure.md`・`docs/adr/2026-10-23_00-30_remote-object-store.md`・`docs/adr/2026-10-23_00-30_db-migration-goose.md`・`docs/adr/2026-11-04_15-21_sync-lock.md`（synclock を作らない）・`docs/adr/2026-11-16_23-47_game-sync-orchestration.md`（gamesync）・`docs/adr/2026-11-18_22-15_settings-connection.md`（settings）・`docs/adr/2026-12-07_20-59_uuidv7-package.md`（uuidv7）・`docs/adr/2026-12-08_01-03_gui-game-launch.md`（launch）
 - パッケージは責務で分ける。`services`・`domain`・`util` のような、何でも入る名前のパッケージは作らない
 - syncore の中は、仕様書の章に合わせてファイルを分ける。独立して意味を持つ部分（最初の候補は manifest）が育ったら、サブパッケージに切り出す
 - 依存の向き: syncore・metasync・legacy・settings が必要な操作だけのインターフェースを定義し、store・objstore・platform がそれを実装する。syncore と metasync は互いに import せず、gamesync で組み合わせる
@@ -78,8 +79,8 @@ e2e/                   GUI の実機のシナリオ（Playwright Test）。e2e �
 
 ### 方針
 
-- syncore・metasync・gamesync・legacy・settings・uuidv7 は TDD で書く。UI・Wails の配線・CLI の配線にはテストを書かない
-- syncore・metasync・gamesync・legacy・settings・uuidv7 のテストは外部のテストパッケージ（`package syncore_test`）に置き、公開 API 経由で書く。golangci-lint の `testpackage` で検査する
+- syncore・metasync・gamesync・legacy・settings・uuidv7・launch は TDD で書く。UI・Wails の配線・CLI の配線にはテストを書かない
+- syncore・metasync・gamesync・legacy・settings・uuidv7・launch のテストは外部のテストパッケージ（`package syncore_test`）に置き、公開 API 経由で書く。golangci-lint の `testpackage` で検査する
 - サブパッケージに切り出した部分は、それ自身の公開 API でテストしてよい
 - テストはテーブル駆動で書き、`t.Run` のケース名を日本語にする
   - 仕様書の ID に当たるケースは「{ID} {項目}」にする（例: `4-D5 base なし・local あり・remote あり（local と異なる） → 競合`）。1 つのケースには、主に検査する ID を 1 つだけ書く
