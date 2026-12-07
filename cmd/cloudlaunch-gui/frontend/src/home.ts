@@ -5,6 +5,8 @@ import type {
   BackupView,
   Badge,
   HomeView,
+  LaunchView,
+  PlayingGame,
   ProgressEvent,
   TransferDirection,
 } from "../bindings/github.com/fuyu28/CloudLaunch_v3/cmd/cloudlaunch-gui";
@@ -24,6 +26,11 @@ export type HomeContext = {
   readonly refreshError: string;
   // removedNotice は、詳細で開いていたゲームが一覧から消えてホームに戻したときに、ホームの帯に出す文言
   readonly removedNotice: string;
+  // playing は、Go が持つプレイ中のゲームを、起動した順に並べたもの
+  readonly playing: PlayingGame[];
+  // launching は、起動の応答を待っているゲーム。launchErrors は、最後の起動の失敗で、次の起動か編集の保存で消す
+  readonly launching: Record<string, boolean>;
+  readonly launchErrors: Record<string, LaunchView>;
   openRegister: () => void;
   onEdited: (gameId: string) => void;
   // isChecking は、手動か全ゲームのどちらかの確認の結果を待っているかを返す。バッジに「確認中」を出すのに使う
@@ -33,6 +40,8 @@ export type HomeContext = {
   check: (gameId: string, title: string) => void;
   sync: (gameId: string, title: string) => void;
   openBackups: (gameId: string) => void;
+  isPlaying: (gameId: string) => boolean;
+  launch: (gameId: string) => void;
 };
 
 export const [getHome, setHome] = createContext<HomeContext>();

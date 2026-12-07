@@ -1,6 +1,7 @@
 <script lang="ts">
   import ArrowLeft from "@lucide/svelte/icons/arrow-left";
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
+  import Play from "@lucide/svelte/icons/play";
   import RefreshCw from "@lucide/svelte/icons/refresh-cw";
   import { getHome } from "./home";
   import { formFailures, formPending } from "./draft.svelte";
@@ -19,7 +20,11 @@
   let transfer = $derived(app.transfers[gameId]);
   let note = $derived(app.backupNotes[gameId]);
   let checking = $derived(app.isChecking(gameId));
-  let busy = $derived(!!app.checking[gameId] || !!transfer);
+  let playing = $derived(app.isPlaying(gameId));
+  let busy = $derived(!!app.checking[gameId] || !!transfer || playing);
+  // 起動は、全ゲームの確認を待っている間も受け付けない。Go がその確認を打ち切らずに断るため
+  let launchBusy = $derived(checking || !!transfer || playing || !!app.launching[gameId]);
+  let launchError = $derived(app.launchErrors[gameId]);
   // editing は、編集のモーダルを開いているか。focusExe は、実行ファイルが見つからないエラーから開いたときに、その欄に
   // フォーカスを置くか
   let editing = $state<{ focusExe: boolean } | null>(null);
@@ -82,13 +87,24 @@
         <div class="buttons">
           <!-- 全ゲームの確認を待っている間も押せる。押すと、その確認を打ち切って確かめ直す。確認中・転送中は disabled に
                せず aria-disabled にする。disabled にするとフォーカスが外れ、閉じたダイアログからフォーカスを戻す先がなくなるため -->
-          <button class="primary" aria-disabled={busy} onclick={() => !busy && app.sync(game.id, game.title)}>同期…</button>
+          <button class="primary" aria-disabled={launchBusy} onclick={() => !launchBusy && app.launch(game.id)}>
+            <Play size={16} />起動
+          </button>
+          <button aria-disabled={busy} onclick={() => !busy && app.sync(game.id, game.title)}>同期…</button>
           <button class="icon" aria-label="確かめ直す" aria-disabled={busy} onclick={() => !busy && app.check(game.id, game.title)}>
             <RefreshCw size={16} />
           </button>
-          <StatusBadge badge={card?.badge} {checking} {transfer} />
+          <StatusBadge badge={card?.badge} {checking} {playing} {transfer} />
         </div>
 
+        {#if launchError}
+          <div class="error-row">
+            <span class="error">{launchError.error}</span>
+            {#if launchError.exeNotFound}
+              <button aria-disabled={savePending} onclick={() => openEdit(true)}>実行ファイルを直す</button>
+            {/if}
+          </div>
+        {/if}
         {#if transfer}
           <progress max="100" value={transfer.progress?.percent ?? 0}></progress>
           <div class="status">{transfer.progress?.text ?? "準備中…"}</div>

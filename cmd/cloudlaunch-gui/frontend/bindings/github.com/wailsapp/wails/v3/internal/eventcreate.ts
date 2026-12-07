@@ -12,13 +12,15 @@ import * as main$0 from "../../../../fuyu28/CloudLaunch_v3/cmd/cloudlaunch-gui/m
 
 function configure() {
     Object.freeze(Object.assign($Create.Events, {
-        "sync:checked": $$createType0,
-        "sync:progress": $$createType1,
+        "launch:playing": $$createType0,
+        "sync:checked": $$createType1,
+        "sync:progress": $$createType2,
     }));
 }
 
 // Private type creation functions
-const $$createType0 = main$0.CheckedEvent.createFrom;
-const $$createType1 = main$0.ProgressEvent.createFrom;
+const $$createType0 = main$0.PlayingEvent.createFrom;
+const $$createType1 = main$0.CheckedEvent.createFrom;
+const $$createType2 = main$0.ProgressEvent.createFrom;
 
 configure();

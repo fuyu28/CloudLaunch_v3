@@ -5,6 +5,7 @@ import * as BackupService from "./backupservice.js";
 import * as GameService from "./gameservice.js";
 import * as HomeService from "./homeservice.js";
 import * as ImportService from "./importservice.js";
+import * as LaunchService from "./launchservice.js";
 import * as SettingsService from "./settingsservice.js";
 import * as SyncService from "./syncservice.js";
 export {
@@ -12,6 +13,7 @@ export {
     GameService,
     HomeService,
     ImportService,
+    LaunchService,
     SettingsService,
     SyncService
 };
@@ -36,9 +38,12 @@ export {
     ImportResultView,
     ImportRow,
     ImportView,
+    LaunchView,
     LegacyGameView,
     LegacyView,
     LinkView,
+    PlayingEvent,
+    PlayingGame,
     ProgressEvent,
     RegisterView,
     RemoteForm,

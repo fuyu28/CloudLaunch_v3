@@ -15,6 +15,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 
 	"github.com/fuyu28/CloudLaunch_v3/internal/gamesync"
+	"github.com/fuyu28/CloudLaunch_v3/internal/launch"
 	"github.com/fuyu28/CloudLaunch_v3/internal/metasync"
 	"github.com/fuyu28/CloudLaunch_v3/internal/objstore"
 	"github.com/fuyu28/CloudLaunch_v3/internal/platform"
@@ -94,6 +95,8 @@ func runApp(dir, logPath string, logFile *os.File) error {
 	games := &GameService{store: s, meta: images, logger: logger}
 	syncs := newSyncService(c, s, logger, setup)
 	settingsService := &SettingsService{settings: set, sync: syncs, open: open, logger: logger, logPath: logPath}
+	launcher := launch.New(launch.Config{Processes: platform.Processes{}, Start: platform.StartGame, Logger: logger})
+	launches := newLaunchService(s, syncs, launcher, logger)
 	app := application.New(application.Options{
 		Name:    "CloudLaunch",
 		Windows: winOpts,
@@ -104,6 +107,7 @@ func runApp(dir, logPath string, logFile *os.File) error {
 			application.NewService(games),
 			application.NewService(&ImportService{sync: syncs, store: s, logger: logger}),
 			application.NewService(settingsService),
+			application.NewService(launches),
 		},
 		Assets: application.AssetOptions{Handler: application.AssetFileServerFS(assets), Middleware: imageMiddleware(images)},
 		// Wails は画面のファイルの要求ごとに INFO を出し、同期のログが埋もれるので、WARN 以上だけにする

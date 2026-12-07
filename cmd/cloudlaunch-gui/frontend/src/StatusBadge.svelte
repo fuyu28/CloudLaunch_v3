@@ -3,6 +3,7 @@
   import ArrowUp from "@lucide/svelte/icons/arrow-up";
   import Check from "@lucide/svelte/icons/check";
   import CirclePause from "@lucide/svelte/icons/circle-pause";
+  import Gamepad2 from "@lucide/svelte/icons/gamepad-2";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import Trash2 from "@lucide/svelte/icons/trash-2";
   import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
@@ -14,12 +15,13 @@
   } from "../bindings/github.com/fuyu28/CloudLaunch_v3/cmd/cloudlaunch-gui";
   import type { Transfer } from "./home";
 
-  // 転送中と確認中は、判定の代わりに進み具合を同じ場所・同じ大きさで出し、カードの高さを変えない
+  // 転送中・プレイ中・確認中は、判定の代わりにそのことを同じ場所・同じ大きさで出し、カードの高さを変えない
   let {
     badge,
     checking = false,
+    playing = false,
     transfer,
-  }: { badge?: Badge; checking?: boolean; transfer?: Transfer } = $props();
+  }: { badge?: Badge; checking?: boolean; playing?: boolean; transfer?: Transfer } = $props();
 
   const icons = {
     [BadgeKind.BadgeUpload]: ArrowUp,
@@ -35,6 +37,8 @@
 {#if transfer}
   {@const Arrow = transfer.direction === TransferDirection.TransferUpload ? ArrowUp : ArrowDown}
   <span class="badge"><Arrow size={14} />{transfer.progress?.percent ?? 0}%</span>
+{:else if playing}
+  <span class="badge"><Gamepad2 size={14} />プレイ中</span>
 {:else if checking}
   <span class="badge"><LoaderCircle size={14} class="spin" />確認中</span>
 {:else if badge?.kind}

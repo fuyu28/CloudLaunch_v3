@@ -65,7 +65,9 @@ type SyncService struct {
 	// replacing は、設定を保存してコアを差し替える間、確認と転送を始めないために使う
 	replacing bool
 	ops       map[string]*gameOp
-	tokens    uint64
+	// playing は、起動の操作から終了を見つけるまでのゲーム。確認と転送を受け付けない
+	playing map[string]bool
+	tokens  uint64
 	// closed は、終了の処理を始めた後に転送と設定の保存を始めないために使う
 	closed bool
 	// checkAlls は、走っている全ゲームの確認を打ち切る関数。設定の保存と終了で打ち切り、残りのゲームを確かめさせない
@@ -209,6 +211,7 @@ func newSyncService(c cores, games gameInfoReader, logger *slog.Logger, setup se
 			application.Get().Event.Emit(checkedEvent, e)
 		},
 		ops:         map[string]*gameOp{},
+		playing:     map[string]bool{},
 		checkAlls:   map[uint64]context.CancelFunc{},
 		remoteReads: map[uint64]context.CancelFunc{},
 		imports:     map[uint64]context.CancelFunc{},
@@ -353,6 +356,9 @@ func (s *SyncService) beginCheck(gameID string, cancel context.CancelFunc, backg
 	}
 	if !s.setup.ok() {
 		return nil, cores{}, setupMessage(s.setup) + "。「設定」から直してください"
+	}
+	if s.playing[gameID] {
+		return nil, cores{}, "プレイ中なので確認できません"
 	}
 	if prev := s.ops[gameID]; prev != nil {
 		if prev.transferring {
@@ -571,6 +577,9 @@ func (s *SyncService) beginTransfer(gameID, token string, cancel context.CancelF
 	if s.replacing {
 		return nil, cores{}, "設定を保存しているところです。保存が終わってからもう一度実行してください"
 	}
+	if s.playing[gameID] {
+		return nil, cores{}, "プレイ中なので同期できません。ゲームを終了してからもう一度実行してください"
+	}
 	op := s.ops[gameID]
 	if s.closed || op == nil || op.token != token || op.plan == nil || op.transferring {
 		return nil, cores{}, "確認した後に状況が変わりました。もう一度確認してください"
@@ -579,6 +588,36 @@ func (s *SyncService) beginTransfer(gameID, token string, cancel context.CancelF
 	op.cancel = cancel
 	s.writers.Add(1)
 	return op, s.cores, ""
+}
+
+// beginPlay は、ゲームが確認中・転送中かプレイ中なら、起動を受け付けない理由の文言を返す。受け付けたら、endPlay を呼ぶまで、
+// そのゲームの確認と転送を受け付けない。確認を終えて承認を待つ plan は残し、終了の後に詳細の「同期…」から開けるようにする。
+// 承認の後に local が変わっていれば、syncore が ErrPlanStale で止める。
+func (s *SyncService) beginPlay(gameID string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return "終了しているところです"
+	}
+	if s.playing[gameID] {
+		return "起動しているところです"
+	}
+	if op := s.ops[gameID]; op != nil {
+		if op.transferring {
+			return "転送中なので起動できません。転送が終わってからもう一度起動してください"
+		}
+		if op.cancel != nil {
+			return "確認中なので起動できません。確認が終わってからもう一度起動してください"
+		}
+	}
+	s.playing[gameID] = true
+	return ""
+}
+
+func (s *SyncService) endPlay(gameID string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.playing, gameID)
 }
 
 // ServiceShutdown は、Wails が終了するときに、DB を閉じる前に呼ぶ。転送を打ち切り、転送と設定の保存が終わるまで待つ。

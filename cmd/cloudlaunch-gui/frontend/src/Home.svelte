@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Play from "@lucide/svelte/icons/play";
   import Plus from "@lucide/svelte/icons/plus";
   import RefreshCw from "@lucide/svelte/icons/refresh-cw";
   import Settings from "@lucide/svelte/icons/settings";
@@ -57,6 +58,8 @@
       {#each app.view.games as game (game.id)}
         {@const card = app.cards[game.id]}
         {@const transfer = app.transfers[game.id]}
+        {@const playing = app.isPlaying(game.id)}
+        {@const checking = app.isChecking(game.id)}
         <li>
           <!-- button の中に置けるのは phrasing content だけなので、div ではなく span を使う -->
           <button class="card" onclick={() => go(gamePath(game.id))}>
@@ -73,14 +76,19 @@
               <!-- 判定の説明・エラーの文言・ファイルの数は詳細と転送の帯に出し、カードには出さない -->
               <span class="foot">
                 <span class="brand">{game.brand}</span>
-                <StatusBadge
-                  badge={card?.badge}
-                  checking={app.isChecking(game.id)}
-                  {transfer}
-                />
+                <StatusBadge badge={card?.badge} {checking} {playing} {transfer} />
               </span>
             </span>
           </button>
+          <!-- button の中に button は置けないので、カードの外に置いて画像の上に重ねる。押しても受け付けない間は出さない -->
+          {#if !playing && !transfer && !checking}
+            <button
+              class="primary launch"
+              aria-label={`${game.title} を起動`}
+              aria-disabled={!!app.launching[game.id]}
+              onclick={() => app.launch(game.id)}><Play size={16} />起動</button
+            >
+          {/if}
         </li>
       {/each}
     </ul>
@@ -121,6 +129,22 @@
     margin: 0;
     padding: 0;
     list-style: none;
+  }
+  .games li {
+    position: relative;
+  }
+  /* 画像の右上に重ね、画像かボタンにポインタを載せるか、キーボードで当てたときだけ出す */
+  .launch {
+    position: absolute;
+    top: var(--space-3);
+    right: var(--space-3);
+    opacity: 0;
+    box-shadow: var(--shadow-md);
+  }
+  .games li:has(.art:hover) .launch,
+  .launch:hover,
+  .launch:focus-visible {
+    opacity: 1;
   }
   .card {
     display: flex;
