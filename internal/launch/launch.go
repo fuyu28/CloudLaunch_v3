@@ -97,6 +97,10 @@ func (l *Launcher) Wait(ctx context.Context, p *Play) ([]Check, error) {
 			return nil, err
 		}
 		running, err := l.cfg.Processes.Running(p.ExePath)
+		// 調べている間に打ち切られたら、その結果で終了とせずに止まる（8-P7）
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		// 見つからないときは 8-P3 のとおり実行中でないとする。ほかの失敗も、続いたときに待機が終わらなくならないよう、
 		// 実行中でないとする。ゲームが動いていれば、終了後の Push は syncore が断る
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
