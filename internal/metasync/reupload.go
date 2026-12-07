@@ -6,6 +6,8 @@ import (
 	"context"
 	"fmt"
 	"time"
+
+	"github.com/fuyu28/CloudLaunch_v3/internal/uuidv7"
 )
 
 type ReuploadResult struct {
@@ -17,7 +19,7 @@ type ReuploadResult struct {
 // tombstone の記録を消し、古い gameId のゲーム情報を消す。DB の 1 つのトランザクションで行い、失敗したら何も変えない（8-U4）。
 // createdAt・updatedAt は now にする。リモートには触れず、次の Sync が新しい gameId の下に PUT する。
 func (c *Core) ReuploadGame(ctx context.Context, gameID, newGameID string, now time.Time) (ReuploadResult, error) {
-	if !gameIDPattern.MatchString(newGameID) {
+	if !uuidv7.Valid(newGameID) {
 		return ReuploadResult{}, fmt.Errorf("new game id is not a UUIDv7: %q", newGameID)
 	}
 	old, err := c.cfg.Local.GameInfo(ctx, gameID)

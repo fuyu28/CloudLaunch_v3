@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"regexp"
 	"time"
 )
 
@@ -22,11 +21,6 @@ const (
 	// object として扱い（8-V1・8-V7）、同期のたびに大きな object を並列でメモリに読まないようにする。
 	maxMetaJSONSize = 64 << 10
 )
-
-// uuidV7Expr は、UUIDv7 の形（仕様書 2 章の HEAD と同じ）。セッション ID（8-S6）とゲーム ID（8-N6）の検証で同じ形を使う。
-const uuidV7Expr = `[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}`
-
-var gameIDPattern = regexp.MustCompile(`^` + uuidV7Expr + `$`)
 
 func gameKey(gameID string) string {
 	return gamesPrefix + gameID + "/game.json"

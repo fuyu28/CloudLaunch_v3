@@ -10,6 +10,8 @@ import (
 	"sync"
 
 	"golang.org/x/sync/errgroup"
+
+	"github.com/fuyu28/CloudLaunch_v3/internal/uuidv7"
 )
 
 const keepGenerations = 10
@@ -92,7 +94,7 @@ func (c *Core) listGenerations(ctx context.Context, gameID string) ([]string, er
 	generations := []string{}
 	for _, key := range keys {
 		generation, ok := strings.CutSuffix(strings.TrimPrefix(key, prefix), ".json")
-		if ok && generationPattern.MatchString(generation) {
+		if ok && uuidv7.Valid(generation) {
 			generations = append(generations, generation)
 		}
 	}
