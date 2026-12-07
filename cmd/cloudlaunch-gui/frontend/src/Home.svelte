@@ -145,6 +145,7 @@
   }
   .body {
     display: flex;
+    flex: 1;
     flex-direction: column;
     gap: var(--space-1);
     min-width: 0;
@@ -159,7 +160,8 @@
     overflow: hidden;
     font-weight: 600;
   }
-  /* バッジの有無でカードの高さが変わらないよう、行の高さをバッジに合わせて取っておく */
+  /* バッジの有無でカードの高さが変わらないよう、行の高さをバッジに合わせて取っておく。
+     タイトルの行数が違っても同じ段のカードで揃うよう、カードの下端に寄せる */
   .foot {
     display: flex;
     align-items: center;
