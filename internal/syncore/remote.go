@@ -9,17 +9,16 @@ import (
 	"io"
 	"io/fs"
 	"math"
-	"regexp"
+
+	"github.com/fuyu28/CloudLaunch_v3/internal/uuidv7"
 )
 
 // store と metasync にも同じ書式の定数がある。どれか 1 つだけ変えると DB とリモートの JSON で日時の形がずれるので、
 // それぞれのテストが、書式どおりの値で確かめている（#47）
 const timeLayout = "2006-01-02T15:04:05.000Z"
 
-// maxHeadSize は UUIDv7 の文字列の長さ。超える HEAD は generationPattern に当たらないので、続きを読まない
+// maxHeadSize は UUIDv7 の文字列の長さ。超える HEAD は UUIDv7 の形に当たらないので、続きを読まない
 const maxHeadSize = 36
-
-var generationPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
 
 func isSHA256Hex(s string) bool {
 	if len(s) != 64 {
@@ -71,7 +70,7 @@ func (c *Core) readHead(ctx context.Context, gameID string) (string, error) {
 		return "", nil
 	}
 	generation := string(head)
-	if !generationPattern.MatchString(generation) {
+	if !uuidv7.Valid(generation) {
 		return "", fmt.Errorf("malformed HEAD: %q", generation)
 	}
 	return generation, nil

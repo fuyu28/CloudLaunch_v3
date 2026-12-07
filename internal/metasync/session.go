@@ -12,13 +12,15 @@ import (
 	"strings"
 
 	"golang.org/x/sync/errgroup"
+
+	"github.com/fuyu28/CloudLaunch_v3/internal/uuidv7"
 )
 
-// sessionIDPattern は、UUIDv7 の形か、旧版の 32 桁の小文字 16 進に当たる（8-S6）。
-var sessionIDPattern = regexp.MustCompile(`^(?:` + uuidV7Expr + `|[0-9a-f]{32})$`)
+var legacySessionIDPattern = regexp.MustCompile(`^[0-9a-f]{32}$`)
 
+// ValidSessionID は、UUIDv7 の形か、旧版の 32 桁の小文字 16 進に当たるかを返す（8-S6）。
 func ValidSessionID(id string) bool {
-	return sessionIDPattern.MatchString(id)
+	return uuidv7.Valid(id) || legacySessionIDPattern.MatchString(id)
 }
 
 type sessionJSON struct {

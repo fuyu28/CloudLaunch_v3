@@ -10,6 +10,8 @@ import (
 	"strings"
 
 	"golang.org/x/sync/errgroup"
+
+	"github.com/fuyu28/CloudLaunch_v3/internal/uuidv7"
 )
 
 var (
@@ -52,7 +54,7 @@ func (c *Core) RemoteGames(ctx context.Context) (RemoteGames, error) {
 		if registered[id] { // 8-N5
 			continue
 		}
-		if !gameIDPattern.MatchString(id) { // 8-N6
+		if !uuidv7.Valid(id) { // 8-N6
 			c.cfg.Logger.Warn("skip remote game with invalid id", "prefix", p)
 			res.Skipped++
 			continue
@@ -98,7 +100,7 @@ func (c *Core) RemoteGames(ctx context.Context) (RemoteGames, error) {
 // ImportGame は、ゲームの tombstone と game.json を読み直してから、同じ gameId で登録する（8-N3・8-N12）。画像とプレイ履歴は
 // 取得せず、次の Sync に任せる。登録済みの ID と UUIDv7 の形でない ID は、リモートを読まずにエラーにする。
 func (c *Core) ImportGame(ctx context.Context, gameID, saveFolderPath, exePath string) (GameInfo, error) {
-	if !gameIDPattern.MatchString(gameID) {
+	if !uuidv7.Valid(gameID) {
 		return GameInfo{}, fmt.Errorf("game id is not a UUIDv7: %q", gameID)
 	}
 	if c.cfg.Tombstones == nil {
