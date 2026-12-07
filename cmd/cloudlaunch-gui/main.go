@@ -92,8 +92,8 @@ func runApp(dir, logPath string, logFile *os.File) error {
 	backups := &BackupService{save: c.save}
 	// 画像のキャッシュの置き場所も設定で変わらないので、登録・編集の画面と画像の表示のコアはリモートにつながずに 1 回だけ作る
 	images := metasync.New(metasync.Config{Local: s, Logger: logger, ImageDir: imageDir(dir)})
-	games := &GameService{store: s, meta: images, logger: logger}
 	syncs := newSyncService(c, s, logger, setup)
+	games := &GameService{store: s, meta: images, logger: logger, sync: syncs}
 	settingsService := &SettingsService{settings: set, sync: syncs, open: open, logger: logger, logPath: logPath}
 	launcher := launch.New(launch.Config{Processes: platform.Processes{}, Start: platform.StartGame, Logger: logger})
 	launches := newLaunchService(s, syncs, launcher, logger)

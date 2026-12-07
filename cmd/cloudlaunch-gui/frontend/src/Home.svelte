@@ -80,8 +80,9 @@
               </span>
             </span>
           </button>
-          <!-- button の中に button は置けないので、カードの外に置いて画像の上に重ねる。押しても受け付けない間は出さない -->
-          {#if !playing && !transfer && !checking}
+          <!-- button の中に button は置けないので、カードの外に置いて画像の上に重ねる。押しても受け付けない間は出さない。
+               全ゲームの確認を待つ間は、起動がその確認を打ち切るので出す -->
+          {#if !playing && !transfer && !app.checking[game.id]}
             <button
               class="primary launch"
               aria-label={`${game.title} を起動`}

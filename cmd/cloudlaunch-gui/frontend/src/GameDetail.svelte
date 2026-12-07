@@ -23,8 +23,8 @@
   let playing = $derived(app.isPlaying(gameId));
   // 起動の応答を待つ間は、Go がすでにプレイ中として確認と転送を断るので、同期の操作も押せなくする
   let busy = $derived(!!app.checking[gameId] || !!transfer || playing || !!app.launching[gameId]);
-  // 起動は、全ゲームの確認を待っている間も受け付けない。Go がその確認を打ち切らずに断るため
-  let launchBusy = $derived(checking || !!transfer || playing || !!app.launching[gameId]);
+  // 起動は、全ゲームの確認を待っている間も押せる。Go がその確認を打ち切って受け付けるため
+  let launchBusy = $derived(!!app.checking[gameId] || !!transfer || playing || !!app.launching[gameId]);
   let launchError = $derived(app.launchErrors[gameId]);
   // editing は、編集のモーダルを開いているか。focusExe は、実行ファイルが見つからないエラーから開いたときに、その欄に
   // フォーカスを置くか

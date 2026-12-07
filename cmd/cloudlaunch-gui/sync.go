@@ -606,8 +606,15 @@ func (s *SyncService) beginPlay(gameID string) string {
 		if op.transferring {
 			return "転送中なので起動できません。転送が終わってからもう一度起動してください"
 		}
-		if op.cancel != nil {
+		// 全ゲームの確認の中の確認は、手動の「確かめ直す」と同じく打ち切る。待たせると、オフラインのときに確認が時間切れに
+		// なるまで起動できず、オフラインを理由に起動を止めない（仕様書 7 章）ことに反する。打ち切った確認は ops から外したので、
+		// 結果を返さない
+		if op.cancel != nil && !op.background {
 			return "確認中なので起動できません。確認が終わってからもう一度起動してください"
+		}
+		if op.cancel != nil {
+			op.cancel()
+			delete(s.ops, gameID)
 		}
 	}
 	s.playing[gameID] = true
@@ -618,6 +625,17 @@ func (s *SyncService) endPlay(gameID string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	delete(s.playing, gameID)
+}
+
+// unlessPlaying は、ゲームがプレイ中なら fn を呼ばずに false を返す。ロックの中で呼ぶのは、確かめてから fn が終わるまでの間に
+// 起動させないため。
+func (s *SyncService) unlessPlaying(gameID string, fn func() error) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.playing[gameID] {
+		return false, nil
+	}
+	return true, fn()
 }
 
 // ServiceShutdown は、Wails が終了するときに、DB を閉じる前に呼ぶ。転送を打ち切り、転送と設定の保存が終わるまで待つ。
