@@ -188,11 +188,8 @@ func openCores(ctx context.Context, dir string, s *store.Store, logger *slog.Log
 	}
 	meta := metasync.New(metaCfg)
 	games := gamesync.New(gamesync.Config{Save: save, Meta: meta, Logger: logger})
-	c := cores{save: save, games: games, meta: meta}
-	if remoteErr == nil {
-		c.remote = remote
-	}
-	return c, setupErrors{remote: remoteErr, device: deviceErr}
+	// remote は具体型のポインタなので、つなげなかったときは nil のまま入れてよい
+	return cores{save: save, games: games, meta: meta, remote: remote}, setupErrors{remote: remoteErr, device: deviceErr}
 }
 
 // imageDir は、同期のコアと登録の画面のコアで、画像のキャッシュの置き場所を食い違わせないために 1 か所で決める。

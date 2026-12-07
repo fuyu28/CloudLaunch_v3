@@ -67,36 +67,42 @@ var (
 	ErrBadRequest = errors.New("objstore: bad request")
 )
 
-// Check は、同期が最初に読む games/ の一覧を 1 回の要求で読み、つながるかを確かめる。リモートには何も書かない。
-// ctx の取り消しと時間切れは、センチネルで包まずに返す。
+// Check は、バケットのキーを 1 件だけ一覧する要求を 1 回送り、つながるかを確かめる。リモートには何も書かない。キーの形は
+// コアが持つので、接頭辞を付けずに一覧する。ctx が終わったときは、センチネルで包まず ctx のエラーを包んで返す。
 func (s *S3) Check(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	_, err := s.client.ListObjectsV2(ctx, &s3.ListObjectsV2Input{
-		Bucket: &s.bucket, Prefix: aws.String("games/"), MaxKeys: aws.Int32(1),
-	})
+	_, err := s.client.ListObjectsV2(ctx, &s3.ListObjectsV2Input{Bucket: &s.bucket, MaxKeys: aws.Int32(1)})
 	if err == nil {
 		return nil
 	}
-	if ctx.Err() != nil {
-		return fmt.Errorf("check: %w", err)
+	// SDK のエラーの連鎖が ctx のエラーを辿れるとは限らないので、呼び出し側が時間切れを見分けられるよう、明示して包む
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return fmt.Errorf("check: %w: %w", ctxErr, err)
 	}
+	return fmt.Errorf("check: %w", classify(err))
+}
+
+// classify は、SDK のエラーを、つながらない理由のセンチネルで包む。どれにも当たらなければ、err をそのまま返す。
+func classify(err error) error {
 	var apiErr smithy.APIError
 	if errors.As(err, &apiErr) && apiErr.ErrorCode() == "NoSuchBucket" {
-		return fmt.Errorf("check: %w: %w", ErrBucketNotFound, err)
+		return fmt.Errorf("%w: %w", ErrBucketNotFound, err)
 	}
 	// 応答がないときも SDK は ResponseError で包み、状態コードを 0 にする
 	var respErr *smithyhttp.ResponseError
 	if errors.As(err, &respErr) {
 		switch respErr.HTTPStatusCode() {
+		case 400:
+			return fmt.Errorf("%w: %w", ErrBadRequest, err)
 		case 401, 403:
-			return fmt.Errorf("check: %w: %w", ErrAccessDenied, err)
+			return fmt.Errorf("%w: %w", ErrAccessDenied, err)
 		case 0:
-			return fmt.Errorf("check: %w: %w", ErrUnreachable, err)
+			return fmt.Errorf("%w: %w", ErrUnreachable, err)
 		}
 	}
-	return fmt.Errorf("check: %w", err)
+	return err
 }
 
 // Get はキーがなければ fs.ErrNotExist で包んだエラーを返す。

@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"strings"
 	"time"
@@ -78,7 +79,7 @@ func (v *SettingsService) Load(ctx context.Context) SettingsView {
 // SaveRemote は、保存してコアを作り直した後に、新しい接続情報で R2 につながるかを確かめる。つながらなくても、保存した値は
 // 残す。つながらない理由が、接続情報ではなくネットワークの一時的な不調でありうるため。
 func (v *SettingsService) SaveRemote(ctx context.Context, f RemoteForm) SaveView {
-	view, c := v.save(ctx, func(ctx context.Context) error {
+	view, c, setup := v.save(ctx, func(ctx context.Context) error {
 		return v.settings.SaveRemote(ctx, settings.RemoteInput{
 			Endpoint: f.Endpoint, Region: f.Region, Bucket: f.Bucket, AccessKeyID: f.AccessKeyID, SecretAccessKey: f.SecretAccessKey,
 		})
@@ -86,14 +87,19 @@ func (v *SettingsService) SaveRemote(ctx context.Context, f RemoteForm) SaveView
 	if c == nil || c.remote == nil {
 		return view
 	}
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), checkTimeout)
+	// 読むだけで書き込みを途中で止める心配がないので、save と違い、呼び出しが取り消されたら止める
+	ctx, cancel := context.WithTimeout(ctx, checkTimeout)
 	defer cancel()
 	if err := c.remote.Check(ctx); err != nil {
 		v.logger.Warn("remote check failed", "err", err)
+		// バケット名は、settings が保存するときの正規化（前後の空白を除く）に合わせる
 		view.Warning = "R2 につながりません: " + checkMessage(err, strings.TrimSpace(f.Bucket))
 		return view
 	}
-	view.Status += "。R2 につながりました"
+	// deviceName を決められないときは、同期できない理由の直後に、つながったと続けない
+	if setup.ok() {
+		view.Status += "。R2 につながりました"
+	}
 	return view
 }
 
@@ -104,10 +110,12 @@ func checkMessage(err error, bucket string) string {
 		return "アクセスキー ID・シークレットアクセスキー・バケット名のどれかが違うか、このキーにバケット「" + bucket + "」を読む権限がありません"
 	case errors.Is(err, objstore.ErrBucketNotFound):
 		return "バケット「" + bucket + "」がありません"
+	case errors.Is(err, objstore.ErrBadRequest):
+		return "R2 が接続情報を受け付けません。アクセスキー ID の長さ（コピーで欠けていないか）と Region を確かめてください"
 	case errors.Is(err, objstore.ErrUnreachable):
 		return "エンドポイントに届きません。エンドポイントの URL とネットワークを確かめてください"
 	case errors.Is(err, context.DeadlineExceeded):
-		return "15 秒以内に応答がありませんでした"
+		return fmt.Sprintf("%d 秒以内に応答がありませんでした", int(checkTimeout.Seconds()))
 	default:
 		return err.Error()
 	}
@@ -123,32 +131,32 @@ func (v *SettingsService) OpenLogs() SaveView {
 }
 
 func (v *SettingsService) SaveDeviceName(ctx context.Context, name string) SaveView {
-	view, _ := v.save(ctx, func(ctx context.Context) error { return v.settings.SaveDeviceName(ctx, name) })
+	view, _, _ := v.save(ctx, func(ctx context.Context) error { return v.settings.SaveDeviceName(ctx, name) })
 	return view
 }
 
 // save は、終了の処理を始めた後か、確認中か転送中のゲームがあれば、何も書かずに拒否する。走っている操作のコアと表示が
-// 食い違わないようにするため。書けなければ、コアを差し替えない。保存できたときだけ、作り直したコアを返す。
-func (v *SettingsService) save(ctx context.Context, write func(context.Context) error) (SaveView, *cores) {
+// 食い違わないようにするため。書けなければ、コアを差し替えない。保存できたときだけ、作り直したコアと、用意できなかった理由を返す。
+func (v *SettingsService) save(ctx context.Context, write func(context.Context) error) (SaveView, *cores, setupErrors) {
 	// 画面の再読み込みなどで呼び出しが取り消されても、書き込みとコアの作り直しを途中で止めない。止めると、取り消しのエラーが
 	// 同期の設定のエラーとして残り、保存し直すか再起動するまで確認できなくなる
 	ctx = context.WithoutCancel(ctx)
 	if refused := v.sync.beginReplace(); refused != "" {
-		return SaveView{Error: refused}, nil
+		return SaveView{Error: refused}, nil, setupErrors{}
 	}
 	if err := write(ctx); err != nil {
 		v.sync.endReplace(nil, setupErrors{})
 		if errors.Is(err, settings.ErrInvalidSettings) {
-			return SaveView{Error: "入力を確かめてください: " + err.Error()}, nil
+			return SaveView{Error: "入力を確かめてください: " + err.Error()}, nil, setupErrors{}
 		}
 		v.logger.Error("save settings failed", "err", err)
-		return SaveView{Error: "保存できませんでした: " + err.Error()}, nil
+		return SaveView{Error: "保存できませんでした: " + err.Error()}, nil, setupErrors{}
 	}
 	c, setup := v.open(ctx)
 	v.sync.endReplace(&c, setup)
 	if !setup.ok() {
 		setup.log(v.logger)
-		return SaveView{Status: "保存しました。" + setupMessage(setup)}, &c
+		return SaveView{Status: "保存しました。" + setupMessage(setup)}, &c, setup
 	}
-	return SaveView{Status: "保存しました"}, &c
+	return SaveView{Status: "保存しました"}, &c, setup
 }
