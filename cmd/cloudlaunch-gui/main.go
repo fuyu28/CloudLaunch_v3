@@ -136,6 +136,8 @@ type cores struct {
 	games *gamesync.Core
 	// meta は、リモートのゲームの取り込みが使う
 	meta *metasync.Core
+	// remote は、接続情報を読めたときだけ入る。設定画面が、保存の直後につながるかを確かめるのに使う
+	remote *objstore.S3
 }
 
 // setupErrors は、コアを用意できなかった理由を、接続情報と deviceName に分けて持つ。errors.Join でまとめると、帯で
@@ -186,7 +188,7 @@ func openCores(ctx context.Context, dir string, s *store.Store, logger *slog.Log
 	}
 	meta := metasync.New(metaCfg)
 	games := gamesync.New(gamesync.Config{Save: save, Meta: meta, Logger: logger})
-	return cores{save: save, games: games, meta: meta}, setupErrors{remote: remoteErr, device: deviceErr}
+	return cores{save: save, games: games, meta: meta, remote: remote}, setupErrors{remote: remoteErr, device: deviceErr}
 }
 
 // imageDir は、同期のコアと登録の画面のコアで、画像のキャッシュの置き場所を食い違わせないために 1 か所で決める。
