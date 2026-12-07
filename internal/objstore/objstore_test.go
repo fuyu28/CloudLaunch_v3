@@ -46,12 +46,15 @@ func TestCheck(t *testing.T) {
 	tests := []struct {
 		name string
 		cfg  objstore.Config
-		want error
+		// want のどれかに当たれば通す。空なら nil を求める
+		want []error
 	}{
-		{name: "正しい接続情報なら nil を返す", cfg: valid, want: nil},
-		{name: "シークレットが違えば ErrAccessDenied を返す", cfg: wrongSecret, want: objstore.ErrAccessDenied},
-		{name: "バケットがなければ ErrBucketNotFound を返す", cfg: noBucket, want: objstore.ErrBucketNotFound},
-		{name: "閉じたポートなら ErrUnreachable を返す", cfg: closedPort, want: objstore.ErrUnreachable},
+		{name: "正しい接続情報なら nil を返す", cfg: valid},
+		{name: "シークレットが違えば ErrAccessDenied を返す", cfg: wrongSecret, want: []error{objstore.ErrAccessDenied}},
+		// 使えるバケットを限ったキーでは、R2 はないバケットにも 403 を返し、権限がないのと見分けられない
+		{name: "バケットがなければ ErrBucketNotFound か ErrAccessDenied を返す", cfg: noBucket,
+			want: []error{objstore.ErrBucketNotFound, objstore.ErrAccessDenied}},
+		{name: "閉じたポートなら ErrUnreachable を返す", cfg: closedPort, want: []error{objstore.ErrUnreachable}},
 	}
 	for _, tt := range tests {
 		t.Run("objstore/Check は"+tt.name, func(t *testing.T) {
@@ -63,15 +66,18 @@ func TestCheck(t *testing.T) {
 			defer cancel()
 
 			err = s.Check(ctx)
-			if tt.want == nil {
+			if len(tt.want) == 0 {
 				if err != nil {
 					t.Fatalf("Check: %v", err)
 				}
 				return
 			}
-			if !errors.Is(err, tt.want) {
-				t.Fatalf("Check error = %v, want %v", err, tt.want)
+			for _, want := range tt.want {
+				if errors.Is(err, want) {
+					return
+				}
 			}
+			t.Fatalf("Check error = %v, want one of %v", err, tt.want)
 		})
 	}
 }
