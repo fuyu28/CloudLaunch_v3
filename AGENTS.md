@@ -21,8 +21,7 @@ Go（同期コア + CLI）と Wails（UI）で作る。
 - 設定・リンタ・CI・文書だけの変更では ADR と Issue を作らず、理由は PR の説明に書く
 - 次に取りかかる Issue は、dev のチェックアウトで決める。決めたら、その Issue 用の Orca の worktree を dev から作り（`orca worktree create --name <名前> --base-branch dev --branch <作業ブランチ> --issue <番号> --no-parent`）、実装はその worktree で起動した Claude のワーカー（`orca orchestration worker-start --agent claude --worktree branch:<作業ブランチ> --spec-file <依頼文>`）に任せる。dev のチェックアウトでは実装しない。Issue を選ぶ・作る・閉じるといった Issue 管理の文脈を dev のチェックアウトに集め、実装の作業と混ぜないため
   - dev のセッションが行うのは、Issue の管理、ワーカーへの依頼と返事、Codex のレビューのワーカーの起動と指摘の取り次ぎ、オーナーへの承認やマージの確認だけにする。worktree のファイルを自分で編集したり、`cd` で worktree に入ってテストやビルドを走らせたりしない。dev のセッションが worktree を外から直接いじると、実装の文脈が dev のセッションに積もって肥大化し、別の worktree のファイルを取り違えるため
-- Issue は GitHub の Milestones に入れる: `M1: walking skeleton`、`M2: 同期コア`（仕様書 4〜7 章）、`M3: メタ情報と旧版の取り込み`（8・9 章）、`M4: GUI`。`gh` の `--milestone` には、この名前をコロンまで含めてそのまま渡す
-- M1 では、端から端まで一番細い道（`game add` → `status` → `push` → 別のフォルダで `pull`、判定は「base なし」の行だけ）を S3 互換のサーバー相手に通し、つなぎ目の問題を先に出す
+- Issue は GitHub の Milestones に入れる: `M1: walking skeleton`、`M2: 同期コア`（仕様書 4〜7 章）、`M3: メタ情報と旧版の取り込み`（8・9 章）、`M4: GUI`、`v1 の後`（v1 の後に回す機能）。`gh` の `--milestone` には、この名前をコロンまで含めてそのまま渡す
 - PR は仕様書の節ごとに、テストから CLI まで縦に通して切る。層ごと（DB だけ、コアだけ）には切らない
 - PR の中は、テストのコミットと実装のコミットを分ける。オーナーはテストのコミットだけを読んで、何が検査されているかを確かめる
   - TDD で書くパッケージ（「テスト」の方針の対象）は、テストだけのコミット（失敗する状態）を先に積み、実装のコミットを後に積む。オーナーはテストのコミットで、仕様どおりのことが検査されているかを確かめる
@@ -31,17 +30,6 @@ Go（同期コア + CLI）と Wails（UI）で作る。
   - GUI のバグの修正は、シナリオのコミットを先に積み、直す前の版で落ちることを確かめる（手順は「AI エージェントの作業」の、直す前のコードで落ちることを確かめる項）。直す前に落ちることが、修正の裏付けになるため
 - 仕様書の検査できる項目（判定表の行、Push・Pull の手順、Push の中断、Pull の中止、復旧表の行、不正な manifest の条件、メタ情報の同期と旧版の取り込みの規則・手順（8・9 章））には、`{章}-{種類}{番号}`（例: `4-D7`）の ID を振ってある。テストのケース名に ID を入れ、テストのない ID を CI（`scripts/spec-ids.sh`、手元では `mise run report-spec-ids`）で一覧にする。一覧は CI を失敗させない
   - 仕様書の行を足したり消したりしても、既存の ID は振り直さない。消した行の ID は欠番にし、再利用しない。振り直すと、テスト名の ID が別の行を指すようになるため
-- M2 が終わったら、バックアップを取ったうえで、実際のゲームのセーブで CLI を使い始める
-
-## 作る順番
-
-1. `docs/sync-spec.md`
-2. 同期コア + CLI（`status` / `push` / `pull`）
-3. GUI（Wails v3 + Svelte）
-   - 同期の状態・判定・画面に出すデータの組み立ては Go に置き、Svelte は表示と、表示のための状態（ダイアログの開閉、入力中の値、進捗の表示など）だけを持つ
-   - Go の型と API は `wails3 generate bindings` で生成した TS をそのまま使い、Go の型を TS で書き直す層や、Go の API を包む層を作らない
-   - 理由: `docs/adr/2026-10-23_00-30_gui-frontend.md`・`docs/adr/2026-11-15_01-56_gui-svelte-wails3.md`
-   - `cmd/cloudlaunch-gui/frontend/` のファイルを触る前に、`cmd/cloudlaunch-gui/frontend/AGENTS.md`（見た目・アイコン・モーダルの決まり）を読む
 
 ## 構成
 
@@ -74,6 +62,10 @@ e2e/                   GUI の実機のシナリオ（Playwright Test）。e2e �
 - OS 固有の処理は、同じパッケージの中でファイル名の接尾辞（`_windows.go` / `_linux.go`）で分ける。製品として保証するのは Windows で、Linux の実装は開発用の最小限にとどめる。macOS は扱わない
 - CLI は標準の `flag` で書き、`status` / `push` / `pull` / `recover` と、`game add` / `game edit` / `game set-image` / `game remote` / `game import` / `game delete` / `game reupload`、`session add`、`legacy import` / `legacy link`、`config remote` / `config device-name` / `config show` を持つ。v1 の CLI は同期コアを動かして確かめるための道具で、ゲームの管理は GUI で行う
 - GUI でもテストの要るロジック（ゲームの起動と終了の待機、プレイ時間の計測）は `cmd/cloudlaunch-gui/` に置かず、`internal/` のパッケージに置いて TDD で書く（理由: `docs/adr/2026-11-15_01-56_gui-svelte-wails3.md`）
+- GUI（Wails v3 + Svelte）は、同期の状態・判定・画面に出すデータの組み立てを Go に置き、Svelte は表示と、表示のための状態（ダイアログの開閉、入力中の値、進捗の表示など）だけを持つ
+  - Go の型と API は `wails3 generate bindings` で生成した TS をそのまま使い、Go の型を TS で書き直す層や、Go の API を包む層を作らない
+  - 理由: `docs/adr/2026-10-23_00-30_gui-frontend.md`・`docs/adr/2026-11-15_01-56_gui-svelte-wails3.md`
+- `cmd/cloudlaunch-gui/frontend/` のファイルを触る前に、`cmd/cloudlaunch-gui/frontend/AGENTS.md`（見た目・アイコン・モーダルの決まり）を読む
 
 ## テスト
 
@@ -114,7 +106,7 @@ e2e/                   GUI の実機のシナリオ（Playwright Test）。e2e �
 - フロントと `e2e/` の依存の導入・型検査・ビルド・シナリオは、`bun install`・`bunx tsc`・`bun run check` などを直接実行せず、mise のタスク（`check-frontend`・`build-gui`・`test-e2e` など）で行う。タスクは依存の導入（`bun install --frozen-lockfile`）から順に行い、CI と同じ組み合わせになる。素のコマンドを組み立てると、手順が CI とずれるため
 - GUI のシナリオは `mise run test-e2e` で、e2e のビルド（`bin/e2e/`）から走らせる。`mise run test-e2e -- tests/startup-check.spec.ts` のように、引数は Playwright Test に渡る。R2 にシナリオ専用のバケットを作り、`.env` に `CLOUDLAUNCH_E2E_ENDPOINT`・`CLOUDLAUNCH_E2E_BUCKET` を書いておく。アクセスキーは、`config remote` で保存してあるものを使う。ランナーは bun ではなく node で動く（bun では Playwright の CDP の接続が動かない）
 - GUI は `mise run run-gui` でビルドして起動する。Go のサービスやイベントを変えたら `mise run generate-gui-bindings` でバインディングを生成し直してコミットする。Linux では、wails3 のインストールと GUI のビルドに GTK4 版の WebKitGTK（Ubuntu では `libgtk-4-dev`・`libwebkitgtk-6.0-dev`）が、日本語の表示にフォント（`fonts-noto-cjk`）が要る
-- リント（`.golangci.yml`）は、Wails の cgo を使わない実装（`purego` のタグ）で GUI のコードを型検査する。WebKitGTK のない CI の Ubuntu でも、Linux 向けの GUI のコードを検査するためである。CI の Ubuntu のテストは GUI のパッケージを外す。テストに `purego` を付けると、標準ライブラリの crypto もアセンブリのない実装に変わるためである（`docs/adr/2026-11-17_01-30_gui-skeleton.md`）
+- リント（`.golangci.yml`）は、Wails の cgo を使わない実装（`purego` のタグ）で GUI のコードを型検査し、CI の Ubuntu のテストは GUI のパッケージを外す。理由: `docs/adr/2026-11-17_01-30_gui-skeleton.md`
 - アプリ（CLI と GUI）は R2 だけにつなぎ、接続情報は GUI の設定画面か CLI の `config remote` で保存する。versitygw は objstore の契約テストだけで使う（`docs/adr/2026-11-27_00-38_settings-no-env.md`）
 - 契約テストの接続先などの環境変数は `.env` に置き、mise（`mise.toml` の `[env]`）で読み込む。値は 1Password の `Dev` の保管庫で管理し、`.env.op` にはその参照だけを書いてコミットする。`.env` は git に入れず、PC に入れた 1Password CLI（`op`）で `mise run generate-env` を実行して作る。アプリ（CLI と GUI）は環境変数を読まないので、本番の接続情報は `.env` に置かない
 - コミット時に lefthook の pre-commit フックが走る
@@ -122,7 +114,7 @@ e2e/                   GUI の実機のシナリオ（Playwright Test）。e2e �
   - モジュール全体に golangci-lint を `GOOS=windows` と `GOOS=linux` の両方でかける。golangci-lint は実行する OS 向けのファイルしか解析しないため、本番で動く Windows 向けのコードを検査するには `GOOS=windows` が要る
   - テストはフックでは走らせず、CI に任せる
 - リンタの設定は `.golangci.yml` に明示する。リンタを追加するときは、1 つずつ PR で入れる
-- CI は dev と main への PR と push で走る。Ubuntu でフォーマットの確認と両方の GOOS でのリント、Ubuntu と Windows でテストを行う。フロントのジョブ（Ubuntu）では、`bun run check`・`bun run build`、ビルドしたフロントを埋め込んだ GUI のビルド、コミットしたバインディングが Go の側と合っているかの確認を行う。PR では、`.md` だけの変更ならリントとテストとフロントのジョブを、フロント（`cmd/cloudlaunch-gui/frontend/`）だけの変更なら Go のリントとテストを飛ばす。Go を変えたときは、バインディングを通じてフロントが壊れうるので、フロントのジョブも走らせる。ブランチ保護の必須チェックは、他のジョブの結果をまとめる `CI OK` の 1 つだけにし、CI にジョブを足したら `CI OK` の `needs` にも足す。フックは `--no-verify` で飛ばせるので、ルールを最終的に守らせるのは CI である
+- CI は dev と main への PR と push で走る。どの変更でどのジョブを飛ばすかは、`.github/workflows/ci.yml` の `changes` ジョブにある。ブランチ保護の必須チェックは、他のジョブの結果をまとめる `CI OK` の 1 つだけにし、CI にジョブを足したら `CI OK` の `needs` にも足す。フックは `--no-verify` で飛ばせるので、ルールを最終的に守らせるのは CI である
 
 ## ブランチとマージ
 
@@ -163,7 +155,7 @@ exported な識別子すべてへの godoc は必須にしない。
 ## AI エージェントの作業
 
 - 返答、Issue・PR・コミット、ワーカーへの依頼と報告は日本語で書く。Orca のメッセージやツールの出力が英語でも、返答は日本語にする。ワーカーに頼むときは、依頼文にもこのことを書く。英語のメッセージを読んだ直後に、英語で返答してしまうことが続いたため
-- ファイルの読み書きは、エージェントのファイル操作ツール（Read・Write・Edit など）で行う。`sed`・`awk`・Python などのスクリプトでファイルを書き換えない。スクリプトでの書き換えは、変更の範囲が差分を見るまで分からず、意図しない箇所を壊しやすいため
+- ファイルを書き換えるのは Write・Edit で行う。編集するファイルは先に Read で読む（Edit は Read していないファイルを書き換えられない）。`sed`・`awk`・Python などのスクリプトでファイルを書き換えない。スクリプトでの書き換えは、変更の範囲が差分を見るまで分からず、意図しない箇所を壊しやすいため
   - 例外: 多数のファイル・箇所に同じ置換をかけるときは、スクリプトを使ってよい。そのときは実行後に差分を確かめる
 - コミットの前に、差分を AGENTS.md の「コメント」「構成」「テスト」の節と照らし合わせ、外れているものを直してからコミットする
 - PR を作るときは、PR テンプレートのチェック項目を 1 つずつ確かめてから埋める
