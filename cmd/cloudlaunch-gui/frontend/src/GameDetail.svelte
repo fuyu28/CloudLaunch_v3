@@ -23,16 +23,14 @@
   // フォーカスを置くか
   let editing = $state<{ focusExe: boolean } | null>(null);
   let more = $state<HTMLButtonElement>();
-  // savePending は、閉じたモーダルで頼んだ保存の応答を待っているか。待つ間は開き直させない。saveError は、閉じた後に届いた
-  // 保存の失敗
-  let savePending = $state(false);
-  let saveError = $state("");
+  let savePending = $derived(!!app.savePending[gameId]);
+  let saveError = $derived(app.saveErrors[gameId] ?? "");
 
   // モーダルは閉じたときに開く前にフォーカスのあった要素へ戻すが、メニューの「編集」は閉じたメニューの中にあり、「実行ファイルを
   // 直す」は保存するとエラーと一緒に消えるので、どちらから開くときも先に「⋯」へ移しておく
   function openEdit(focusExe: boolean) {
     if (savePending) return;
-    saveError = "";
+    app.onSaveFailed(gameId, "");
     more?.focus();
     editing = { focusExe };
   }
@@ -117,8 +115,8 @@
           focusExe={editing.focusExe}
           onClose={() => (editing = null)}
           onSaved={app.onEdited}
-          onSaveFailed={(message) => (saveError = message)}
-          onPending={(pending) => (savePending = pending)}
+          onSaveFailed={(message) => app.onSaveFailed(game.id, message)}
+          onPending={(pending) => app.onSavePending(game.id, pending)}
         />
       </Modal>
     {/if}

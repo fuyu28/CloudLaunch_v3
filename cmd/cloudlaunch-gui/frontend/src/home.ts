@@ -35,6 +35,13 @@ export type HomeContext = {
   openRegisterOnHome: () => void;
   takeRegisterOnHome: () => boolean;
   onEdited: (gameId: string) => void;
+  // savePending と saveErrors は、編集のモーダルを閉じた後も詳細を離れても残るよう、ゲームごとに App が持つ。savePending の間は
+  // 開き直させない。開き直すと、送ったのと同じ入力が下書きから戻り、先の応答がその後の下書きを消すため
+  readonly savePending: Record<string, boolean>;
+  readonly saveErrors: Record<string, string>;
+  onSavePending: (gameId: string, pending: boolean) => void;
+  // onSaveFailed は、空の文言で消す
+  onSaveFailed: (gameId: string, message: string) => void;
   // isChecking は、手動か全ゲームのどちらかの確認の結果を待っているかを返す。バッジに「確認中」を出すのに使う
   isChecking: (gameId: string) => boolean;
   checkAll: () => void;

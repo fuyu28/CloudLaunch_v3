@@ -126,6 +126,9 @@
     registering = true;
   }
 
+  let savePending = $state<Record<string, boolean>>({});
+  let saveErrors = $state<Record<string, string>>({});
+
   function takeRegisterOnHome(): boolean {
     const v = registerOnHome;
     registerOnHome = false;
@@ -420,6 +423,20 @@
     },
     get registerPending() {
       return registerPending;
+    },
+    get savePending() {
+      return savePending;
+    },
+    get saveErrors() {
+      return saveErrors;
+    },
+    onSavePending: (gameId, pending) => {
+      if (pending) savePending[gameId] = true;
+      else delete savePending[gameId];
+    },
+    onSaveFailed: (gameId, message) => {
+      if (message) saveErrors[gameId] = message;
+      else delete saveErrors[gameId];
     },
     openRegister,
     openRegisterOnHome: () => (registerOnHome = true),
