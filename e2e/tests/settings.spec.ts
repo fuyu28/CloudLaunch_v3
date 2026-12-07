@@ -12,12 +12,12 @@ test("設定/存在しないバケットを保存すると、バケットがな�
   await bucket.fill(missing);
   await save.click();
   // 使えるバケットを限ったキーでは、R2 はないバケットにも権限がないと返すので、どちらの案内でもバケット名が出ることを確かめる
-  await expect(a.getByText(new RegExp(`R2 につながりません: .*バケット「${missing}」`))).toBeVisible({ timeout: remoteTimeout });
+  await expect(a.getByText(new RegExp(`R2 に接続できません: .*バケット名?「${missing}」`))).toBeVisible({ timeout: remoteTimeout });
 
   await bucket.fill(remote.bucket);
   await save.click();
-  await expect(a.getByText("保存しました。R2 につながりました")).toBeVisible({ timeout: remoteTimeout });
-  await expect(a.getByText(/R2 につながりません/)).toBeHidden();
+  await expect(a.getByText("保存しました。R2 に接続できました")).toBeVisible({ timeout: remoteTimeout });
+  await expect(a.getByText(/R2 に接続できません/)).toBeHidden();
 });
 
 test("設定/ログのセクションに、gui.log のパスとログのフォルダを開くボタンが出る", async ({ pcA }) => {
