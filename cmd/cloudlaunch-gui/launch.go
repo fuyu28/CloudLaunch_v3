@@ -82,13 +82,15 @@ func (l *LaunchService) Playing() []PlayingGame {
 
 // Launch は、起動できたら、終了を待たずに戻る。終了は別の goroutine で待ち、プレイ中の一覧から外してイベントで知らせる。
 func (l *LaunchService) Launch(ctx context.Context, gameID string) LaunchView {
-	local, title, refused := l.readGame(ctx, gameID)
-	if refused != "" {
+	// SyncService のプレイ中の印は、実行ファイルのパスを読む前に付ける。起動の途中に確認や転送を始めさせないためと、読んだ後に
+	// 編集で実行ファイルを変えさせず、起動して待つ exe と DB の exe をずらさないため。画面に知らせるプレイ中の一覧には、起動
+	// できてから足す。実行中で断ったときや、UAC の確認を取りやめたときに、プレイ中と出さないため
+	if refused := l.sync.beginPlay(gameID); refused != "" {
 		return LaunchView{Error: refused}
 	}
-	// SyncService のプレイ中の印は、実行中の確認と起動の前に付ける。起動の途中に確認や転送を始めさせないため。画面に知らせる
-	// プレイ中の一覧には、起動できてから足す。実行中で断ったときや、UAC の確認を取りやめたときに、プレイ中と出さないため
-	if refused := l.sync.beginPlay(gameID); refused != "" {
+	local, title, refused := l.readGame(ctx, gameID)
+	if refused != "" {
+		l.sync.endPlay(gameID)
 		return LaunchView{Error: refused}
 	}
 	// Start は UAC の確認の間も戻らないので、終了のときに待つ waits に数えない。数えると、確認を出したままアプリを閉じたときに、
