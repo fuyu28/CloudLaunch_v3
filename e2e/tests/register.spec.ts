@@ -1,8 +1,6 @@
-import { randomBytes } from "node:crypto";
-import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { Page } from "@playwright/test";
-import { expect, makeGameFiles, remoteTimeout, test, type PC } from "../fixtures";
+import { expect, importLegacyExport, makeGameFiles, remoteTimeout, test, waitChecked, type PC } from "../fixtures";
 
 function registerDialog(page: Page) {
   return page.getByRole("dialog", { name: "ゲームを登録" });
@@ -19,31 +17,6 @@ async function fillForm(page: Page, pc: PC, key: string, title: string, saves: R
   await dialog.getByRole("textbox", { name: "タイトル" }).fill(title);
   await dialog.getByRole("textbox", { name: "セーブフォルダ" }).fill(files.saveDir);
   await dialog.getByRole("textbox", { name: "実行ファイル" }).fill(files.exe);
-}
-
-// GUI で登録するシナリオは、使わなくても games を受け取る。登録の直後の確認でメタ情報が上がるので、games の後片付けが
-// PC の DB から登録したゲームを集めて、リモートから消す。確認がリモートへ書いている途中で後片付けが GUI を止めないよう、
-// 最後に waitChecked で、足したカードに判定が出るまで待つ
-async function waitChecked(page: Page, title: string, count = 1) {
-  const cards = page.locator("button.card", { hasText: title });
-  await expect(cards).toHaveCount(count);
-  for (let i = 0; i < count; i++) {
-    // 確かめている間もバッジに「確認中」が出るので、それ以外の判定になるまで待つ
-    await expect(cards.nth(i).locator(".badge")).toHaveText(/^(?!確認中$).+/, { timeout: remoteTimeout });
-  }
-}
-
-// importLegacyExport は、title の旧ゲームを count 件と、それぞれのプレイ履歴 1 件を持つ旧版のエクスポートを読み込む。2 件以上
-// なら、登録したときに提案ではなく候補の一覧が出る（仕様書 9-K2）
-async function importLegacyExport(pc: PC, title: string, count = 1) {
-  const file = path.join(pc.dir, "cloudlaunch_export_e2e.json");
-  const ids = Array.from({ length: count }, () => randomBytes(16).toString("hex"));
-  const exported = {
-    games: ids.map((id) => ({ id, title })),
-    sessions: ids.map((id) => ({ id: randomBytes(16).toString("hex"), gameId: id, playedAt: "2024-01-02T03:04:05Z", duration: 600 })),
-  };
-  await writeFile(file, JSON.stringify(exported));
-  await pc.importLegacy(file);
 }
 
 test("登録の画面/実行ファイルの欄にいたまま「登録」を押すと、1 回目で登録できてモーダルが閉じる", async ({ pcA, games }) => {
@@ -189,21 +162,4 @@ test("登録/最小の大きさの窓でも、旧版の履歴の候補が多い�
   await expect(registerDialog(a).getByRole("button", { name: "取り込む", exact: true })).toBeInViewport({ ratio: 1 });
   await a.keyboard.press("Escape");
   await waitChecked(a, title);
-});
-
-test("登録/「リモートにあるゲームを取り込む」で、取り込みのページへ移る", async ({ pcA }) => {
-  const a = await pcA.launch();
-  await openRegister(a);
-  await registerDialog(a).getByRole("textbox", { name: "タイトル" }).fill("E2E 取り込みへ");
-  await registerDialog(a).getByRole("button", { name: "リモートにあるゲームを取り込む" }).click();
-  await expect(registerDialog(a)).toBeHidden();
-  await expect(a.getByRole("heading", { name: "リモートのゲームを取り込む" })).toBeVisible();
-
-  // 取り込みのページの「新しく登録する」は、ホームへ戻って登録のモーダルを開く。移るときに閉じたモーダルの入力は、下書きとして残る
-  await a.getByRole("button", { name: "新しく登録する" }).click();
-  await expect(registerDialog(a).getByRole("textbox", { name: "タイトル" })).toHaveValue("E2E 取り込みへ");
-  await expect(a.getByRole("heading", { name: "CloudLaunch", level: 1 })).toBeVisible();
-  // 開いた取り込みのページのボタンは外れたので、閉じたらホームの「ゲームを登録」にフォーカスを戻す
-  await a.keyboard.press("Escape");
-  await expect(a.getByRole("button", { name: "ゲームを登録" })).toBeFocused();
 });

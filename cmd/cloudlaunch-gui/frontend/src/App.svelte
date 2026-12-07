@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack } from "svelte";
+  import { tick, untrack } from "svelte";
   import { Events } from "@wailsio/runtime";
   import Router, { router, type RouteDetail } from "svelte-spa-router";
   import wrap from "svelte-spa-router/wrap";
@@ -18,8 +18,10 @@
   import { SyncChecked, SyncProgress } from "../bindings/events";
   import { setHome, type CardState, type Transfer } from "./home";
   import { closeTopModal } from "./modal";
-  import { backUnlessGuarded, go, leaveToHome } from "./nav";
-  import { formFailures, formPending, registerKey } from "./draft.svelte";
+  import CloudDownload from "@lucide/svelte/icons/cloud-download";
+  import Plus from "@lucide/svelte/icons/plus";
+  import { backUnlessGuarded, leaveToHome } from "./nav";
+  import { formFailures, formPending, importStatus, registerKey } from "./draft.svelte";
   import Modal from "./Modal.svelte";
   import Home from "./Home.svelte";
   import GameDetail from "./GameDetail.svelte";
@@ -51,7 +53,6 @@
   // 転送の帯と進捗と確認ダイアログを、どの画面でも出し続けるよう、状態は App に置き、Router の外に出す
   const routes = {
     "/": Home,
-    "/import": wrap({ component: ImportForm, props: { onImported } }),
     "/game/:id": GameDetail,
     "/settings": wrap({ component: Settings, props: { onSaved: onSettingsSaved } }),
   };
@@ -104,40 +105,65 @@
   // addedIds は、登録したか取り込んだが、まだ確かめていないゲーム。表示に使わないので $state にしない
   let addedIds: string[] = [];
 
-  // 取り込みの画面は、どの戻り方でも閉じられるので、取り込んだことは取り込んだときに受け取り、ホームを開いたときに確かめる
-  function onImported(gameIds: string[]) {
-    addedIds.push(...gameIds);
-  }
+  // adding は、ゲームを足すモーダル（ホームの「ゲームを登録」から開く）に出している中身。モーダルは 1 つのまま中身を差し替え、
+  // 入口の列に今出していない中身を並べる。中身を足すときは、addPanes に足して、下の {#if} に差し込む
+  // （docs/adr/2026-12-07_01-44_gui-look-and-screens.md「登録と取り込みの切り替え」）。登録はホームから開き、閉じてもホームの
+  // ままにする（「登録した後の行き先」）。pending の間は、その中身を開き直させない（「応答を待つ間に開き直すとき」）。
+  // clearFailure は、開き直したときに、閉じた後に届いた失敗の帯を消す
+  type AddPane = "register" | "import";
+  const addPanes: {
+    id: AddPane;
+    title: string;
+    entry: string;
+    icon: typeof Plus;
+    pending: () => boolean;
+    clearFailure: () => void;
+  }[] = [
+    {
+      id: "register",
+      title: "ゲームを登録",
+      entry: "新しく登録する",
+      icon: Plus,
+      pending: () => !!formPending[registerKey],
+      clearFailure: () => delete formFailures[registerKey],
+    },
+    {
+      id: "import",
+      title: "リモートのゲームを取り込む",
+      entry: "リモートにあるゲームを取り込む",
+      icon: CloudDownload,
+      pending: () => importStatus.pending,
+      clearFailure: () => (importStatus.failure = ""),
+    },
+  ];
+  let adding = $state<AddPane | null>(null);
+  let addTitle = $derived(addPanes.find((p) => p.id === adding)?.title ?? "");
+  let switchRow = $state<HTMLElement>();
 
-  // registering は、登録のモーダルを開いているか。登録はホームから開き、閉じてもホームのままにする
-  // （docs/adr/2026-12-07_01-44_gui-look-and-screens.md「登録した後の行き先」）
-  let registering = $state(false);
-  // registerOnHome は、ホームに戻ったら登録のモーダルを開くか。取り込みのページの「新しく登録する」で立てる。表示に使わないので
-  // $state にしない
-  let registerOnHome = false;
-
+  // 「ゲームを登録」で開いたときは、いつも登録の中身から始める
   function openRegister() {
-    if (formPending[registerKey]) return;
-    delete formFailures[registerKey];
-    registering = true;
+    showPane("register");
   }
 
-  function takeRegisterOnHome(): boolean {
-    const v = registerOnHome;
-    registerOnHome = false;
-    return v;
+  function showPane(id: AddPane): boolean {
+    const p = addPanes.find((p) => p.id === id);
+    if (!p || p.pending()) return false;
+    p.clearFailure();
+    adding = id;
+    return true;
   }
 
-  // onRegistered は、モーダルを閉じた後に届いた登録でも呼ばれる。足したカードを出し、そのゲームだけを確かめる
-  function onRegistered(gameId: string) {
-    addedIds.push(gameId);
+  // switchPane は、押したボタンが消えてフォーカスが外れるので、入口の列の先頭に当てる
+  async function switchPane(id: AddPane) {
+    if (!showPane(id)) return;
+    await tick();
+    switchRow?.querySelector("button")?.focus();
+  }
+
+  // onAdded は、登録・取り込みの、モーダルを閉じた後に届いた応答でも呼ばれる。足したカードを出し、そのゲームだけを確かめる
+  function onAdded(gameIds: string[]) {
+    addedIds.push(...gameIds);
     loadHome().then(checkAdded);
-  }
-
-  // 取り込みがページのままの間は、モーダルを閉じて（下書きは残す）取り込みのページへ移る。PR 4 でモーダルどうしの切り替えにする
-  function registerToImport() {
-    registering = false;
-    go("/import");
   }
 
   // showHome は、ホームを開くたびに一覧を読み直す（DB を読むだけで通信しない）。設定を保存すると、Go は確認済みの plan を捨て、
@@ -408,8 +434,6 @@
       return removedNotice;
     },
     openRegister,
-    openRegisterOnHome: () => (registerOnHome = true),
-    takeRegisterOnHome,
     onEdited,
     isChecking: (gameId) => !!checking[gameId] || !!pending[gameId],
     checkAll,
@@ -438,13 +462,25 @@
   </footer>
 {/if}
 
-{#if registering}
-  <Modal title="ゲームを登録" onClose={() => (registering = false)}>
-    <GameForm
-      onClose={() => (registering = false)}
-      {onRegistered}
-      onImport={registerToImport}
-    />
+{#snippet switcher(busy: boolean)}
+  <!-- 中身の上の入口の列。今出していない中身への入口を横に並べる。出している中身の応答を待つ間は切り替えさせない -->
+  <div class="switch" bind:this={switchRow}>
+    {#each addPanes.filter((p) => p.id !== adding) as p (p.id)}
+      <button class="ghost" disabled={busy} aria-disabled={p.pending()} onclick={() => switchPane(p.id)}>
+        <p.icon size={16} />{p.entry}
+      </button>
+    {/each}
+  </div>
+{/snippet}
+
+{#if adding}
+  {@const close = () => (adding = null)}
+  <Modal title={addTitle} onClose={close}>
+    {#if adding === "register"}
+      <GameForm onClose={close} onRegistered={(id) => onAdded([id])} {switcher} />
+    {:else}
+      <ImportForm onClose={close} onImported={onAdded} {switcher} />
+    {/if}
   </Modal>
 {/if}
 
@@ -453,6 +489,17 @@
 {/if}
 
 <style>
+  .switch {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin-bottom: var(--space-2);
+  }
+  /* 枠のないボタンの文字とアイコンの左端を、欄の左端に揃える。theme.css のボタンの横の余白（--space-3）と同じだけ戻す */
+  .switch button:first-child {
+    margin-left: calc(-1 * var(--space-3));
+  }
   .transfers {
     position: fixed;
     left: 0;

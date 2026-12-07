@@ -1,7 +1,8 @@
 // シナリオの準備と後片付け。一時フォルダに 2 つのデータの置き場所（PC A と PC B）を作ってシナリオ専用の R2 のバケットにつなぎ、
 // e2e のビルドの GUI を起動して CDP で操作する。後片付けは、シナリオが落ちても Playwright が走らせる。
-import { test as base, chromium, type Browser, type Page, type TestInfo } from "@playwright/test";
+import { test as base, chromium, expect, type Browser, type Page, type TestInfo } from "@playwright/test";
 import { execFile, spawn, type ChildProcess } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { createServer } from "node:net";
@@ -397,7 +398,32 @@ export const test = base.extend<Fixtures>({
   },
 });
 
-export { expect } from "@playwright/test";
+export { expect };
+
+// GUI で登録・取り込みするシナリオは、使わなくても games を受け取る。登録・取り込みの直後の確認でメタ情報が上がるので、games の
+// 後片付けが PC の DB から登録したゲームを集めて、リモートから消す。確認がリモートへ書いている途中で後片付けが GUI を止めないよう、
+// 最後に waitChecked で、足したカードに判定が出るまで待つ
+export async function waitChecked(page: Page, title: string, count = 1) {
+  const cards = page.locator("button.card", { hasText: title });
+  await expect(cards).toHaveCount(count);
+  for (let i = 0; i < count; i++) {
+    // 確かめている間もバッジに「確認中」が出るので、それ以外の判定になるまで待つ
+    await expect(cards.nth(i).locator(".badge")).toHaveText(/^(?!確認中$).+/, { timeout: remoteTimeout });
+  }
+}
+
+// importLegacyExport は、title の旧ゲームを count 件と、それぞれのプレイ履歴 1 件を持つ旧版のエクスポートを読み込む。2 件以上
+// なら、登録したときに提案ではなく候補の一覧が出る（仕様書 9-K2）
+export async function importLegacyExport(pc: PC, title: string, count = 1) {
+  const file = path.join(pc.dir, "cloudlaunch_export_e2e.json");
+  const ids = Array.from({ length: count }, () => randomBytes(16).toString("hex"));
+  const exported = {
+    games: ids.map((id) => ({ id, title })),
+    sessions: ids.map((id) => ({ id: randomBytes(16).toString("hex"), gameId: id, playedAt: "2024-01-02T03:04:05Z", duration: 600 })),
+  };
+  await writeFile(file, JSON.stringify(exported));
+  await pc.importLegacy(file);
+}
 
 // openGame は起動の直後にも呼ぶので、一覧の最初の読み込み（DB を開くところから）を、画面の待ちより長く待つ
 export async function openGame(page: Page, title: string): Promise<void> {

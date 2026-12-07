@@ -23,7 +23,8 @@ test("一番細い道/A で上げたゲームを B で取り込み、ダウン�
   await b.getByRole("textbox", { name: "セーブフォルダ" }).fill(files.saveDir);
   await b.getByRole("textbox", { name: "実行ファイル" }).fill(files.exe);
   await b.getByRole("button", { name: "取り込む", exact: true }).click();
-  await b.getByRole("button", { name: "ホームへ" }).click({ timeout: remoteTimeout });
+  // 全部取り込めて旧版の履歴の提案もなければ、結果を出さずにモーダルが閉じる
+  await expect(b.getByRole("dialog")).toBeHidden({ timeout: remoteTimeout });
 
   await openGame(b, game.title);
   await b.getByRole("button", { name: "同期…" }).click();

@@ -6,17 +6,20 @@
   import type { LegacyView, LinkView } from "../bindings/github.com/fuyu28/CloudLaunch_v3/cmd/cloudlaunch-gui";
 
   // legacy は、まとめて取り込んだときに、ほかのゲームへ取り込んだ旧ゲームを親が除いて渡し直す。busy は、取り込みの間に親が
-  // 区画を閉じないよう、親に返す
+  // 区画を閉じないよう、親に返す。section は、取り込みの結果の段階のように、モーダルの中に区画をいくつも並べるときに立てる。
+  // 立てると、候補の一覧とボタンの列をモーダルの 3 段（modal-scroll・modal-actions）に載せず、親のスクロールの中に置く
   let {
     gameId,
     legacy,
     busy = $bindable(false),
+    section = false,
     onSkip,
     onLinked,
   }: {
     gameId: string;
     legacy: LegacyView;
     busy?: boolean;
+    section?: boolean;
     onSkip: () => void;
     onLinked: (legacyGameId: string) => void;
   } = $props();
@@ -50,9 +53,8 @@
   {:else}
     <p>旧版のプレイ履歴に、タイトルが一致するゲームがないか、複数あります。取り込むゲームを選ぶか、取り込まずに済ませてください。</p>
   {/if}
-  <!-- modal-scroll と modal-actions は、登録のモーダルに置いたときに、候補の一覧だけをスクロールさせてボタンを下に固定する。
-       取り込みのページに置いたときは、モーダルの外なので効かない -->
-  <ul class="legacy modal-scroll">
+  <!-- modal-scroll と modal-actions は、登録のモーダルで、候補の一覧だけをスクロールさせてボタンを下に固定する -->
+  <ul class={["legacy", !section && "modal-scroll"]}>
     {#each options as g (g.id)}
       <li>
         <label class="choice">
@@ -70,7 +72,7 @@
 {#if linkResult?.status}<p class="status">{linkResult.status}</p>{/if}
 {#if linkResult?.error}<p class="error">{linkResult.error}</p>{/if}
 {#if choosing}
-  <div class="actions modal-actions">
+  <div class={["actions", !section && "modal-actions"]}>
     <button disabled={busy} onclick={onSkip}>取り込まない</button>
     <button class="primary" disabled={busy || !selected} onclick={link}>取り込む</button>
   </div>
