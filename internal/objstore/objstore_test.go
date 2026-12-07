@@ -42,6 +42,8 @@ func TestCheck(t *testing.T) {
 	closedPort := valid
 	// ポート 1 は待ち受けるサービスがないので、接続を拒まれ、HTTP の応答が返らない
 	closedPort.Endpoint = "http://127.0.0.1:1"
+	shortKeyID := valid
+	shortKeyID.AccessKeyID = valid.AccessKeyID[:len(valid.AccessKeyID)-1]
 
 	tests := []struct {
 		name string
@@ -55,6 +57,9 @@ func TestCheck(t *testing.T) {
 		{name: "バケットがなければ ErrBucketNotFound か ErrAccessDenied を返す", cfg: noBucket,
 			want: []error{objstore.ErrBucketNotFound, objstore.ErrAccessDenied}},
 		{name: "閉じたポートなら ErrUnreachable を返す", cfg: closedPort, want: []error{objstore.ErrUnreachable}},
+		// R2 はアクセスキー ID の長さを確かめて 400 を返す。長さを確かめないサーバーは、知らないキーとして 403 を返す
+		{name: "アクセスキー ID が 1 文字欠けていれば ErrBadRequest か ErrAccessDenied を返す", cfg: shortKeyID,
+			want: []error{objstore.ErrBadRequest, objstore.ErrAccessDenied}},
 	}
 	for _, tt := range tests {
 		t.Run("objstore/Check は"+tt.name, func(t *testing.T) {

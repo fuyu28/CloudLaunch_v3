@@ -62,6 +62,9 @@ var (
 	ErrBucketNotFound = errors.New("objstore: bucket not found")
 	// ErrUnreachable は、エンドポイントから HTTP の応答が返らなかったことを表す。
 	ErrUnreachable = errors.New("objstore: endpoint unreachable")
+	// ErrBadRequest は、サーバーが要求の形を受け付けなかったこと（HTTP 400）を表す。R2 は、アクセスキー ID の長さや
+	// Region の誤りをこれで返す。
+	ErrBadRequest = errors.New("objstore: bad request")
 )
 
 // Check は、同期が最初に読む games/ の一覧を 1 回の要求で読み、つながるかを確かめる。リモートには何も書かない。
