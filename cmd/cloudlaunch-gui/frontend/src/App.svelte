@@ -19,6 +19,7 @@
   import { setHome, type CardState, type Transfer } from "./home";
   import { closeTopModal } from "./modal";
   import { backUnlessGuarded, go, leaveToHome } from "./nav";
+  import { formFailures, formPending } from "./draft.svelte";
   import Modal from "./Modal.svelte";
   import Home from "./Home.svelte";
   import GameDetail from "./GameDetail.svelte";
@@ -111,23 +112,15 @@
   // registering は、登録のモーダルを開いているか。登録はホームから開き、閉じてもホームのままにする
   // （docs/adr/2026-12-07_01-44_gui-look-and-screens.md「登録した後の行き先」）
   let registering = $state(false);
-  // registerPending は、閉じたモーダルで頼んだ登録の応答を待っているか。待つ間は開き直させない。開き直すと、送ったのと同じ
-  // 入力が下書きから戻り、同じゲームをもう一度登録できるため
-  let registerPending = $state(false);
-  // registerError は、登録の応答がモーダルを閉じた後に届き、失敗だったときに、ホームの帯に出す文言
-  let registerError = $state("");
   // registerOnHome は、ホームに戻ったら登録のモーダルを開くか。取り込みのページの「新しく登録する」で立てる。表示に使わないので
   // $state にしない
   let registerOnHome = false;
 
   function openRegister() {
-    if (registerPending) return;
-    registerError = "";
+    if (formPending[""]) return;
+    delete formFailures[""];
     registering = true;
   }
-
-  let savePending = $state<Record<string, boolean>>({});
-  let saveErrors = $state<Record<string, string>>({});
 
   function takeRegisterOnHome(): boolean {
     const v = registerOnHome;
@@ -168,12 +161,8 @@
   let removedNotice = $state("");
 
   $effect(() => {
-    if (router.location === "/") {
-      untrack(showHome);
-    } else {
-      removedNotice = "";
-      registerError = "";
-    }
+    if (router.location === "/") untrack(showHome);
+    else removedNotice = "";
   });
 
   // routed は、最後に一致したルートが詳細なら、そのゲームの ID。パスの形はルートの定義だけに持たせ、ここで照らし直さない
@@ -418,26 +407,6 @@
     get removedNotice() {
       return removedNotice;
     },
-    get registerError() {
-      return registerError;
-    },
-    get registerPending() {
-      return registerPending;
-    },
-    get savePending() {
-      return savePending;
-    },
-    get saveErrors() {
-      return saveErrors;
-    },
-    onSavePending: (gameId, pending) => {
-      if (pending) savePending[gameId] = true;
-      else delete savePending[gameId];
-    },
-    onSaveFailed: (gameId, message) => {
-      if (message) saveErrors[gameId] = message;
-      else delete saveErrors[gameId];
-    },
     openRegister,
     openRegisterOnHome: () => (registerOnHome = true),
     takeRegisterOnHome,
@@ -474,8 +443,6 @@
     <GameForm
       onClose={() => (registering = false)}
       {onRegistered}
-      onRegisterFailed={(message) => (registerError = message)}
-      onPending={(pending) => (registerPending = pending)}
       onImport={registerToImport}
     />
   </Modal>

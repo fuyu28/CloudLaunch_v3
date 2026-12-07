@@ -3,6 +3,7 @@
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
   import RefreshCw from "@lucide/svelte/icons/refresh-cw";
   import { getHome } from "./home";
+  import { formFailures, formPending } from "./draft.svelte";
   import GameForm from "./GameForm.svelte";
   import Modal from "./Modal.svelte";
   import { back } from "./nav";
@@ -23,14 +24,14 @@
   // フォーカスを置くか
   let editing = $state<{ focusExe: boolean } | null>(null);
   let more = $state<HTMLButtonElement>();
-  let savePending = $derived(!!app.savePending[gameId]);
-  let saveError = $derived(app.saveErrors[gameId] ?? "");
+  let savePending = $derived(!!formPending[gameId]);
+  let saveError = $derived(formFailures[gameId] ?? "");
 
   // モーダルは閉じたときに開く前にフォーカスのあった要素へ戻すが、メニューの「編集」は閉じたメニューの中にあり、「実行ファイルを
   // 直す」は保存するとエラーと一緒に消えるので、どちらから開くときも先に「⋯」へ移しておく
   function openEdit(focusExe: boolean) {
     if (savePending) return;
-    app.onSaveFailed(gameId, "");
+    delete formFailures[gameId];
     more?.focus();
     editing = { focusExe };
   }
@@ -115,8 +116,6 @@
           focusExe={editing.focusExe}
           onClose={() => (editing = null)}
           onSaved={app.onEdited}
-          onSaveFailed={(message) => app.onSaveFailed(game.id, message)}
-          onPending={(pending) => app.onSavePending(game.id, pending)}
         />
       </Modal>
     {/if}

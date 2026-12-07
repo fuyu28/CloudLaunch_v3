@@ -10,6 +10,7 @@
     RemoteGameView,
     RemoteGamesView,
   } from "../bindings/github.com/fuyu28/CloudLaunch_v3/cmd/cloudlaunch-gui";
+  import { formPending } from "./draft.svelte";
   import { getHome } from "./home";
   import { back, go, guardBack } from "./nav";
   import LegacyChooser from "./LegacyChooser.svelte";
@@ -198,7 +199,9 @@
   {#if stage === "list"}
     <!-- 登録はホームのモーダルなので、ホームへ戻ってから開く。取り込みもモーダルにする PR 4 で、モーダルどうしの切り替えにする -->
     <p class="switch">
+      <!-- 登録の応答を待つ間は、ホームで開けないので押させない -->
       <button
+        disabled={!!formPending[""]}
         onclick={() => {
           app.openRegisterOnHome();
           back();

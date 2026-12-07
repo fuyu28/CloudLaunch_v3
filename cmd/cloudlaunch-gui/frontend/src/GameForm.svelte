@@ -8,39 +8,34 @@
     GameForm,
     LegacyView,
   } from "../bindings/github.com/fuyu28/CloudLaunch_v3/cmd/cloudlaunch-gui";
-  import { clearDraft, loadDraft, saveDraft } from "./draft";
+  import { clearDraft, formFailures, loadDraft, formPending, saveDraft } from "./draft.svelte";
   import LegacyChooser from "./LegacyChooser.svelte";
 
-  // editGameId があれば編集にする。onRegistered と onSaved は、閉じた後に届いた応答でも呼ぶ。onRegisterFailed と onSaveFailed は、
-  // 閉じた後に届いた応答が失敗だったときにだけ呼ぶ。開いている間の失敗は、この中に出す。onPending は、登録・保存の応答を待ち
-  // 始めたときと届いたときに呼ぶ。呼ぶ側は、待つ間にモーダルを開き直させない
+  // editGameId があれば編集にする。onRegistered と onSaved は、閉じた後に届いた応答でも呼ぶ。閉じた後に届いた失敗は、この中に
+  // 出せないので formFailures に書き、開いた画面が出す
   let {
     editGameId = "",
     focusExe = false,
     onClose,
     onSaved,
-    onSaveFailed,
     onRegistered,
-    onRegisterFailed,
-    onPending,
     onImport,
   }: {
     editGameId?: string;
     focusExe?: boolean;
     onClose: () => void;
     onSaved?: (gameId: string) => void;
-    onSaveFailed?: (message: string) => void;
     onRegistered?: (gameId: string) => void;
-    onRegisterFailed?: (message: string) => void;
-    onPending?: (pending: boolean) => void;
     onImport?: () => void;
   } = $props();
 
   type PathField = "saveFolderPath" | "exePath" | "imagePath";
   type CheckField = keyof FormCheck;
 
-  // 呼ぶ側は、別のゲームを編集するときにこの部品を外して作り直すので、開いたときのゲームの下書きだけを読む
-  const draft = loadDraft(untrack(() => editGameId));
+  // key は、下書き・待ち・失敗の鍵。呼ぶ側は、別のゲームを編集するときにこの部品を外して作り直すので、開いたときの値に固定する。
+  // 閉じた後に届いた応答でも、呼ぶ側の状態を読まずに済む
+  const key = untrack(() => editGameId);
+  const draft = loadDraft(key);
   const emptyForm: GameForm = { title: "", brand: "", saveFolderPath: "", exePath: "", imagePath: "", removeImage: false };
   let form = $state<GameForm>({ ...(draft?.form ?? emptyForm) });
   // 編集の値を読み込む前は、空の欄で保存させない
@@ -57,6 +52,9 @@
   let discarded = false;
   // closed は、外された後か。登録・保存の応答が閉じた後に届いたら、この中に出さずに呼ぶ側へ渡す
   let closed = false;
+  // keepCheck は、登録・保存で返った欄ごとのエラーを、閉じても下書きに残すか。入力を変えずに閉じても、直していない欄のエラーを
+  // 次に開いたときに出す。表示に使わないので $state にしない
+  let keepCheck = !!draft?.check;
 
   onMount(() => {
     if (!editGameId) return;
@@ -88,18 +86,21 @@
     closed = true;
     if (discarded || !ready) return;
     const f = $state.snapshot(form);
-    if (sameForm(f, original ?? emptyForm)) clearDraft(editGameId);
-    else saveDraft(editGameId, { form: f, original });
+    if (keepCheck && check) saveDraft(key, { form: f, original, check: $state.snapshot(check) });
+    else if (sameForm(f, original ?? emptyForm)) clearDraft(key);
+    else saveDraft(key, { form: f, original });
   });
 
   function sameForm(a: GameForm, b: GameForm): boolean {
     return (Object.keys(a) as (keyof GameForm)[]).every((k) => a[k] === b[k]);
   }
 
-  // keepFailedCheck は、閉じた後に届いた欄ごとのエラーを下書きに残し、開き直したときに出す
-  function keepFailedCheck(c: FormCheck) {
-    const d = loadDraft(editGameId);
-    if (d) saveDraft(editGameId, { ...d, check: c });
+  // failAfterClose は、閉じた後に届いた失敗を、開いた画面に出し、欄ごとのエラーは開き直したときに出すよう下書きに残す。
+  // sent は送った入力で、何も変えずに閉じて下書きがないときに、それを下書きにする
+  function failAfterClose(message: string, sent: GameForm, c?: FormCheck) {
+    formFailures[key] = message;
+    if (!c) return;
+    saveDraft(key, { ...(loadDraft(key) ?? { form: sent, original }), check: c });
   }
 
   const allTouched = { title: true, saveFolder: true, exe: true, image: true };
@@ -133,7 +134,7 @@
 
   function cancel() {
     discarded = true;
-    clearDraft(editGameId);
+    clearDraft(key);
     onClose();
   }
 
@@ -176,26 +177,27 @@
   // （docs/adr/2026-12-07_01-44_gui-look-and-screens.md「処理を待っている間に閉じたとき」）
   async function register() {
     busy = true;
-    onPending?.(true);
+    formPending[key] = true;
     error = "";
     checkError = "";
     touched = { ...allTouched };
     waiting.clear();
     const seq = ++checkSeq;
+    const sent = $state.snapshot(form);
     try {
-      const v = await GameService.Register($state.snapshot(form));
+      const v = await GameService.Register(sent);
       if (seq === checkSeq) check = v.check;
       if (!v.gameId) {
         error = v.error;
+        keepCheck = true;
+        // 欄ごとのエラーだけのときは v.error が空なので、開き直して欄を直すよう文で伝える
         if (closed) {
-          keepFailedCheck(v.check);
-          // 欄ごとのエラーだけのときは v.error が空なので、開き直して欄を直すよう文で伝える
-          onRegisterFailed?.(v.error || "登録できませんでした。「ゲームを登録」を開き直して、入力を直してください");
+          failAfterClose(v.error || "登録できませんでした。「ゲームを登録」を開き直して、入力を直してください", sent, v.check);
         }
         return;
       }
       discarded = true;
-      clearDraft("");
+      clearDraft(key);
       onRegistered?.(v.gameId);
       if (closed) return;
       if (!v.legacy && !v.warning) {
@@ -210,43 +212,44 @@
       after?.querySelector<HTMLElement>("input, button")?.focus();
     } catch (e) {
       error = String(e);
-      if (closed) onRegisterFailed?.("登録できませんでした: " + error);
+      if (closed) failAfterClose("登録できませんでした: " + error, sent);
     } finally {
       busy = false;
-      onPending?.(false);
+      delete formPending[key];
     }
   }
 
   async function save() {
     if (!original) return;
     busy = true;
-    onPending?.(true);
+    formPending[key] = true;
     error = "";
     checkError = "";
     touched = { title: true, exe: true, image: true };
     waiting.clear();
     const seq = ++checkSeq;
+    const sent = $state.snapshot(form);
     try {
-      const v = await GameService.SaveEdit(editGameId, original, $state.snapshot(form));
+      const v = await GameService.SaveEdit(key, original, sent);
       if (v.saved) {
         discarded = true;
-        clearDraft(editGameId);
-        onSaved?.(editGameId);
+        clearDraft(key);
+        onSaved?.(key);
         if (!closed) onClose();
         return;
       }
       if (seq === checkSeq) check = v.check;
       error = v.error;
+      keepCheck = true;
       if (closed) {
-        keepFailedCheck(v.check);
-        onSaveFailed?.(v.error || "保存できませんでした。「編集」を開き直して、入力を直してください");
+        failAfterClose(v.error || "保存できませんでした。「編集」を開き直して、入力を直してください", sent, v.check);
       }
     } catch (e) {
       error = String(e);
-      if (closed) onSaveFailed?.("保存できませんでした: " + error);
+      if (closed) failAfterClose("保存できませんでした: " + error, sent);
     } finally {
       busy = false;
-      onPending?.(false);
+      delete formPending[key];
     }
   }
 </script>

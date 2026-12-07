@@ -1,25 +1,28 @@
-// 登録・編集のモーダルを閉じたときに残す下書き。アプリを開いている間だけ持ち、保存しない
-// （docs/adr/2026-12-07_01-44_gui-look-and-screens.md「モーダルを閉じたときの入力」）
+// 登録・編集のモーダルを閉じても残すもの（下書き、応答の待ち、閉じた後に届いた失敗）。アプリを開いている間だけ持ち、保存しない
+// （docs/adr/2026-12-07_01-44_gui-look-and-screens.md「モーダルを閉じたときの入力」「処理を待っている間に閉じたとき」）。
+// どれも、編集はゲームの ID、登録は空の文字列を鍵にする。モーダルを外しても、開いた画面を離れても残るよう、部品の外に置く
 import type { FormCheck, GameForm } from "../bindings/github.com/fuyu28/CloudLaunch_v3/cmd/cloudlaunch-gui";
 
 // original は、編集で読み込んだときの値。Go は original と比べて変えた項目だけを書くので、下書きと一緒に残し、下書きを持つ間に
-// ほかの PC から同期された項目を古い値で上書きしない。check は、閉じた後に届いた登録・保存の欄ごとのエラーで、開き直したときに出す
+// ほかの PC から同期された項目を古い値で上書きしない。check は、登録・保存で返った欄ごとのエラーで、開き直したときに出す
 export type Draft = { form: GameForm; original: GameForm | null; check?: FormCheck };
 
-let registerDraft: Draft | null = null;
-const editDrafts = new Map<string, Draft>();
+const drafts = new Map<string, Draft>();
 
-// editGameId が空なら登録の下書き
-export function loadDraft(editGameId: string): Draft | null {
-  return editGameId ? (editDrafts.get(editGameId) ?? null) : registerDraft;
+// formPending は、登録・保存の応答を待っているか。待つ間は開き直させない。開き直すと、送ったのと同じ入力が下書きから戻り、
+// 同じゲームをもう一度登録できるうえ、先の応答がその後の下書きを消すため。formFailures は、閉じた後に届いた失敗の文言で、
+// 開いた画面（ホームの帯、詳細）に、次に開き直すまで出す
+export const formPending = $state<Record<string, boolean>>({});
+export const formFailures = $state<Record<string, string>>({});
+
+export function loadDraft(key: string): Draft | null {
+  return drafts.get(key) ?? null;
 }
 
-export function saveDraft(editGameId: string, draft: Draft) {
-  if (editGameId) editDrafts.set(editGameId, draft);
-  else registerDraft = draft;
+export function saveDraft(key: string, draft: Draft) {
+  drafts.set(key, draft);
 }
 
-export function clearDraft(editGameId: string) {
-  if (editGameId) editDrafts.delete(editGameId);
-  else registerDraft = null;
+export function clearDraft(key: string) {
+  drafts.delete(key);
 }

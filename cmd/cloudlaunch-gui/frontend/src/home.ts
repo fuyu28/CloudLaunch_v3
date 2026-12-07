@@ -24,10 +24,6 @@ export type HomeContext = {
   readonly refreshError: string;
   // removedNotice は、詳細で開いていたゲームが一覧から消えてホームに戻したときに、ホームの帯に出す文言
   readonly removedNotice: string;
-  // registerError は、閉じた後に届いた登録の失敗を、ホームの帯に出す文言
-  readonly registerError: string;
-  // registerPending は、登録の応答を待っているか。待つ間は、閉じた登録のモーダルを開き直させない
-  readonly registerPending: boolean;
   openRegister: () => void;
   // openRegisterOnHome は、ホーム以外の画面から登録を開くときに使い、次にホームを開いたときに開かせる。今の画面のボタンから
   // 開くと、閉じたときにフォーカスを戻す先が、外れた画面のボタンになるため。takeRegisterOnHome は、ホームが開いたときに、
@@ -35,13 +31,6 @@ export type HomeContext = {
   openRegisterOnHome: () => void;
   takeRegisterOnHome: () => boolean;
   onEdited: (gameId: string) => void;
-  // savePending と saveErrors は、編集のモーダルを閉じた後も詳細を離れても残るよう、ゲームごとに App が持つ。savePending の間は
-  // 開き直させない。開き直すと、送ったのと同じ入力が下書きから戻り、先の応答がその後の下書きを消すため
-  readonly savePending: Record<string, boolean>;
-  readonly saveErrors: Record<string, string>;
-  onSavePending: (gameId: string, pending: boolean) => void;
-  // onSaveFailed は、空の文言で消す
-  onSaveFailed: (gameId: string, message: string) => void;
   // isChecking は、手動か全ゲームのどちらかの確認の結果を待っているかを返す。バッジに「確認中」を出すのに使う
   isChecking: (gameId: string) => boolean;
   checkAll: () => void;
