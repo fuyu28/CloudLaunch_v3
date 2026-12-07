@@ -216,7 +216,8 @@
       legacy = v.legacy;
       // 押した「登録」が消えてフォーカスが外れるので、次の段階の最初の操作に当てる
       await tick();
-      after?.querySelector<HTMLElement>("input, button")?.focus();
+      // 旧版の履歴を選ぶ部品と「閉じる」は .after の外に並ぶので、モーダルの中身の全体から探す
+      after?.parentElement?.querySelector<HTMLElement>("input, button")?.focus();
     } catch (e) {
       error = String(e);
       failSubmit("登録できませんでした: " + error);
@@ -255,7 +256,7 @@
   {@const c: FieldCheck | undefined = field && touched[field] ? check?.[field] : undefined}
   <!-- 文がなくても 1 行分の場所を取る。検査の応答で文が出入りして、押している間にボタンがずれないため（#201）。
        この行が欄どうしの間隔を兼ねるので、検査のない欄にも置き、欄の間隔を揃える -->
-  <span class="note error">{c?.error ?? ""}</span>
+  {#if field}<span class="note error">{c?.error ?? ""}</span>{:else}<span class="note"></span>{/if}
 {/snippet}
 
 {#if loadError}
@@ -265,81 +266,81 @@
   <p class="hint">読み込み中…</p>
 {:else if !gameId}
   <div class="modal-scroll">
-  {#if !isEdit}
-    <!-- 取り込みがページのままの間は、モーダルを閉じて（下書きは残す）取り込みのページへ移る -->
-    <p class="switch">
-      <button class="ghost" disabled={busy} onclick={onImport}><CloudDownload size={16} />リモートにあるゲームを取り込む</button>
-    </p>
-  {/if}
-  <fieldset disabled={busy}>
-    <label>
-      タイトル
-      <!-- svelte-ignore a11y_autofocus -->
-      <input bind:this={titleInput} bind:value={form.title} autofocus={!isEdit} onblur={() => runCheck("title")} />
-      {@render fieldNote("title")}
-    </label>
-    <label>
-      ブランド（任意）
-      <input bind:value={form.brand} />
-      {@render fieldNote()}
-    </label>
-    {#if isEdit}
-      <div class="field">
-        セーブフォルダ
-        <span class="readonly">{form.saveFolderPath}</span>
-        <span class="hint">セーブフォルダは編集では変えられません</span>
-        {@render fieldNote()}
-      </div>
-    {:else}
+    {#if !isEdit}
+      <!-- 取り込みがページのままの間は、モーダルを閉じて（下書きは残す）取り込みのページへ移る -->
+      <p class="switch">
+        <button class="ghost" disabled={busy} onclick={onImport}><CloudDownload size={16} />リモートにあるゲームを取り込む</button>
+      </p>
+    {/if}
+    <fieldset disabled={busy}>
       <label>
-        セーブフォルダ
-        <span class="path">
-          <input bind:value={form.saveFolderPath} onblur={() => runCheck("saveFolder")} />
-          <button onclick={() => pick("saveFolderPath", "saveFolder", GameService.PickSaveFolder)}>参照…</button>
-        </span>
-        {@render fieldNote("saveFolder")}
+        タイトル
+        <!-- svelte-ignore a11y_autofocus -->
+        <input bind:this={titleInput} bind:value={form.title} autofocus={!isEdit} onblur={() => runCheck("title")} />
+        {@render fieldNote("title")}
       </label>
-    {/if}
-    <label>
-      実行ファイル
-      <span class="path">
-        <input bind:this={exeInput} bind:value={form.exePath} onblur={() => runCheck("exe")} />
-        <button onclick={() => pick("exePath", "exe", GameService.PickExe)}>参照…</button>
-      </span>
-      <span class="hint">
-        ランチャーではなく、ゲーム本体の exe を選んでください。ランチャーを選ぶと、実行中かどうかを見分けられず、遊んでいる間のセーブを同期してしまうことがあります
-      </span>
-      {@render fieldNote("exe")}
-    </label>
-    {#if hasImage}
-      <div class="field">
-        今の画像
-        {#if imageUrl}
-          <img class="current" class:removed={form.removeImage} src={imageUrl} alt="" />
-        {:else}
-          <span class="hint">この PC にはまだ取得していません</span>
-        {/if}
-        <label class="choice">
-          <input type="checkbox" bind:checked={form.removeImage} />
-          画像を外す
-        </label>
+      <label>
+        ブランド（任意）
+        <input bind:value={form.brand} />
         {@render fieldNote()}
-      </div>
-    {/if}
-    <label>
-      {isEdit ? "新しい画像（任意）" : "画像（任意）"}
-      <span class="path">
-        <input bind:value={form.imagePath} onblur={() => runCheck("image")} />
-        <button onclick={() => pick("imagePath", "image", GameService.PickImage)}>参照…</button>
-      </span>
-      <span class="hint">
-        PNG・JPEG・WebP で、10 MiB まで{isEdit ? "。選ぶと今の画像と差し替えます。保存するまで表示しません" : ""}
-      </span>
-      {@render fieldNote("image")}
-    </label>
-  </fieldset>
-  {#if checkError}<p class="error">{checkError}</p>{/if}
-  {#if error}<p class="error">{error}</p>{/if}
+      </label>
+      {#if isEdit}
+        <div class="field">
+          セーブフォルダ
+          <span class="readonly">{form.saveFolderPath}</span>
+          <span class="hint">セーブフォルダは編集では変えられません</span>
+          {@render fieldNote()}
+        </div>
+      {:else}
+        <label>
+          セーブフォルダ
+          <span class="path">
+            <input bind:value={form.saveFolderPath} onblur={() => runCheck("saveFolder")} />
+            <button onclick={() => pick("saveFolderPath", "saveFolder", GameService.PickSaveFolder)}>参照…</button>
+          </span>
+          {@render fieldNote("saveFolder")}
+        </label>
+      {/if}
+      <label>
+        実行ファイル
+        <span class="path">
+          <input bind:this={exeInput} bind:value={form.exePath} onblur={() => runCheck("exe")} />
+          <button onclick={() => pick("exePath", "exe", GameService.PickExe)}>参照…</button>
+        </span>
+        <span class="hint">
+          ランチャーではなく、ゲーム本体の exe を選んでください。ランチャーを選ぶと、実行中かどうかを見分けられず、遊んでいる間のセーブを同期してしまうことがあります
+        </span>
+        {@render fieldNote("exe")}
+      </label>
+      {#if hasImage}
+        <div class="field">
+          今の画像
+          {#if imageUrl}
+            <img class="current" class:removed={form.removeImage} src={imageUrl} alt="" />
+          {:else}
+            <span class="hint">この PC にはまだ取得していません</span>
+          {/if}
+          <label class="choice">
+            <input type="checkbox" bind:checked={form.removeImage} />
+            画像を外す
+          </label>
+          {@render fieldNote()}
+        </div>
+      {/if}
+      <label>
+        {isEdit ? "新しい画像（任意）" : "画像（任意）"}
+        <span class="path">
+          <input bind:value={form.imagePath} onblur={() => runCheck("image")} />
+          <button onclick={() => pick("imagePath", "image", GameService.PickImage)}>参照…</button>
+        </span>
+        <span class="hint">
+          PNG・JPEG・WebP で、10 MiB まで{isEdit ? "。選ぶと今の画像と差し替えます。保存するまで表示しません" : ""}
+        </span>
+        {@render fieldNote("image")}
+      </label>
+    </fieldset>
+    {#if checkError}<p class="error">{checkError}</p>{/if}
+    {#if error}<p class="error">{error}</p>{/if}
   </div>
   <div class="modal-actions">
     <button disabled={busy} onclick={cancel}>やめる</button>
@@ -350,15 +351,17 @@
     {/if}
   </div>
 {:else}
-  <div class="modal-scroll after" bind:this={after}>
+  <!-- 旧版の履歴を選ぶ部品は、候補の一覧（modal-scroll）とボタンの列（modal-actions）をモーダルの中身に直に並べるので、
+       ここで包まない -->
+  <div class="after" bind:this={after}>
     <p class="hint">登録しました</p>
     {#if warning}<p class="error">{warning}</p>{/if}
-    {#if legacy}
-      {#if choosingLegacy}<h3>旧版のプレイ履歴の取り込み</h3>{/if}
-      <!-- 閉じ方によらず、選んでいない分は取り込まない（仕様書 9-K1） -->
-      <LegacyChooser {gameId} {legacy} onSkip={onClose} onLinked={showClose} />
-    {/if}
+    {#if legacy && choosingLegacy}<h3>旧版のプレイ履歴の取り込み</h3>{/if}
   </div>
+  {#if legacy}
+    <!-- 閉じ方によらず、選んでいない分は取り込まない（仕様書 9-K1） -->
+    <LegacyChooser {gameId} {legacy} onSkip={onClose} onLinked={showClose} />
+  {/if}
   {#if !choosingLegacy}
     <div class="modal-actions"><button bind:this={closeButton} onclick={onClose}>閉じる</button></div>
   {/if}
@@ -368,7 +371,7 @@
   .switch {
     margin: 0;
   }
-  /* 枠のないボタンの文字とアイコンの左端を、欄の左端に揃える */
+  /* 枠のないボタンの文字とアイコンの左端を、欄の左端に揃える。theme.css のボタンの横の余白（--space-3）と同じだけ戻す */
   .switch button {
     margin-left: calc(-1 * var(--space-3));
   }
@@ -421,6 +424,7 @@
   }
   .after {
     display: grid;
+    flex: none;
     gap: var(--space-3);
   }
   .after p,

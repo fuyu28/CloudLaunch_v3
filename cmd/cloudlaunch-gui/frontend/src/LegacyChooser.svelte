@@ -50,7 +50,9 @@
   {:else}
     <p>旧版のプレイ履歴に、タイトルが一致するゲームがないか、複数あります。取り込むゲームを選ぶか、取り込まずに済ませてください。</p>
   {/if}
-  <ul class="legacy">
+  <!-- modal-scroll と modal-actions は、登録のモーダルに置いたときに、候補の一覧だけをスクロールさせてボタンを下に固定する。
+       取り込みのページに置いたときは、モーダルの外なので効かない -->
+  <ul class="legacy modal-scroll">
     {#each options as g (g.id)}
       <li>
         <label class="choice">
@@ -64,13 +66,15 @@
       </li>
     {/each}
   </ul>
-  <div class="actions">
+{/if}
+{#if linkResult?.status}<p class="status">{linkResult.status}</p>{/if}
+{#if linkResult?.error}<p class="error">{linkResult.error}</p>{/if}
+{#if choosing}
+  <div class="actions modal-actions">
     <button disabled={busy} onclick={onSkip}>取り込まない</button>
     <button class="primary" disabled={busy || !selected} onclick={link}>取り込む</button>
   </div>
 {/if}
-{#if linkResult?.status}<p class="status">{linkResult.status}</p>{/if}
-{#if linkResult?.error}<p class="error">{linkResult.error}</p>{/if}
 
 <style>
   .legacy {

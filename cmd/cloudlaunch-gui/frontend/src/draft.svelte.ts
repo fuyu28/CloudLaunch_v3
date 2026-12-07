@@ -1,5 +1,6 @@
 // 登録・編集のモーダルを閉じても残すもの（下書き、応答の待ち、閉じた後に届いた失敗）。アプリを開いている間だけ持ち、保存しない
-// （docs/adr/2026-12-07_01-44_gui-look-and-screens.md「モーダルを閉じたときの入力」「処理を待っている間に閉じたとき」）。
+// （docs/adr/2026-12-07_01-44_gui-look-and-screens.md「モーダルを閉じたときの入力」「応答を待つ間に開き直すとき」
+// 「閉じた後に届いた失敗の出し方」）。
 // どれも、編集はゲームの ID、登録は空の文字列を鍵にする。モーダルを外しても、開いた画面を離れても残るよう、部品の外に置く
 import type { FormCheck, GameForm } from "../bindings/github.com/fuyu28/CloudLaunch_v3/cmd/cloudlaunch-gui";
 
