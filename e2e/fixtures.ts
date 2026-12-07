@@ -299,14 +299,19 @@ export class Games {
     if (!existsSync(file)) return;
     const db = new DatabaseSync(file, { readOnly: true });
     try {
-      // リモートで削除済みのゲームは、game delete --remote が拒むので外す
       const rows = db
-        .prepare("SELECT g.id, g.title FROM games g JOIN game_locals l ON l.game_id = g.id WHERE l.remote_deleted_at IS NULL")
-        .all() as { id: string; title: string }[];
+        .prepare("SELECT g.id, g.title, l.remote_deleted_at IS NOT NULL AS deleted FROM games g JOIN game_locals l ON l.game_id = g.id")
+        .all() as { id: string; title: string; deleted: number }[];
       for (const row of rows) {
-        const entry = this.games.find((g) => g.game.id === row.id);
-        if (!entry) this.games.push({ game: { id: row.id, title: row.title }, owner: pc });
-        else if (entry.owner === pc) entry.game.title = row.title;
+        const i = this.games.findIndex((g) => g.game.id === row.id);
+        // この PC がリモートで削除済みと記録したゲームは、game delete --remote が拒むので、覚えていても外す
+        if (row.deleted) {
+          if (i >= 0 && this.games[i].owner === pc) this.games.splice(i, 1);
+        } else if (i < 0) {
+          this.games.push({ game: { id: row.id, title: row.title }, owner: pc });
+        } else if (this.games[i].owner === pc) {
+          this.games[i].game.title = row.title;
+        }
       }
     } finally {
       db.close();
@@ -376,15 +381,15 @@ export const test = base.extend<Fixtures>({
   games: async ({ pcA, pcB }, use, testInfo) => {
     const games = new Games();
     await use(games);
-    // DB を読めなくても、集められた分と games.add の分は消すよう、エラーは消した後に投げる
+    // 1 つの PC で止められないか DB を読めなくても、ほかの分は消すよう、エラーは消した後に投げる
     const errors: unknown[] = [];
     for (const pc of [pcA, pcB]) {
-      await pc.stopClis();
-      await pc.closeGuis(testInfo);
       try {
+        await pc.stopClis();
+        await pc.closeGuis(testInfo);
         games.collectFromDb(pc);
       } catch (e) {
-        errors.push(new Error(`PC ${pc.name} の DB から登録したゲームを集められませんでした: ${e}`));
+        errors.push(new Error(`PC ${pc.name} の後片付けの準備（止める・DB から集める）に失敗しました: ${e}`));
       }
     }
     await games.removeAll().catch((e) => errors.push(e));

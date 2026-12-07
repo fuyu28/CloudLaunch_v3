@@ -28,7 +28,8 @@ async function waitChecked(page: Page, title: string, count = 1) {
   const cards = page.locator("button.card", { hasText: title });
   await expect(cards).toHaveCount(count);
   for (let i = 0; i < count; i++) {
-    await expect(cards.nth(i).locator(".badge")).toHaveText(/.+/, { timeout: remoteTimeout });
+    // 確かめている間もバッジに「確認中」が出るので、それ以外の判定になるまで待つ
+    await expect(cards.nth(i).locator(".badge")).toHaveText(/^(?!確認中$).+/, { timeout: remoteTimeout });
   }
 }
 
