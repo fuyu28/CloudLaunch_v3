@@ -246,6 +246,17 @@ func TestDeleteGame(t *testing.T) {
 		}
 	})
 
+	t.Run("store/登録の解除は、別の接続の書き込みと重なっても、終わるのを待ってから書く", func(t *testing.T) {
+		s := setup(t, "/save")
+
+		if err := runWhileOtherWrites(t, s, func() error { return s.DeleteGame(context.Background(), testGameID) }); err != nil {
+			t.Fatalf("DeleteGame: %v", err)
+		}
+		if n := count(t, s, `SELECT count(*) FROM games WHERE id = ?`); n != 0 {
+			t.Errorf("games の行 = %d, want 0", n)
+		}
+	})
+
 	t.Run("store/登録していないゲームの登録の解除は sql.ErrNoRows を返す", func(t *testing.T) {
 		s, _ := openTemp(t)
 
@@ -338,6 +349,21 @@ func TestReuploadGame(t *testing.T) {
 		}
 		if diff := cmp.Diff(before, snapshot(t, s)); diff != "" {
 			t.Errorf("DB (-before +after):\n%s", diff)
+		}
+	})
+
+	t.Run("store/上げ直しは、別の接続の書き込みと重なっても、終わるのを待ってから書く", func(t *testing.T) {
+		s := setup(t, true)
+
+		if err := runWhileOtherWrites(t, s, func() error { return s.ReuploadGame(context.Background(), testGameID, newGame) }); err != nil {
+			t.Fatalf("ReuploadGame: %v", err)
+		}
+		ids, err := s.GameIDs(context.Background())
+		if err != nil {
+			t.Fatalf("GameIDs: %v", err)
+		}
+		if diff := cmp.Diff([]string{newGameID}, ids); diff != "" {
+			t.Errorf("games (-want +got):\n%s", diff)
 		}
 	})
 

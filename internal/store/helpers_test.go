@@ -20,6 +20,33 @@ func openTemp(t *testing.T) (*Store, string) {
 	return s, path
 }
 
+// runWhileOtherWrites は、s の別の接続が書き込みのロックを握っている間に op を始め、op がトランザクションの中で読み始めた後に
+// 別の接続をコミットして、op の結果を返す。WAL で、読んだ後に別の接続がコミットしたときの書き込みへの格上げを起こすため。
+func runWhileOtherWrites(t *testing.T, s *Store, op func() error) error {
+	t.Helper()
+	ctx := context.Background()
+	conn, err := s.db.Conn(ctx)
+	if err != nil {
+		t.Fatalf("conn: %v", err)
+	}
+	defer func() { _ = conn.Close() }()
+	if _, err := conn.ExecContext(ctx, `BEGIN IMMEDIATE`); err != nil {
+		t.Fatalf("begin: %v", err)
+	}
+	if _, err := conn.ExecContext(ctx, `INSERT INTO settings (key, value) VALUES ('other-writer', 'x')`); err != nil {
+		t.Fatalf("insert settings: %v", err)
+	}
+
+	done := make(chan error, 1)
+	go func() { done <- op() }()
+	// op が読み始めるまで待つ。busy_timeout（5 秒）より十分に短くし、ロックを待つ op が時間切れで落ちないようにする
+	time.Sleep(300 * time.Millisecond)
+	if _, err := conn.ExecContext(ctx, `COMMIT`); err != nil {
+		t.Fatalf("commit: %v", err)
+	}
+	return <-done
+}
+
 func createTestGame(t *testing.T, s *Store) {
 	t.Helper()
 	if err := s.CreateGame(context.Background(), NewGame{

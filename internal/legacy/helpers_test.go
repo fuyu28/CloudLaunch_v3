@@ -12,12 +12,20 @@ import (
 
 func openStore(t *testing.T) *store.Store {
 	t.Helper()
-	s, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "cloudlaunch.db"))
+	s, _ := openStoreAt(t)
+	return s
+}
+
+// openStoreAt は、開いた DB のファイルのパスも返す。store の公開 API にない操作（失敗を仕込むトリガーなど）を、別の接続で行うため
+func openStoreAt(t *testing.T) (*store.Store, string) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "cloudlaunch.db")
+	s, err := store.Open(context.Background(), path)
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
 	}
 	t.Cleanup(func() { _ = s.Close() })
-	return s
+	return s, path
 }
 
 func createGame(t *testing.T, s *store.Store, id, title string) {

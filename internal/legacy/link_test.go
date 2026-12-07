@@ -2,6 +2,7 @@ package legacy_test
 
 import (
 	"context"
+	"database/sql"
 	"strings"
 	"testing"
 	"time"
@@ -275,16 +276,24 @@ func TestLink(t *testing.T) {
 	})
 
 	t.Run("9-K3 途中で失敗したら DB は取り込む前のまま", func(t *testing.T) {
-		s := openStore(t)
-		createGame(t, s, otherGameID, "別のゲーム")
+		s, path := openStoreAt(t)
+		createGame(t, s, v3GameID, "ゲーム")
 		mustImport(t, s, validExport)
-		// 旧ゲーム A の旧履歴と同じ ID を、通常のプレイ履歴に先に入れておく。登録していない gameId に取り込もうとすると、
-		// 通常のプレイ履歴への追加は全件が衝突して外部キーに当たらずに済み、旧履歴からの削除まで進んでから、最後の登録の
-		// 確かめで失敗する
-		createSession(t, s, metasync.Session{ID: sessionA, GameID: otherGameID, PlayedAt: utc(1, 0), DurationSec: 1})
+		// 通常のプレイ履歴への追加の後の、旧履歴からの削除で失敗させる
+		db, err := sql.Open("sqlite", path)
+		if err != nil {
+			t.Fatalf("open db: %v", err)
+		}
+		defer func() { _ = db.Close() }()
+		if _, err := db.Exec(`CREATE TRIGGER fail_delete_legacy BEFORE DELETE ON legacy_sessions BEGIN SELECT RAISE(ABORT, 'injected'); END`); err != nil {
+			t.Fatalf("create trigger: %v", err)
+		}
 
-		if _, err := legacy.Link(ctx, s, legacyGameA, unknownGameID); err == nil {
+		if _, err := legacy.Link(ctx, s, legacyGameA, v3GameID); err == nil {
 			t.Fatal("Link がエラーを返さなかった")
+		}
+		if got := sessionsOf(t, s, v3GameID); len(got) != 0 {
+			t.Errorf("Sessions = %+v, want 空", got)
 		}
 		if diff := cmp.Diff(validSessions, legacySessions(t, s)); diff != "" {
 			t.Errorf("LegacySessions (-want +got):\n%s", diff)
@@ -296,9 +305,7 @@ func TestLink(t *testing.T) {
 			name         string
 			legacyGameID string
 		}{
-			// 通常のプレイ履歴への追加が外部キーに当たる
 			{name: "旧履歴がある旧ゲーム", legacyGameID: legacyGameA},
-			// 何も書かずに、最後の登録の確かめで止まる
 			{name: "旧履歴がない旧ゲーム", legacyGameID: legacyGameC},
 		}
 		for _, tt := range tests {
