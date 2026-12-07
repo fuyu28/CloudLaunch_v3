@@ -255,9 +255,6 @@
     </section>
   {:else if stage === "input"}
     <section>
-      <p class="hint">
-        実行ファイルは、ランチャーではなく、ゲーム本体の exe を選んでください。ランチャーを選ぶと、実行中かどうかを見分けられず、遊んでいる間のセーブを同期してしまうことがあります
-      </p>
       <fieldset disabled={busy}>
         {#each chosen as g (g.id)}
           <div class="row">
