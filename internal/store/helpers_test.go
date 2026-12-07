@@ -29,7 +29,11 @@ func runWhileOtherWrites(t *testing.T, s *Store, op func() error) error {
 	if err != nil {
 		t.Fatalf("conn: %v", err)
 	}
-	defer func() { _ = conn.Close() }()
+	// 途中で止まっても、ロックを握ったままの接続をプールに戻さない。COMMIT の後の ROLLBACK はエラーになるだけで害はない
+	defer func() {
+		_, _ = conn.ExecContext(ctx, `ROLLBACK`)
+		_ = conn.Close()
+	}()
 	if _, err := conn.ExecContext(ctx, `BEGIN IMMEDIATE`); err != nil {
 		t.Fatalf("begin: %v", err)
 	}
@@ -37,12 +41,23 @@ func runWhileOtherWrites(t *testing.T, s *Store, op func() error) error {
 		t.Fatalf("insert settings: %v", err)
 	}
 
+	started := make(chan struct{})
 	done := make(chan error, 1)
-	go func() { done <- op() }()
+	go func() {
+		close(started)
+		done <- op()
+	}()
+	<-started
 	// op が読み始めるまで待つ。busy_timeout（5 秒）より十分に短くし、ロックを待つ op が時間切れで落ちないようにする
 	time.Sleep(300 * time.Millisecond)
+	select {
+	case err := <-done:
+		t.Fatalf("op が別の接続のコミットを待たずに終わった: %v", err)
+	default:
+	}
 	if _, err := conn.ExecContext(ctx, `COMMIT`); err != nil {
-		t.Fatalf("commit: %v", err)
+		_, _ = conn.ExecContext(ctx, `ROLLBACK`)
+		t.Fatalf("commit: %v（op: %v）", err, <-done)
 	}
 	return <-done
 }

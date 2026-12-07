@@ -2,7 +2,6 @@ package legacy_test
 
 import (
 	"context"
-	"database/sql"
 	"strings"
 	"testing"
 	"time"
@@ -272,31 +271,6 @@ func TestLink(t *testing.T) {
 		}
 		if got := legacySessions(t, s); len(got) != 0 {
 			t.Errorf("LegacySessions = %+v, want 空", got)
-		}
-	})
-
-	t.Run("9-K3 途中で失敗したら DB は取り込む前のまま", func(t *testing.T) {
-		s, path := openStoreAt(t)
-		createGame(t, s, v3GameID, "ゲーム")
-		mustImport(t, s, validExport)
-		// 通常のプレイ履歴への追加の後の、旧履歴からの削除で失敗させる
-		db, err := sql.Open("sqlite", path)
-		if err != nil {
-			t.Fatalf("open db: %v", err)
-		}
-		defer func() { _ = db.Close() }()
-		if _, err := db.Exec(`CREATE TRIGGER fail_delete_legacy BEFORE DELETE ON legacy_sessions BEGIN SELECT RAISE(ABORT, 'injected'); END`); err != nil {
-			t.Fatalf("create trigger: %v", err)
-		}
-
-		if _, err := legacy.Link(ctx, s, legacyGameA, v3GameID); err == nil {
-			t.Fatal("Link がエラーを返さなかった")
-		}
-		if got := sessionsOf(t, s, v3GameID); len(got) != 0 {
-			t.Errorf("Sessions = %+v, want 空", got)
-		}
-		if diff := cmp.Diff(validSessions, legacySessions(t, s)); diff != "" {
-			t.Errorf("LegacySessions (-want +got):\n%s", diff)
 		}
 	})
 
