@@ -80,8 +80,6 @@ func (s *Store) ImportSessions(ctx context.Context, gameID string, sessions []me
 
 	var res metasync.ImportResult
 	for i, sess := range sessions {
-		// 先に SELECT で確かめてから INSERT すると、読んだ後に別の接続が書いたとき、WAL では書き込みへの格上げが
-		// busy_timeout を待たずに失敗する。最初に書き込みを行い、入らなかったときだけ持ち主を読む
 		r, err := insert.ExecContext(ctx, sess.ID, gameID, playedAt[i], sess.DurationSec)
 		if err != nil {
 			return metasync.ImportResult{}, fmt.Errorf("insert play_sessions: %w", err)
