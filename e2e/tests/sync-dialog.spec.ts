@@ -1,4 +1,4 @@
-import { writeFile } from "node:fs/promises";
+import { rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { expect, openGame, remoteTimeout, test } from "../fixtures";
 
@@ -42,6 +42,112 @@ test("確認ダイアログ/最小の大きさの窓でも、「やめる」が�
   const dialog = a.getByRole("dialog");
   await expect(dialog.getByRole("button", { name: "この PC" })).toBeEnabled({ timeout: remoteTimeout });
   await expect(dialog.getByRole("button", { name: "やめる" })).toBeInViewport({ ratio: 1 });
+});
+
+test("確認ダイアログ/カードを選ぶと、確かめの段階に変わるファイルの一覧が、削除・変更・追加の順に出る", async ({ pcA, games }) => {
+  const game = await games.add(pcA, {
+    title: "E2E 変わるファイルの一覧",
+    saves: { "b-deleted.sav": "消す", "c-modified.sav": "変える前", "d-kept.sav": "変えない" },
+  });
+  await pcA.cli("push", "--game", game.id);
+  const saveDir = games.saveDir(pcA, game);
+  // 並びが名前の順と違うことで、変わり方の順にまとめていることを確かめる
+  await rm(path.join(saveDir, "b-deleted.sav"));
+  await writeFile(path.join(saveDir, "c-modified.sav"), "変えた後");
+  await writeFile(path.join(saveDir, "a-added.sav"), "足した");
+
+  const a = await pcA.launch();
+  await openGame(a, game.title);
+  await a.getByRole("button", { name: "同期…" }).click();
+  const dialog = a.getByRole("dialog");
+  await dialog.getByRole("button", { name: "この PC" }).click({ timeout: remoteTimeout });
+
+  await expect(dialog).toContainText(
+    "この PC のセーブをリモートへアップロードします。リモートのセーブは置き換わります。よろしいですか？",
+  );
+  await expect(dialog.getByRole("list", { name: "変わるファイル" }).getByRole("listitem")).toHaveText([
+    "削除b-deleted.sav",
+    "変更c-modified.sav",
+    "追加a-added.sav",
+  ]);
+  // おすすめの側を選んだので、承認にフォーカスが当たる
+  await expect(dialog.getByRole("button", { name: "アップロード", exact: true })).toBeFocused();
+});
+
+test("確認ダイアログ/確かめの段階の「戻る」で、カードを選ぶ段階に戻る", async ({ pcA, games }) => {
+  const game = await games.add(pcA, { title: "E2E 確かめの段階から戻る", saves: { "slot1.sav": "セーブ" } });
+  await pcA.cli("push", "--game", game.id);
+  await writeFile(path.join(games.saveDir(pcA, game), "slot1.sav"), "上げた後に遊んだセーブ");
+
+  const a = await pcA.launch();
+  await openGame(a, game.title);
+  await a.getByRole("button", { name: "同期…" }).click();
+  const dialog = a.getByRole("dialog");
+  await dialog.getByRole("button", { name: "リモート" }).click({ timeout: remoteTimeout });
+  await expect(dialog).toContainText(
+    "リモートのセーブをダウンロードします。この PC のセーブは置き換わります。よろしいですか？",
+  );
+  // 上書きの側を選んだので、Enter の押し直しで始まらないよう、戻るにフォーカスが当たる
+  const back = dialog.getByRole("button", { name: "戻る" });
+  await expect(back).toBeFocused();
+
+  await back.click();
+  await expect(dialog.getByRole("button", { name: "この PC" })).toBeVisible();
+  // 戻ったら、選んでいたカードにフォーカスを戻す
+  await expect(dialog.getByRole("button", { name: "リモート" })).toBeFocused();
+});
+
+test("確認ダイアログ/カードの操作は「アップロード」「ダウンロード」で、上書きの側に ⚠「上書き」が付く", async ({ pcA, games }) => {
+  const game = await games.add(pcA, { title: "E2E カードの操作の名前", saves: { "slot1.sav": "セーブ" } });
+  await pcA.cli("push", "--game", game.id);
+  await writeFile(path.join(games.saveDir(pcA, game), "slot1.sav"), "上げた後に遊んだセーブ");
+
+  const a = await pcA.launch();
+  await openGame(a, game.title);
+  await a.getByRole("button", { name: "同期…" }).click();
+  const dialog = a.getByRole("dialog");
+  const local = dialog.getByRole("button", { name: "この PC" });
+  const remote = dialog.getByRole("button", { name: "リモート" });
+  await expect(local.locator(".action")).toHaveText("アップロード", { timeout: remoteTimeout });
+  await expect(remote.locator(".action")).toHaveText("ダウンロード");
+  await expect(local.locator(".tag")).toHaveText("おすすめ");
+  await expect(remote.locator(".tag")).toHaveText("上書き");
+  await expect(remote.locator(".tag svg")).toBeVisible();
+  await expect(local.locator(".tag svg")).toHaveCount(0);
+});
+
+test("確認ダイアログ/確かめの段階で閉じて「同期…」で開き直すと、カードの段階から開く", async ({ pcA, games }) => {
+  const game = await games.add(pcA, { title: "E2E 確かめの段階で閉じる", saves: { "slot1.sav": "セーブ" } });
+  const a = await pcA.launch();
+  await openGame(a, game.title);
+  const sync = a.getByRole("button", { name: "同期…" });
+  await sync.click();
+  const dialog = a.getByRole("dialog");
+  await dialog.getByRole("button", { name: "この PC" }).click({ timeout: remoteTimeout });
+  await expect(dialog.getByRole("button", { name: "アップロード", exact: true })).toBeVisible();
+
+  await a.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await sync.click();
+  await expect(dialog.getByRole("button", { name: "この PC" })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "アップロード", exact: true })).toBeHidden();
+});
+
+test("確認ダイアログ/最小の大きさの窓でも、確かめの段階の一覧が長いときに、ボタンがスクロールせずに見える", async ({
+  pcA,
+  games,
+}) => {
+  const saves = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`slot${String(i).padStart(2, "0")}.sav`, "セーブ"]));
+  const game = await games.add(pcA, { title: "E2E 長い一覧", saves });
+  const a = await pcA.launch();
+  await a.setViewportSize({ width: 707, height: 484 });
+  await openGame(a, game.title);
+  await a.getByRole("button", { name: "同期…" }).click();
+  const dialog = a.getByRole("dialog");
+  await dialog.getByRole("button", { name: "この PC" }).click({ timeout: remoteTimeout });
+  await expect(dialog.getByRole("listitem")).toHaveCount(40);
+  await expect(dialog.getByRole("button", { name: "戻る" })).toBeInViewport({ ratio: 1 });
+  await expect(dialog.getByRole("button", { name: "アップロード", exact: true })).toBeInViewport({ ratio: 1 });
 });
 
 test("確認ダイアログ/選べない側のカードは押せず、理由が出る", async ({ pcA, games }) => {

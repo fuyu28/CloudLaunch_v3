@@ -27,7 +27,9 @@ test("ホーム/転送中のカードは、バッジの位置に進み具合を�
   const a = await pcA.launch();
   await openGame(a, game.title);
   await a.getByRole("button", { name: "同期…" }).click();
-  await a.getByRole("dialog").getByRole("button", { name: "この PC" }).click({ timeout: remoteTimeout });
+  const dialog = a.getByRole("dialog");
+  await dialog.getByRole("button", { name: "この PC" }).click({ timeout: remoteTimeout });
+  await dialog.getByRole("button", { name: "アップロード", exact: true }).click();
   await a.getByRole("button", { name: "戻る" }).click();
 
   const card = a.locator("button.card", { hasText: game.title });
