@@ -6,6 +6,7 @@
   import {
     BackupService,
     HomeService,
+    LaunchService,
     SyncService,
   } from "../bindings/github.com/fuyu28/CloudLaunch_v3/cmd/cloudlaunch-gui";
   import {
@@ -13,14 +14,17 @@
     type BackupView,
     type DialogView,
     type HomeView,
+    type LaunchView,
+    type PlayingGame,
     type TransferDirection,
   } from "../bindings/github.com/fuyu28/CloudLaunch_v3/cmd/cloudlaunch-gui";
-  import { SyncChecked, SyncProgress } from "../bindings/events";
+  import { LaunchPlaying, SyncChecked, SyncProgress } from "../bindings/events";
   import { setHome, type CardState, type Transfer } from "./home";
   import { closeTopModal } from "./modal";
   import CloudDownload from "@lucide/svelte/icons/cloud-download";
+  import Gamepad2 from "@lucide/svelte/icons/gamepad-2";
   import Plus from "@lucide/svelte/icons/plus";
-  import { backUnlessGuarded, leaveToHome } from "./nav";
+  import { backUnlessGuarded, gamePath, go, leaveToHome } from "./nav";
   import { formFailures, formPending, importStatus, registerKey } from "./draft.svelte";
   import Modal from "./Modal.svelte";
   import Home from "./Home.svelte";
@@ -60,6 +64,7 @@
   function onEdited(gameId: string) {
     // 直した実行ファイルのエラーを、確認し直すまで出し続けない
     if (cards[gameId]?.exeNotFound) delete cards[gameId];
+    if (launchErrors[gameId]?.exeNotFound) delete launchErrors[gameId];
     // 持っているダイアログの見出しは古いタイトルなので、次の「同期…」で確かめ直す
     delete dialogs[gameId];
     // 詳細は一覧にゲームがあれば読み直さないので、変えたタイトル・ブランド・画像をここで読む
@@ -395,6 +400,55 @@
     };
   }
 
+  let playing = $state<PlayingGame[]>([]);
+  let launching = $state<Record<string, boolean>>({});
+  let launchErrors = $state<Record<string, LaunchView>>({});
+  // playingEvents は、届いたプレイ中のイベントの数。読み込みの応答より後に届いたイベントを、古い応答で戻さないために使う。
+  // 表示に使わないので $state にしない
+  let playingEvents = 0;
+
+  Events.On(LaunchPlaying, (ev) => {
+    playingEvents++;
+    playing = ev.data.games;
+  });
+
+  // 画面を読み込み直したときも、Go が持つプレイ中のゲームを出す
+  {
+    const seen = playingEvents;
+    LaunchService.Playing()
+      .then((games) => {
+        if (playingEvents === seen) playing = games;
+      })
+      .catch(() => {});
+  }
+
+  function isPlaying(gameId: string): boolean {
+    return playing.some((g) => g.gameId === gameId);
+  }
+
+  // launch は、起動できたかだけを受け取り、プレイ中の表示はイベントで変える。ホームのカードから起動して失敗したら、失敗の文と
+  // 「実行ファイルを直す」を出す詳細へ移る。カードには文を出す場所がないため
+  async function launch(gameId: string) {
+    if (launching[gameId] || isPlaying(gameId)) return;
+    launching[gameId] = true;
+    delete launchErrors[gameId];
+    let v: LaunchView;
+    try {
+      v = await LaunchService.Launch(gameId);
+    } catch (e) {
+      v = { error: "起動できませんでした: " + String(e), exeNotFound: false };
+    } finally {
+      launching[gameId] = false;
+    }
+    if (!v.error) {
+      // プレイでセーブが変わるので、起動前の確認の結果から「同期…」を開かせず、確かめ直させる
+      delete dialogs[gameId];
+      return;
+    }
+    launchErrors[gameId] = v;
+    if (detailId !== gameId) go(gamePath(gameId));
+  }
+
   function sync(gameId: string, title: string) {
     const v = dialogs[gameId];
     // 全ゲームの確認の結果を待っている間は、Go がその plan を置き換えるので、手元のダイアログを使わずに確かめ直す
@@ -433,6 +487,15 @@
     get removedNotice() {
       return removedNotice;
     },
+    get playing() {
+      return playing;
+    },
+    get launching() {
+      return launching;
+    },
+    get launchErrors() {
+      return launchErrors;
+    },
     openRegister,
     onEdited,
     isChecking: (gameId) => !!checking[gameId] || !!pending[gameId],
@@ -440,6 +503,8 @@
     check,
     openBackups,
     sync,
+    isPlaying,
+    launch,
   });
 </script>
 
@@ -447,10 +512,16 @@
 
 <Router {routes} {onRouteLoading} />
 
-{#if Object.keys(transfers).length > 0}
+{#if playing.length > 0 || Object.keys(transfers).length > 0}
   <!-- 帯は画面の下に固定するので、帯の高さだけ場所を取り、どのページの最後の行も帯の上までスクロールできるようにする -->
   <div style:height={`${transfersHeight}px`}></div>
   <footer class="transfers" bind:offsetHeight={transfersHeight}>
+    {#each playing as g (g.gameId)}
+      <div class="transfer">
+        <span class="title">{g.title}</span>
+        <span class="progress"><Gamepad2 size={16} />プレイ中</span>
+      </div>
+    {/each}
     {#each Object.entries(transfers) as [gameId, t] (gameId)}
       <div class="transfer">
         <span class="title">{t.title}</span>
@@ -526,7 +597,10 @@
     overflow-wrap: anywhere;
   }
   .progress {
+    display: inline-flex;
     flex: 1;
+    align-items: center;
+    gap: var(--space-1);
     min-width: 120px;
     color: var(--color-muted);
   }

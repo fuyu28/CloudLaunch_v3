@@ -30,6 +30,7 @@ type GameService struct {
 	store  *store.Store
 	meta   *metasync.Core
 	logger *slog.Logger
+	sync   *SyncService
 	// pick は、Wails のアプリを作った後に入れる。サービスはアプリより先に作るため
 	pick func(opts *application.OpenFileDialogOptions) (string, error)
 }
@@ -174,8 +175,15 @@ func (g *GameService) SaveEdit(ctx context.Context, gameID string, original, for
 		edit.Brand = &f.Brand
 	}
 	if f.ExePath != o.ExePath {
-		if err := g.store.SetExePath(ctx, gameID, f.ExePath); err != nil {
+		// プレイ中に変えると、終了の待機は起動したときの exe を調べ続け、仕様書 8-P3 の「ローカル設定の実行ファイル」とずれる。
+		// 待機が新しいパスを読み直すと、別の exe に変えた時点で、動いているゲームを終了と取り違える
+		set, err := g.sync.unlessPlaying(gameID, func() error { return g.store.SetExePath(ctx, gameID, f.ExePath) })
+		if err != nil {
 			return g.saveFailed(gameID, err)
+		}
+		if !set {
+			check.Exe.Error = "プレイ中は実行ファイルを変えられません。ゲームを終了してから保存してください"
+			return SaveGameView{Check: check}
 		}
 	}
 	if edit != (store.GameEdit{}) {

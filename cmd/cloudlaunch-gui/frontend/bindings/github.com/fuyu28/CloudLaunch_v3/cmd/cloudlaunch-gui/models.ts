@@ -742,6 +742,34 @@ export class ImportView {
     }
 }
 
+/**
+ * LaunchView の ExeNotFound は、実行ファイルが見つからずに起動しなかったことを表し、詳細から編集の画面へ移らせる。
+ */
+export class LaunchView {
+    "error": string;
+    "exeNotFound": boolean;
+
+    /** Creates a new LaunchView instance. */
+    constructor($$source: Partial<LaunchView> = {}) {
+        if (!("error" in $$source)) {
+            this["error"] = "";
+        }
+        if (!("exeNotFound" in $$source)) {
+            this["exeNotFound"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new LaunchView instance from a string or object.
+     */
+    static createFrom($$source: any = {}): LaunchView {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new LaunchView($$parsedSource as Partial<LaunchView>);
+    }
+}
+
 export class LegacyGameView {
     "id": string;
     "title": string;
@@ -840,6 +868,62 @@ export class LinkView {
     }
 }
 
+/**
+ * PlayingEvent は、プレイ中のゲームの一覧が変わるたびに、一覧全体を送る。
+ */
+export class PlayingEvent {
+    "games": PlayingGame[];
+
+    /** Creates a new PlayingEvent instance. */
+    constructor($$source: Partial<PlayingEvent> = {}) {
+        if (!("games" in $$source)) {
+            this["games"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new PlayingEvent instance from a string or object.
+     */
+    static createFrom($$source: any = {}): PlayingEvent {
+        const $$createField0_0 = $$createType22;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("games" in $$parsedSource) {
+            $$parsedSource["games"] = $$createField0_0($$parsedSource["games"]);
+        }
+        return new PlayingEvent($$parsedSource as Partial<PlayingEvent>);
+    }
+}
+
+/**
+ * PlayingGame は、画面の下の帯の 1 行。起動した順に並べる。
+ */
+export class PlayingGame {
+    "gameId": string;
+    "title": string;
+
+    /** Creates a new PlayingGame instance. */
+    constructor($$source: Partial<PlayingGame> = {}) {
+        if (!("gameId" in $$source)) {
+            this["gameId"] = "";
+        }
+        if (!("title" in $$source)) {
+            this["title"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new PlayingGame instance from a string or object.
+     */
+    static createFrom($$source: any = {}): PlayingGame {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new PlayingGame($$parsedSource as Partial<PlayingGame>);
+    }
+}
+
 export class ProgressEvent {
     "gameId": string;
     "progress": syncore$0.Progress;
@@ -868,7 +952,7 @@ export class ProgressEvent {
      * Creates a new ProgressEvent instance from a string or object.
      */
     static createFrom($$source: any = {}): ProgressEvent {
-        const $$createField1_0 = $$createType21;
+        const $$createField1_0 = $$createType23;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("progress" in $$parsedSource) {
             $$parsedSource["progress"] = $$createField1_0($$parsedSource["progress"]);
@@ -920,7 +1004,7 @@ export class RegisterView {
      * Creates a new RegisterView instance from a string or object.
      */
     static createFrom($$source: any = {}): RegisterView {
-        const $$createField0_0 = $$createType22;
+        const $$createField0_0 = $$createType24;
         const $$createField3_0 = $$createType13;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("check" in $$parsedSource) {
@@ -1048,7 +1132,7 @@ export class RemoteGamesView {
      * Creates a new RemoteGamesView instance from a string or object.
      */
     static createFrom($$source: any = {}): RemoteGamesView {
-        const $$createField2_0 = $$createType24;
+        const $$createField2_0 = $$createType26;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("games" in $$parsedSource) {
             $$parsedSource["games"] = $$createField2_0($$parsedSource["games"]);
@@ -1084,7 +1168,7 @@ export class SaveGameView {
      * Creates a new SaveGameView instance from a string or object.
      */
     static createFrom($$source: any = {}): SaveGameView {
-        const $$createField0_0 = $$createType22;
+        const $$createField0_0 = $$createType24;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("check" in $$parsedSource) {
             $$parsedSource["check"] = $$createField0_0($$parsedSource["check"]);
@@ -1250,8 +1334,8 @@ export class SideView {
      * Creates a new SideView instance from a string or object.
      */
     static createFrom($$source: any = {}): SideView {
-        const $$createField4_0 = $$createType26;
-        const $$createField8_0 = $$createType28;
+        const $$createField4_0 = $$createType28;
+        const $$createField8_0 = $$createType30;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("rows" in $$parsedSource) {
             $$parsedSource["rows"] = $$createField4_0($$parsedSource["rows"]);
@@ -1336,11 +1420,13 @@ const $$createType17 = $Create.Array($$createType16);
 const $$createType18 = LegacyGameView.createFrom;
 const $$createType19 = $Create.Nullable($$createType18);
 const $$createType20 = $Create.Array($$createType18);
-const $$createType21 = syncore$0.Progress.createFrom;
-const $$createType22 = FormCheck.createFrom;
-const $$createType23 = RemoteGameView.createFrom;
-const $$createType24 = $Create.Array($$createType23);
-const $$createType25 = FieldRow.createFrom;
+const $$createType21 = PlayingGame.createFrom;
+const $$createType22 = $Create.Array($$createType21);
+const $$createType23 = syncore$0.Progress.createFrom;
+const $$createType24 = FormCheck.createFrom;
+const $$createType25 = RemoteGameView.createFrom;
 const $$createType26 = $Create.Array($$createType25);
-const $$createType27 = ConfirmView.createFrom;
-const $$createType28 = $Create.Nullable($$createType27);
+const $$createType27 = FieldRow.createFrom;
+const $$createType28 = $Create.Array($$createType27);
+const $$createType29 = ConfirmView.createFrom;
+const $$createType30 = $Create.Nullable($$createType29);
