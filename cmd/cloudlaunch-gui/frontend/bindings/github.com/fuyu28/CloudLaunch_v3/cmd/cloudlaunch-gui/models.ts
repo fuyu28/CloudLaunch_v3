@@ -1178,11 +1178,13 @@ export class SaveGameView {
 }
 
 /**
- * SaveView は、保存の結果。どちらか一方だけが入る。
+ * SaveView は、保存の結果。Status と Error はどちらか一方だけが入る。Warning は、保存はできたが手を打つ必要のあることで、
+ * Status と一緒に入る。Error に入れると、設定画面が保存に失敗したと扱い、読み直しと保存の通知をしないため分ける。
  */
 export class SaveView {
     "status": string;
     "error": string;
+    "warning": string;
 
     /** Creates a new SaveView instance. */
     constructor($$source: Partial<SaveView> = {}) {
@@ -1191,6 +1193,9 @@ export class SaveView {
         }
         if (!("error" in $$source)) {
             this["error"] = "";
+        }
+        if (!("warning" in $$source)) {
+            this["warning"] = "";
         }
 
         Object.assign(this, $$source);

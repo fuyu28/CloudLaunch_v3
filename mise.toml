@@ -71,10 +71,21 @@ run = "go test -race -count=1 ./internal/objstore/..."
 description = "CLI をビルドして bin/ に置く"
 run = "go build -o bin/ ./cmd/cloudlaunch-cli"
 
+# e2e のビルドの CLI は、ゲームの tombstone まで消せる e2e purge を持つので、製品の CLI と取り違えないよう bin/e2e/ に分ける
+[tasks.build-cli-e2e]
+description = "シナリオ（e2e/）用に、e2e purge を持つ CLI をビルドして bin/e2e/ に置く"
+run = "go build -tags e2e -o bin/e2e/ ./cmd/cloudlaunch-cli"
+
 [tasks.check-frontend]
 description = "GUI のフロントの依存を入れ、型検査とビルドをする"
 dir = "cmd/cloudlaunch-gui/frontend"
 run = ["bun install --frozen-lockfile", "bun run check", "bun run build"]
+
+# Windows の Git Bash の date は TZ=Asia/Tokyo を解釈せず UTC を返すので、Windows では PowerShell でタイムゾーンを変換する
+[tasks.show-jst]
+description = "ADR のファイル名（1 行目）と本文・更新履歴（2 行目）に書く、今の JST の日時を出す"
+run = ["TZ=Asia/Tokyo date '+%Y-%m-%d_%H-%M'", "TZ=Asia/Tokyo date '+%Y-%m-%d %H:%M'"]
+run_windows = "pwsh -NoProfile -Command \"$t = [System.TimeZoneInfo]::ConvertTimeBySystemTimeZoneId([DateTime]::UtcNow, 'Tokyo Standard Time'); $t.ToString('yyyy-MM-dd_HH-mm'); $t.ToString('yyyy-MM-dd HH:mm')\""
 
 [tasks.report-spec-ids]
 description = "仕様書の ID のうち、テストのケース名に現れないものを一覧にする"
@@ -115,7 +126,7 @@ run_windows = "go build -ldflags=-H=windowsgui -o bin/e2e/ ./e2e/dummygame"
 # bunx に任せると node がないときに黙って bun で走るので、node を明示する
 [tasks.test-e2e]
 description = "GUI のシナリオ（e2e/）を走らせる。.env の CLOUDLAUNCH_E2E_ENDPOINT・CLOUDLAUNCH_E2E_BUCKET のバケットを使う。引数は playwright test に渡す（例: mise run test-e2e -- tests/startup-check.spec.ts）"
-depends = ["build-gui-e2e", "build-cli", "build-dummygame"]
+depends = ["build-gui-e2e", "build-cli-e2e", "build-dummygame"]
 dir = "e2e"
 run = [
   "bun install --frozen-lockfile",
@@ -123,12 +134,41 @@ run = [
   "node node_modules/@playwright/test/cli.js test",
 ]
 
+# 同時に走っているシナリオのゲームも消すので、test-e2e からは呼ばず、ほかにシナリオが走っていないときに手で走らせる。
+# 処理は e2e/purge.ts に置く。シナリオと接続先の確かめを共有し、cmd と sh の両方の書き方に合わせずに済むため
+[tasks.clean-e2e-bucket]
+description = "e2e のバケット（.env の CLOUDLAUNCH_E2E_*）の games/ を、ゲームの tombstone も含めてすべて消す。ほかにシナリオが走っていないときだけ使う"
+depends = ["build-cli-e2e"]
+dir = "e2e"
+run = "node purge.ts"
+
 # Windows の mise は cmd で実行し、/ で始まる部分をオプションとして読むので、パスを分ける
 [tasks.run-gui]
 description = "GUI をビルドして起動する"
 depends = ["build-gui"]
 run = "bin/cloudlaunch-gui"
 run_windows = "bin\\cloudlaunch-gui.exe"
+
+# Vite の開発サーバーと、production のタグなしでビルドした GUI を並べて動かし、GUI をその開発サーバーにつなぐ。
+# `wails3 dev` は雛形の Taskfile を前提にするので使わない（docs/adr/2026-11-17_01-30_gui-skeleton.md）。
+# GUI は埋め込んだフロントがないと起動の前に止まるので、先に check-frontend でビルドする（依存の導入もそこで済む）。
+# GUI を閉じても開発サーバーは残るので、Ctrl+C で止める
+[tasks.run-gui-dev]
+description = "フロントを保存するとすぐに反映される開発用の GUI を起動する。Go を変えたときは止めて起動し直す"
+depends = ["check-frontend"]
+run = [{ tasks = ["serve-frontend", "run-gui-dev-app"] }]
+
+[tasks.serve-frontend]
+hide = true
+dir = "cmd/cloudlaunch-gui/frontend"
+run = "bun run dev"
+
+# 製品の exe と取り違えないよう bin/dev/ に分ける。ログを見られるよう、Windows でもコンソールのアプリとしてビルドする
+[tasks.run-gui-dev-app]
+hide = true
+env = { FRONTEND_DEVSERVER_URL = "http://127.0.0.1:9245" }
+run = ["go build -o bin/dev/ ./cmd/cloudlaunch-gui", "bin/dev/cloudlaunch-gui"]
+run_windows = ["go build -o bin/dev/ ./cmd/cloudlaunch-gui", "bin\\dev\\cloudlaunch-gui.exe"]
 
 [env]
 _.file = { path = ".env", redact = true }

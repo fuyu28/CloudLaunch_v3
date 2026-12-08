@@ -13,6 +13,8 @@ import (
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
+	"github.com/aws/smithy-go"
+	smithyhttp "github.com/aws/smithy-go/transport/http"
 )
 
 type Config struct {
@@ -50,6 +52,57 @@ func New(cfg Config) (*S3, error) {
 		ResponseChecksumValidation: aws.ResponseChecksumValidationWhenRequired,
 	})
 	return &S3{client: client, bucket: cfg.Bucket}, nil
+}
+
+// Check が返すエラーを包むセンチネル。設定画面で、つながらない理由ごとに案内を変えるために使う。
+var (
+	// ErrAccessDenied は、キーが違うか、キーにバケットを読む権限がないこと（HTTP 401・403）を表す。
+	ErrAccessDenied = errors.New("objstore: access denied")
+	// ErrBucketNotFound は、キーは通ったがバケットがないことを表す。
+	ErrBucketNotFound = errors.New("objstore: bucket not found")
+	// ErrUnreachable は、エンドポイントから HTTP の応答が返らなかったことを表す。
+	ErrUnreachable = errors.New("objstore: endpoint unreachable")
+	// ErrBadRequest は、サーバーが要求の形を受け付けなかったこと（HTTP 400）を表す。R2 は、アクセスキー ID の長さや
+	// Region の誤りをこれで返す。
+	ErrBadRequest = errors.New("objstore: bad request")
+)
+
+// Check は、バケットのキーを 1 件だけ一覧する要求を 1 回送り、つながるかを確かめる。リモートには何も書かない。キーの形は
+// コアが持つので、接頭辞を付けずに一覧する。ctx が終わったときは、センチネルで包まず ctx のエラーを包んで返す。
+func (s *S3) Check(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	_, err := s.client.ListObjectsV2(ctx, &s3.ListObjectsV2Input{Bucket: &s.bucket, MaxKeys: aws.Int32(1)})
+	if err == nil {
+		return nil
+	}
+	// SDK のエラーの連鎖が ctx のエラーを辿れるとは限らないので、呼び出し側が時間切れを見分けられるよう、明示して包む
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return fmt.Errorf("check: %w: %w", ctxErr, err)
+	}
+	return fmt.Errorf("check: %w", classify(err))
+}
+
+// classify は、SDK のエラーを、つながらない理由のセンチネルで包む。どれにも当たらなければ、err をそのまま返す。
+func classify(err error) error {
+	var apiErr smithy.APIError
+	if errors.As(err, &apiErr) && apiErr.ErrorCode() == "NoSuchBucket" {
+		return fmt.Errorf("%w: %w", ErrBucketNotFound, err)
+	}
+	// 応答がないときも SDK は ResponseError で包み、状態コードを 0 にする
+	var respErr *smithyhttp.ResponseError
+	if errors.As(err, &respErr) {
+		switch respErr.HTTPStatusCode() {
+		case 400:
+			return fmt.Errorf("%w: %w", ErrBadRequest, err)
+		case 401, 403:
+			return fmt.Errorf("%w: %w", ErrAccessDenied, err)
+		case 0:
+			return fmt.Errorf("%w: %w", ErrUnreachable, err)
+		}
+	}
+	return err
 }
 
 // Get はキーがなければ fs.ErrNotExist で包んだエラーを返す。

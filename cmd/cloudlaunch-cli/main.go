@@ -88,6 +88,10 @@ func run(ctx context.Context, args []string, stdout io.Writer) error {
 			return configDeviceName(ctx, args[2:], stdout)
 		case "config show":
 			return configShow(ctx, args[2:], stdout)
+		case "e2e purge":
+			if e2eBuild {
+				return e2ePurge(ctx, args[2:], stdout)
+			}
 		}
 	}
 	switch args[0] {

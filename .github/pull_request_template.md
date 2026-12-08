@@ -9,6 +9,8 @@
 
 ## コードレビュー
 
+<!-- 手順は before-pr のスキル（.claude/skills/before-pr/SKILL.md）にある -->
+
 - [ ] コードを変えたときは、dev からの差分に `/code-review high` をかけ、指摘の扱い（直した・未決事項に挙げた・Issue にした・直さない理由）を下に書いた
 - [ ] `internal/` を変えたときは、Codex にもレビューを頼み、指摘の扱いを下に書いた
 

@@ -9,13 +9,10 @@ import { createServer } from "node:net";
 import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { promisify } from "node:util";
+import { cliPath, execFileAsync, remoteFromEnv, type Remote } from "./remote.ts";
 
-const execFileAsync = promisify(execFile);
-const root = path.resolve(import.meta.dirname, "..");
-const cliPath = path.join(root, "bin", "cloudlaunch-cli.exe");
-const guiPath = path.join(root, "bin", "e2e", "cloudlaunch-gui.exe");
-const dummyGamePath = path.join(root, "bin", "e2e", "dummygame.exe");
+const guiPath = path.join(path.dirname(cliPath), "cloudlaunch-gui.exe");
+const dummyGamePath = path.join(path.dirname(cliPath), "dummygame.exe");
 
 // 1x1 の PNG。metasync は画像を読んで寸法を確かめるので、ダミーでも正しい PNG にする
 const dummyPng = Buffer.from(
@@ -30,35 +27,6 @@ export const remoteTimeout = 60_000;
 export const startupTimeout = 30_000;
 // CLI の 1 回の上限。止まった CLI が同期ロックを持ったまま後片付けを邪魔しないよう、打ち切る
 const cliTimeout = 120_000;
-
-type Remote = { endpoint: string; bucket: string };
-
-// remoteFromEnv は、ふだんの置き場所に保存したバケットと同じなら止める。シナリオはふだんの資格情報で動くので、バケットを
-// 取り違えると、権限では止まらずに本番のバケットへダミーのゲームを書き込むため。
-async function remoteFromEnv(): Promise<Remote> {
-  const endpoint = process.env.CLOUDLAUNCH_E2E_ENDPOINT ?? "";
-  const bucket = process.env.CLOUDLAUNCH_E2E_BUCKET ?? "";
-  if (endpoint === "" || bucket === "") {
-    throw new Error(
-      "環境変数 CLOUDLAUNCH_E2E_ENDPOINT と CLOUDLAUNCH_E2E_BUCKET がありません。シナリオはふだんのバケットを使わず、専用のバケットにつなぎます。\n" +
-        "- 変数は mise.toml の [env] が .env から読むので、Playwright を直接ではなく mise run test-e2e で走らせてください\n" +
-        '- mise run test-e2e でも出るときは、mise exec -- node -p "Boolean(process.env.CLOUDLAUNCH_E2E_BUCKET)" で、mise が変数を入れるかを' +
-        "確かめてください（mise env は .env の秘密情報の値も出すので使わない）。mise.toml が trust されていないと読まれないので、" +
-        "mise trust を求める表示が出ていないかも見てください\n" +
-        "- .env に変数がなければ、mise run generate-env で作り直してください。worktree の .env は、worktree を作ったときに元のチェックアウトから" +
-        "コピーしたものなので、元のチェックアウトで作り直しても変わりません。その worktree で mise run generate-env を走らせてください",
-    );
-  }
-  // --data-dir を付けないので、ふだんの置き場所を読む。接続情報が未設定でも config show は通り、バケットは「-」になる
-  const { stdout } = await execFileAsync(cliPath, ["config", "show"]);
-  const usual = /^バケット: (.*)$/m.exec(stdout)?.[1]?.trim();
-  if (usual === bucket) {
-    throw new Error(
-      `CLOUDLAUNCH_E2E_BUCKET（${bucket}）が、ふだん使うバケットと同じです。シナリオ専用のバケットを指定してください`,
-    );
-  }
-  return { endpoint, bucket };
-}
 
 async function freePort(): Promise<number> {
   return new Promise((resolve, reject) => {
@@ -89,7 +57,7 @@ async function attachFile(testInfo: TestInfo, name: string, body: string | Buffe
   }
 }
 
-// stopDummyGames は、起動したダミーのゲームを止める。動いたままだと、game delete がゲームの実行中として断り、exe も消せない。
+// stopDummyGames は、起動したダミーのゲームを止める。動いたままだと、一時フォルダの exe を消せない。
 // 名前で止めるので、ほかの PC のものも止まるが、どの PC もシナリオの終わりに後片付けする
 async function stopDummyGames(): Promise<void> {
   await execFileAsync("taskkill", ["/IM", "Dummy.exe", "/F"]).catch(() => {});
@@ -287,44 +255,32 @@ export async function makeGameFiles(pc: PC, game: string, saves: Record<string, 
   return { saveDir, exe };
 }
 
-// Games は、シナリオで作ったダミーのゲームを覚えておき、後片付けでリモートから消す。消すときは、最後にタイトルを
-// 変えた PC から消す。game delete --remote は、その PC の登録のタイトルを --confirm-title で確かめるため。
+// Games は、シナリオで作ったダミーのゲームを覚えておき、後片付けで e2e purge --game を使い、ゲームの tombstone まで
+// リモートから消す。e2e のバケットの PC はシナリオごとに捨てるので、削除を伝える相手がいない（docs/adr/2026-12-08_02-02_e2e-bucket-purge.md）
 export class Games {
-  private readonly games: { game: DummyGame; owner: PC }[] = [];
+  private readonly ids = new Set<string>();
   private readonly files = new Map<string, GameFiles>();
 
   async add(pc: PC, opts: { title: string; brand?: string; saves: Record<string, string> }): Promise<DummyGame> {
-    const files = await makeGameFiles(pc, String(this.games.length), opts.saves);
+    const files = await makeGameFiles(pc, String(this.ids.size), opts.saves);
     const brand = opts.brand === undefined ? [] : ["--brand", opts.brand];
     const out = await pc.cli("game", "add", "--title", opts.title, ...brand, "--save-dir", files.saveDir, "--exe", files.exe);
     const game = { id: out.split(/\r?\n/)[0].trim(), title: opts.title };
-    this.games.push({ game, owner: pc });
+    this.ids.add(game.id);
     this.files.set(`${pc.name}/${game.id}`, files);
     return game;
   }
 
-  // collectFromDb は、GUI を止めた後に PC の DB を読み、GUI で登録したゲームを後片付けの対象に足し、GUI で変えたタイトルを
-  // 写す。GUI は登録の直後の確認でメタ情報を上げるので、リモートから消す必要がある。シナリオの中で覚えると、途中で落ちたときに
-  // 覚える前のゲームがリモートに残るので、後片付けで DB から集める。ほかの PC から取り込んだゲームは、取り込み元の PC から消す
+  // collectFromDb は、GUI を止めた後に PC の DB を読み、GUI で登録したゲームを後片付けの対象に足す。GUI は登録の直後の確認で
+  // メタ情報を上げるので、リモートから消す必要がある。シナリオの中で覚えると、途中で落ちたときに覚える前のゲームがリモートに
+  // 残るので、後片付けで DB から集める
   collectFromDb(pc: PC): void {
     const file = path.join(pc.dataDir, "cloudlaunch.db");
     if (!existsSync(file)) return;
     const db = new DatabaseSync(file, { readOnly: true });
     try {
-      const rows = db
-        .prepare("SELECT g.id, g.title, l.remote_deleted_at IS NOT NULL AS deleted FROM games g JOIN game_locals l ON l.game_id = g.id")
-        .all() as { id: string; title: string; deleted: number }[];
-      for (const row of rows) {
-        const i = this.games.findIndex((g) => g.game.id === row.id);
-        // この PC がリモートで削除済みと記録したゲームは、game delete --remote が拒むので、覚えていても外す
-        if (row.deleted) {
-          if (i >= 0 && this.games[i].owner === pc) this.games.splice(i, 1);
-        } else if (i < 0) {
-          this.games.push({ game: { id: row.id, title: row.title }, owner: pc });
-        } else if (this.games[i].owner === pc) {
-          this.games[i].game.title = row.title;
-        }
-      }
+      const rows = db.prepare("SELECT g.id FROM games g JOIN game_locals l ON l.game_id = g.id").all() as { id: string }[];
+      for (const row of rows) this.ids.add(row.id);
     } finally {
       db.close();
     }
@@ -345,8 +301,6 @@ export class Games {
   async rename(pc: PC, game: DummyGame, title: string): Promise<void> {
     await pc.cli("game", "edit", "--game", game.id, "--title", title);
     game.title = title;
-    const entry = this.games.find((g) => g.game.id === game.id);
-    if (entry) entry.owner = pc;
   }
 
   async setImage(pc: PC, game: DummyGame): Promise<void> {
@@ -371,12 +325,20 @@ export class Games {
   }
 
   // 消せなかったゲームがあれば、全部を試してからまとめてエラーにする。テストが通っても、後片付けの失敗として落とす
-  async removeAll(): Promise<void> {
+  // e2e purge はどの PC からでも同じように消せるので、1 つの PC の CLI が動かなくても、次の PC で消し直す
+  async removeAll(pcs: PC[], bucket: string): Promise<void> {
     const errors: string[] = [];
-    for (const { game, owner } of this.games) {
-      await owner
-        .cli("game", "delete", "--game", game.id, "--remote", "--confirm-title", game.title)
-        .catch((e) => errors.push(`${game.id}（${game.title}）: ${e}`));
+    for (const id of this.ids) {
+      const failures: string[] = [];
+      for (const pc of pcs) {
+        try {
+          await pc.cli("e2e", "purge", "--game", id, "--confirm-bucket", bucket);
+          break;
+        } catch (e) {
+          failures.push(String(e));
+        }
+      }
+      if (failures.length === pcs.length) errors.push(`${id}: ${failures.join("\n")}`);
     }
     if (errors.length > 0) throw new Error(`リモートからダミーのゲームを消せませんでした:\n${errors.join("\n")}`);
   }
@@ -399,7 +361,7 @@ export const test = base.extend<Fixtures>({
     await pc.dispose(testInfo);
   },
   // 打ち切られたシナリオの CLI や開いたままの GUI は、後片付けの CLI と同じ置き場所と同期ロックを使うので、先に止めてから消す
-  games: async ({ pcA, pcB }, use, testInfo) => {
+  games: async ({ remote, pcA, pcB }, use, testInfo) => {
     const games = new Games();
     await use(games);
     // 1 つの PC で止められないか DB を読めなくても、ほかの分は消すよう、エラーは消した後に投げる
@@ -413,9 +375,7 @@ export const test = base.extend<Fixtures>({
         errors.push(new Error(`PC ${pc.name} の後片付けの準備（止める・DB から集める）に失敗しました: ${e}`));
       }
     }
-    // Playwright は games を pcA・pcB より先に片付けるので、PC の後片付けを待たずにここで止める
-    await stopDummyGames();
-    await games.removeAll().catch((e) => errors.push(e));
+    await games.removeAll([pcA, pcB], remote.bucket).catch((e) => errors.push(e));
     if (errors.length > 0) throw new AggregateError(errors, errors.map(String).join("\n"));
   },
 });
