@@ -305,11 +305,20 @@ export class Games {
   }
 
   // 消せなかったゲームがあれば、全部を試してからまとめてエラーにする。テストが通っても、後片付けの失敗として落とす
-  // e2e purge はどの PC からでも同じように消せるので、渡された PC の接続情報で消す
-  async removeAll(pc: PC): Promise<void> {
+  // e2e purge はどの PC からでも同じように消せるので、1 つの PC の CLI が動かなくても、次の PC で消し直す
+  async removeAll(pcs: PC[], bucket: string): Promise<void> {
     const errors: string[] = [];
     for (const id of this.ids) {
-      await pc.cli("e2e", "purge", "--game", id).catch((e) => errors.push(`${id}: ${e}`));
+      const failures: string[] = [];
+      for (const pc of pcs) {
+        try {
+          await pc.cli("e2e", "purge", "--game", id, "--confirm-bucket", bucket);
+          break;
+        } catch (e) {
+          failures.push(String(e));
+        }
+      }
+      if (failures.length === pcs.length) errors.push(`${id}: ${failures.join("\n")}`);
     }
     if (errors.length > 0) throw new Error(`リモートからダミーのゲームを消せませんでした:\n${errors.join("\n")}`);
   }
@@ -332,7 +341,7 @@ export const test = base.extend<Fixtures>({
     await pc.dispose(testInfo);
   },
   // 打ち切られたシナリオの CLI や開いたままの GUI は、後片付けの CLI と同じ置き場所と同期ロックを使うので、先に止めてから消す
-  games: async ({ pcA, pcB }, use, testInfo) => {
+  games: async ({ remote, pcA, pcB }, use, testInfo) => {
     const games = new Games();
     await use(games);
     // 1 つの PC で止められないか DB を読めなくても、ほかの分は消すよう、エラーは消した後に投げる
@@ -346,7 +355,7 @@ export const test = base.extend<Fixtures>({
         errors.push(new Error(`PC ${pc.name} の後片付けの準備（止める・DB から集める）に失敗しました: ${e}`));
       }
     }
-    await games.removeAll(pcA).catch((e) => errors.push(e));
+    await games.removeAll([pcA, pcB], remote.bucket).catch((e) => errors.push(e));
     if (errors.length > 0) throw new AggregateError(errors, errors.map(String).join("\n"));
   },
 });
