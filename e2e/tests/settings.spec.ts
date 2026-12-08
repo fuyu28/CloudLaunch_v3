@@ -33,6 +33,8 @@ test("設定/最小の窓で、ヘッダーの戻るが見えたまま、各節�
   await expect(deviceSave).toBeInViewport({ ratio: 1 });
   await deviceSave.click({ trial: true });
   await expect(back).toBeInViewport({ ratio: 1 });
+});
+
 test("設定/ログのセクションに、gui.log のパスとログのフォルダを開くボタンが出る", async ({ pcA }) => {
   const a = await pcA.launch();
   await a.getByRole("button", { name: "設定", exact: true }).click();
