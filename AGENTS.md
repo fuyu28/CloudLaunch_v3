@@ -104,7 +104,7 @@ e2e/                   GUI の実機のシナリオ（Playwright Test）。e2e �
 - テストを絞って走らせるときも、`go test` や `mise exec -- go test` を直接使わず、`mise run test -- ./internal/objstore -run TestCheck` のようにタスクに引数を渡す。タスクは許可リスト（`.claude/settings.json`）に入っていて確認なしで走り、CI と同じ `-race` が付くため
 - ADR のファイル名や更新履歴に書く JST の日時は、`mise run show-jst` で取る。Windows の Git Bash の `date` は `TZ=Asia/Tokyo` を解釈せず、UTC を返すため
 - フロントと `e2e/` の依存の導入・型検査・ビルド・シナリオは、`bun install`・`bunx tsc`・`bun run check` などを直接実行せず、mise のタスク（`check-frontend`・`build-gui`・`test-e2e` など）で行う。タスクは依存の導入（`bun install --frozen-lockfile`）から順に行い、CI と同じ組み合わせになる。素のコマンドを組み立てると、手順が CI とずれるため
-- GUI は `mise run run-gui` でビルドして起動する。Go のサービスやイベントを変えたら `mise run generate-gui-bindings` でバインディングを生成し直してコミットする。Linux では、wails3 のインストールと GUI のビルドに GTK4 版の WebKitGTK（Ubuntu では `libgtk-4-dev`・`libwebkitgtk-6.0-dev`）が、日本語の表示にフォント（`fonts-noto-cjk`）が要る
+- GUI は `mise run run-gui` でビルドして起動する。フロントの見た目を見ながら直すときは `mise run run-gui-dev` で、Vite の開発サーバーにつないだ開発用の GUI を起動する。保存した Svelte と CSS がすぐに反映される。Go のサービスやイベントを変えたら `mise run generate-gui-bindings` でバインディングを生成し直してコミットする。Linux では、wails3 のインストールと GUI のビルドに GTK4 版の WebKitGTK（Ubuntu では `libgtk-4-dev`・`libwebkitgtk-6.0-dev`）が、日本語の表示にフォント（`fonts-noto-cjk`）が要る
 - リント（`.golangci.yml`）は、Wails の cgo を使わない実装（`purego` のタグ）で GUI のコードを型検査し、CI の Ubuntu のテストは GUI のパッケージを外す。理由: `docs/adr/2026-11-17_01-30_gui-skeleton.md`
 - アプリ（CLI と GUI）は R2 だけにつなぎ、接続情報は GUI の設定画面か CLI の `config remote` で保存する。versitygw は objstore の契約テストだけで使う（`docs/adr/2026-11-27_00-38_settings-no-env.md`）
 - 契約テストの接続先などの環境変数は `.env` に置き、mise（`mise.toml` の `[env]`）で読み込む。値は 1Password の `Dev` の保管庫で管理し、`.env.op` にはその参照だけを書いてコミットする。`.env` は git に入れず、PC に入れた 1Password CLI（`op`）で `mise run generate-env` を実行して作る。アプリ（CLI と GUI）は環境変数を読まないので、本番の接続情報は `.env` に置かない

@@ -130,5 +130,26 @@ depends = ["build-gui"]
 run = "bin/cloudlaunch-gui"
 run_windows = "bin\\cloudlaunch-gui.exe"
 
+# Vite の開発サーバーと、production のタグなしでビルドした GUI を並べて動かし、GUI をその開発サーバーにつなぐ。
+# `wails3 dev` は雛形の Taskfile を前提にするので使わない（docs/adr/2026-11-17_01-30_gui-skeleton.md）。
+# GUI は埋め込んだフロントがないと起動の前に止まるので、先に check-frontend でビルドする（依存の導入もそこで済む）。
+# GUI を閉じても開発サーバーは残るので、Ctrl+C で止める
+[tasks.run-gui-dev]
+description = "フロントを保存するとすぐに反映される開発用の GUI を起動する。Go を変えたときは止めて起動し直す"
+depends = ["check-frontend"]
+run = [{ tasks = ["serve-frontend", "run-gui-dev-app"] }]
+
+[tasks.serve-frontend]
+hide = true
+dir = "cmd/cloudlaunch-gui/frontend"
+run = "bun run dev"
+
+# 製品の exe と取り違えないよう bin/dev/ に分ける。ログを見られるよう、Windows でもコンソールのアプリとしてビルドする
+[tasks.run-gui-dev-app]
+hide = true
+env = { FRONTEND_DEVSERVER_URL = "http://127.0.0.1:9245" }
+run = ["go build -o bin/dev/ ./cmd/cloudlaunch-gui", "bin/dev/cloudlaunch-gui"]
+run_windows = ["go build -o bin/dev/ ./cmd/cloudlaunch-gui", "bin\\dev\\cloudlaunch-gui.exe"]
+
 [env]
 _.file = { path = ".env", redact = true }
