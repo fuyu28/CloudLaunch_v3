@@ -60,7 +60,7 @@ e2e/                   GUI の実機のシナリオ（Playwright Test）。e2e �
 - SQLite には `database/sql` で生の SQL を書く
 - ログは `log/slog` を使い、コアは `*slog.Logger` を受け取る。出力先は配線の側で決める
 - OS 固有の処理は、同じパッケージの中でファイル名の接尾辞（`_windows.go` / `_linux.go`）で分ける。製品として保証するのは Windows で、Linux の実装は開発用の最小限にとどめる。macOS は扱わない
-- CLI は標準の `flag` で書き、`status` / `push` / `pull` / `recover` と、`game add` / `game edit` / `game set-image` / `game remote` / `game import` / `game delete` / `game reupload`、`session add`、`legacy import` / `legacy link`、`config remote` / `config device-name` / `config show` を持つ。v1 の CLI は同期コアを動かして確かめるための道具で、ゲームの管理は GUI で行う
+- CLI は標準の `flag` で書き、`status` / `push` / `pull` / `recover` と、`game add` / `game edit` / `game set-image` / `game remote` / `game import` / `game delete` / `game reupload`、`session add`、`legacy import` / `legacy link`、`config remote` / `config device-name` / `config show` を持つ。e2e のビルド（`-tags e2e`、`mise run build-cli-e2e`）だけが、シナリオのバケットからゲームの tombstone まで消す `e2e purge` を持つ（`docs/adr/2026-12-08_02-02_e2e-bucket-purge.md`）。v1 の CLI は同期コアを動かして確かめるための道具で、ゲームの管理は GUI で行う
 - GUI でもテストの要るロジック（ゲームの起動と終了の待機、プレイ時間の計測）は `cmd/cloudlaunch-gui/` に置かず、`internal/` のパッケージに置いて TDD で書く（理由: `docs/adr/2026-11-15_01-56_gui-svelte-wails3.md`）
 - GUI（Wails v3 + Svelte）は、同期の状態・判定・画面に出すデータの組み立てを Go に置き、Svelte は表示と、表示のための状態（ダイアログの開閉、入力中の値、進捗の表示など）だけを持つ
   - Go の型と API は `wails3 generate bindings` で生成した TS をそのまま使い、Go の型を TS で書き直す層や、Go の API を包む層を作らない

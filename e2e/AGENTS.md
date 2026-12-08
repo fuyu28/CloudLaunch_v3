@@ -5,6 +5,7 @@
 ## 走らせ方
 
 - GUI のシナリオは `mise run test-e2e` で、e2e のビルド（`bin/e2e/`）から走らせる。`mise run test-e2e -- tests/startup-check.spec.ts` のように、引数は Playwright Test に渡る。R2 にシナリオ専用のバケットを作り、`.env` に `CLOUDLAUNCH_E2E_ENDPOINT`・`CLOUDLAUNCH_E2E_BUCKET` を書いておく。アクセスキーは、`config remote` で保存してあるものを使う。ランナーは bun ではなく node で動く（bun では Playwright の CDP の接続が動かない）
+- シナリオの後片付けは、e2e のビルドの CLI の `e2e purge --game` で、作ったゲームをゲームの tombstone まで消す。後片付けに失敗して残ったゲームは、`mise run clean-e2e-bucket` で e2e のバケットの `games/` ごと消す。同時に走っているシナリオのゲームも消すので、ほかの worktree を含めて、シナリオが走っていないときだけ走らせる（`docs/adr/2026-12-08_02-02_e2e-bucket-purge.md`）
 
 ## GUI を変えた PR
 
@@ -24,4 +25,4 @@
 - シナリオで扱えない項目（OS のファイルを選ぶダイアログ、見た目の崩れ）だけは、Orca の computer use で確かめる。自分では操作せず、Orca のワーカーとして動く Codex に頼む（`orca orchestration worker-start --agent codex`）。起動のときの注意は、`.claude/skills/before-pr/SKILL.md` の「Codex を起動するときの注意」に従う。頼むときは、確かめる操作と期待する結果、コードの編集・git の操作・push をしないことを伝える。結果は PR の「テスト計画」に書く。ふだんの置き場所と本番のバケットに触れないよう、シナリオと同じ環境で確かめてもらう
   - `mise run build-gui` でビルドした exe を、環境変数 `LOCALAPPDATA` を一時フォルダに向けて起動する。その置き場所には、`cloudlaunch-cli config remote --endpoint … --bucket … --data-dir …` で `.env` の `CLOUDLAUNCH_E2E_*` のバケットを入れておく
   - 実際のゲームのセーブを使わず、一時フォルダにダミーのゲーム（セーブとダミーの exe）を作って確かめる
-  - 終わったら、起動した GUI を閉じ、`game delete --remote` でダミーのゲームをリモートから消して、一時フォルダを消す
+  - 終わったら、起動した GUI を閉じ、e2e のビルドの CLI（`mise run build-cli-e2e`）の `e2e purge --game <gameId> --confirm-bucket <e2e のバケット> --data-dir …` でダミーのゲームを tombstone までリモートから消して、一時フォルダを消す

@@ -16,6 +16,7 @@
       "Bash(mise run start-versitygw:*)",
       "Bash(mise run run-gui:*)",
       "Bash(mise run show-jst:*)",
+      "Bash(mise run build-cli-e2e:*)",
       "PowerShell(mise run test-e2e:*)",
       "PowerShell(mise run check:*)",
       "PowerShell(mise run lint:*)",
@@ -30,7 +31,8 @@
       "PowerShell(mise run test-contract:*)",
       "PowerShell(mise run start-versitygw:*)",
       "PowerShell(mise run run-gui:*)",
-      "PowerShell(mise run show-jst:*)"
+      "PowerShell(mise run show-jst:*)",
+      "PowerShell(mise run build-cli-e2e:*)"
     ]
   }
 }

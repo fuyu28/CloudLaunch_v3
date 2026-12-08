@@ -71,6 +71,11 @@ run = "go test -race -count=1 ./internal/objstore/..."
 description = "CLI をビルドして bin/ に置く"
 run = "go build -o bin/ ./cmd/cloudlaunch-cli"
 
+# e2e のビルドの CLI は、ゲームの tombstone まで消せる e2e purge を持つので、製品の CLI と取り違えないよう bin/e2e/ に分ける
+[tasks.build-cli-e2e]
+description = "シナリオ（e2e/）用に、e2e purge を持つ CLI をビルドして bin/e2e/ に置く"
+run = "go build -tags e2e -o bin/e2e/ ./cmd/cloudlaunch-cli"
+
 [tasks.check-frontend]
 description = "GUI のフロントの依存を入れ、型検査とビルドをする"
 dir = "cmd/cloudlaunch-gui/frontend"
@@ -115,13 +120,21 @@ run_windows = "go build -tags production,e2e -ldflags=-H=windowsgui -o bin/e2e/ 
 # bunx に任せると node がないときに黙って bun で走るので、node を明示する
 [tasks.test-e2e]
 description = "GUI のシナリオ（e2e/）を走らせる。.env の CLOUDLAUNCH_E2E_ENDPOINT・CLOUDLAUNCH_E2E_BUCKET のバケットを使う。引数は playwright test に渡す（例: mise run test-e2e -- tests/startup-check.spec.ts）"
-depends = ["build-gui-e2e", "build-cli"]
+depends = ["build-gui-e2e", "build-cli-e2e"]
 dir = "e2e"
 run = [
   "bun install --frozen-lockfile",
   "bunx tsc -p .",
   "node node_modules/@playwright/test/cli.js test",
 ]
+
+# 同時に走っているシナリオのゲームも消すので、test-e2e からは呼ばず、ほかにシナリオが走っていないときに手で走らせる。
+# 処理は e2e/purge.ts に置く。シナリオと接続先の確かめを共有し、cmd と sh の両方の書き方に合わせずに済むため
+[tasks.clean-e2e-bucket]
+description = "e2e のバケット（.env の CLOUDLAUNCH_E2E_*）の games/ を、ゲームの tombstone も含めてすべて消す。ほかにシナリオが走っていないときだけ使う"
+depends = ["build-cli-e2e"]
+dir = "e2e"
+run = "node purge.ts"
 
 # Windows の mise は cmd で実行し、/ で始まる部分をオプションとして読むので、パスを分ける
 [tasks.run-gui]
