@@ -13,7 +13,7 @@ import (
 	"github.com/fuyu28/CloudLaunch_v3/internal/uuidv7"
 )
 
-const e2ePurgeUsage = "usage: cloudlaunch-cli e2e purge (--game <gameId> | --all --confirm-bucket <バケット名>) [--data-dir <dir>]"
+const e2ePurgeUsage = "usage: cloudlaunch-cli e2e purge (--game <gameId> | --all) --confirm-bucket <バケット名> [--data-dir <dir>]"
 
 func e2ePurge(ctx context.Context, args []string, stdout io.Writer) error {
 	var game, confirmBucket string
@@ -21,7 +21,7 @@ func e2ePurge(ctx context.Context, args []string, stdout io.Writer) error {
 	set, s, err := openSettings(ctx, "e2e purge", args, func(fs *flag.FlagSet) {
 		fs.StringVar(&game, "game", "", "games/{gameId}/ の配下を消すゲーム ID")
 		fs.BoolVar(&all, "all", false, "games/ の配下をすべて消す")
-		fs.StringVar(&confirmBucket, "confirm-bucket", "", "--all で、保存した接続情報のバケット名")
+		fs.StringVar(&confirmBucket, "confirm-bucket", "", "保存した接続情報のバケット名")
 	})
 	if err != nil {
 		return err
@@ -39,14 +39,15 @@ func e2ePurge(ctx context.Context, args []string, stdout io.Writer) error {
 		}
 		prefix = "games/" + game + "/"
 	default:
-		r, err := set.Remote(ctx)
-		if err != nil {
-			return err
-		}
-		if confirmBucket != r.Bucket {
-			return fmt.Errorf("--confirm-bucket に、保存した接続情報のバケット名（%s）を渡してください。何も消していません", r.Bucket)
-		}
 		prefix = "games/"
+	}
+	// --data-dir を付け忘れると、ふだんの置き場所の本番のバケットにつながるので、--game でもバケット名を打たせる
+	r, err := set.Remote(ctx)
+	if err != nil {
+		return err
+	}
+	if confirmBucket != r.Bucket {
+		return fmt.Errorf("--confirm-bucket に、保存した接続情報のバケット名（%s）を渡してください。何も消していません", r.Bucket)
 	}
 
 	remote, err := openRemote(ctx, set)
