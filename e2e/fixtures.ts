@@ -447,8 +447,9 @@ export async function importLegacyExport(pc: PC, title: string, count = 1) {
   await pc.importLegacy(file);
 }
 
-// openGame は起動の直後にも呼ぶので、一覧の最初の読み込み（DB を開くところから）を、画面の待ちより長く待つ
+// openGame は起動の直後にも呼ぶので、一覧の最初の読み込み（DB を開くところから）を、画面の待ちより長く待つ。
+// カードの画像には「起動」が重なっているので、画像の下の帯を押す
 export async function openGame(page: Page, title: string): Promise<void> {
-  await page.locator("button.card", { hasText: title }).click({ timeout: startupTimeout });
+  await page.locator("button.card", { hasText: title }).locator(".body").click({ timeout: startupTimeout });
   await page.getByRole("heading", { name: title }).waitFor({ timeout: startupTimeout });
 }

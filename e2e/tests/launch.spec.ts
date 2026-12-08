@@ -36,18 +36,25 @@ test("起動/プレイ中の帯を出し、終了後に帯から消す", async (
   expect(await pcA.log()).toContain("game exited");
 });
 
-test("起動/ホームのカードの画像に載せると出る「起動」から起動できる", async ({ pcA, games }) => {
+test("起動/ホームのカードの画像を押すと起動できる", async ({ pcA, games }) => {
   const game = await games.add(pcA, { title: "E2E カードから起動", saves: {} });
   await games.setRunSeconds(pcA, game, runSeconds);
   const a = await pcA.launch();
   await waitChecked(a, game.title);
 
   const card = a.locator("button.card", { hasText: game.title });
-  await card.locator(".art").hover();
   const launch = a.getByRole("button", { name: `${game.title} を起動` });
+  // 当たり判定が画像の全体に重なっていることを、画像と同じ範囲かで確かめる
+  const [art, hit] = await Promise.all([card.locator(".art").boundingBox(), launch.boundingBox()]);
+  expect(hit).not.toBeNull();
+  expect(art).not.toBeNull();
+  expect(Math.abs(hit!.width - art!.width)).toBeLessThan(2);
+  expect(Math.abs(hit!.height - art!.height)).toBeLessThan(2);
   // 載せる前も透明なだけで、Playwright は見えているとみなすので、不透明になったかで確かめる
-  await expect(launch).toHaveCSS("opacity", "1");
-  await launch.click();
+  await launch.hover({ position: { x: 8, y: 8 } });
+  await expect(launch.locator(".launch-icon")).toHaveCSS("opacity", "1");
+  // 中央の再生のアイコンではなく、画像の隅を押しても起動する
+  await launch.click({ position: { x: 8, y: 8 } });
 
   await expect(card.locator(".badge")).toHaveText("プレイ中");
   await expect(a.locator("footer.transfers")).toContainText(game.title);
