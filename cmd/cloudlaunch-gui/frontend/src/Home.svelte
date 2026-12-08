@@ -80,14 +80,14 @@
               </span>
             </span>
           </button>
-          <!-- button の中に button は置けないので、カードの外に置いて画像の上に重ねる。押しても受け付けない間は出さない。
-               全ゲームの確認を待つ間は、起動がその確認を打ち切るので出す -->
+          <!-- button の中に button は置けないので、カードの外に置いて画像の全体に重ねる。押しても受け付けない間は出さず、
+               画像を押すと詳細へ移る。全ゲームの確認を待つ間は、起動がその確認を打ち切るので出す -->
           {#if !playing && !transfer && !app.checking[game.id]}
             <button
-              class="primary launch"
+              class="launch"
               aria-label={`${game.title} を起動`}
               aria-disabled={!!app.launching[game.id]}
-              onclick={() => app.launch(game.id)}><Play size={16} />起動</button
+              onclick={() => app.launch(game.id)}><span class="launch-icon"><Play size={28} fill="currentColor" /></span></button
             >
           {/if}
         </li>
@@ -134,18 +134,57 @@
   .games li {
     position: relative;
   }
-  /* 画像の右上に重ね、画像かボタンにポインタを載せるか、キーボードで当てたときだけ出す */
+  /* 当たり判定は画像の全体にする。カードの枠の内側に、画像と同じ縦横比で重ねる。
+     ポインタを載せるか、キーボードで当てたときだけ、画像を暗くして中央に半透明の再生のアイコンを出す。
+     画像の上に主ボタンの色の面を置くと、絵より目立って浮くので、文字も primary も使わない */
   .launch {
     position: absolute;
-    top: var(--space-3);
-    right: var(--space-3);
-    opacity: 0;
-    box-shadow: var(--shadow-md);
+    top: 1px;
+    left: 1px;
+    right: 1px;
+    aspect-ratio: 11 / 8;
+    min-height: 0;
+    padding: 0;
+    background: transparent;
+    border: none;
+    border-radius: var(--radius-box) var(--radius-box) 0 0;
+    box-shadow: none;
   }
-  .games li:has(.art:hover) .launch,
-  .launch:hover,
+  .launch:hover:not([aria-disabled="true"]),
   .launch:focus-visible {
+    background: var(--color-backdrop);
+  }
+  .launch:focus-visible {
+    outline-offset: -2px;
+  }
+  .launch-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 56px;
+    height: 56px;
+    color: var(--color-text);
+    background: color-mix(in oklch, var(--color-surface) 75%, transparent);
+    border-radius: var(--radius-full);
+    box-shadow: var(--shadow-md);
+    opacity: 0;
+    transition: opacity 0.15s;
+  }
+  /* 再生の三角は重心が左に寄って見えるので、少し右へずらす。
+     半透明の色で塗ると線と塗りの重なりが濃くなって輪郭が出るので、不透明の色で描いて全体を薄くする */
+  .launch-icon :global(svg) {
+    margin-left: 3px;
+    opacity: 0.55;
+  }
+  .launch:hover .launch-icon,
+  .launch:focus-visible .launch-icon {
     opacity: 1;
+  }
+  /* 画像に載せている間も、カードに載せたときの見た目を保つ */
+  .games li:has(.launch:hover) .card {
+    background: var(--color-surface);
+    border-color: var(--color-border);
+    box-shadow: var(--shadow-md);
   }
   .card {
     display: flex;
