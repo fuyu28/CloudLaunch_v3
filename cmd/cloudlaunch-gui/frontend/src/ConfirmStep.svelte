@@ -3,19 +3,21 @@
 
   // カードの段階を経ずに単独でも出せるよう、Modal の中身の部品にする。単独で出すときは、onBack に閉じる関数を、
   // backLabel に「やめる」を渡す。recommended は、Enter の押し直しで読まないまま上書きが始まらないよう、
-  // フォーカスを承認に当てるかを決める
+  // フォーカスを承認に当てるかを決める。skip は、起動前の確認で「同期せずに起動」を置くときに渡す
   let {
     view,
     recommended,
     onApprove,
     onBack,
     backLabel = "戻る",
+    skip,
   }: {
     view: ConfirmView;
     recommended: boolean;
     onApprove: () => void;
     onBack: () => void;
     backLabel?: string;
+    skip?: { label: string; onClick: () => void };
   } = $props();
 
   const id = $props.id();
@@ -35,6 +37,7 @@
 <div class="modal-actions">
   <!-- svelte-ignore a11y_autofocus -->
   <button autofocus={!recommended} aria-describedby={`${id}-message`} onclick={onBack}>{backLabel}</button>
+  {#if skip}<button onclick={skip.onClick}>{skip.label}</button>{/if}
   <!-- svelte-ignore a11y_autofocus -->
   <button class="primary" autofocus={recommended} aria-describedby={`${id}-message`} onclick={onApprove}>
     {view.action}

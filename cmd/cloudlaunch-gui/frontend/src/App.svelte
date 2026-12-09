@@ -11,19 +11,23 @@
   } from "../bindings/github.com/fuyu28/CloudLaunch_v3/cmd/cloudlaunch-gui";
   import {
     BadgeKind,
+    LaunchPhase,
+    TransferDirection,
     type BackupView,
+    type CheckView,
     type DialogView,
     type HomeView,
+    type LaunchGame,
     type LaunchView,
-    type PlayingGame,
-    type TransferDirection,
+    type TransferView,
   } from "../bindings/github.com/fuyu28/CloudLaunch_v3/cmd/cloudlaunch-gui";
-  import { LaunchPlaying, SyncChecked, SyncProgress } from "../bindings/events";
+  import { LaunchExited, LaunchGames, SyncChecked, SyncProgress } from "../bindings/events";
   import { setHome, type CardState, type Transfer } from "./home";
-  import { closeTopModal } from "./modal";
+  import { closeTopModal, modals } from "./modals.svelte";
   import CloudDownload from "@lucide/svelte/icons/cloud-download";
   import Gamepad2 from "@lucide/svelte/icons/gamepad-2";
   import Plus from "@lucide/svelte/icons/plus";
+  import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
   import { backUnlessGuarded, gamePath, go, leaveToHome } from "./nav";
   import { formFailures, formPending, importStatus, registerKey } from "./draft.svelte";
   import Modal from "./Modal.svelte";
@@ -42,7 +46,9 @@
   let transfersHeight = $state(0);
   // dialogs は、最後の確認で受け取ったダイアログ。開かずに持ち、詳細の「同期…」から開く
   let dialogs = $state<Record<string, DialogView>>({});
-  let dialog = $state<{ gameId: string; title: string; view: DialogView } | null>(null);
+  // dialog の launch は、起動前の確認ダイアログであることを表す。initial は、確かめの段階から単独で開くときの向き
+  type OpenDialog = { gameId: string; title: string; view: DialogView; launch?: boolean; initial?: TransferDirection };
+  let dialog = $state<OpenDialog | null>(null);
   // backupNotes は、バックアップのフォルダを開いたときの案内。確認の結果の行とは別に出し、次の確認か転送で消す
   let backupNotes = $state<Record<string, BackupView>>({});
   let openingBackups = $state<Record<string, boolean>>({});
@@ -183,7 +189,7 @@
     // 全ゲームの確認に、登録・取り込んだゲームも入る
     addedIds = [];
     settingsGen++;
-    dialog = null;
+    closeDialog();
     dialogs = {};
     cards = {};
     loadHome().then(checkAll);
@@ -234,7 +240,7 @@
     removedNotice = detailTitle
       ? `開いていた「${detailTitle}」は一覧からなくなりました`
       : "開いていたゲームは一覧からなくなりました";
-    if (dialog?.gameId === detailId) dialog = null;
+    if (dialog?.gameId === detailId) closeDialog();
     leaveToHome();
   }
 
@@ -292,7 +298,7 @@
     const run = ++checkAllRun;
     refreshing = true;
     refreshError = "";
-    const ids = gameIds.filter((id) => id !== dialog?.gameId);
+    const ids = gameIds.filter((id) => id !== dialog?.gameId && !launchPhase(id));
     pending = Object.fromEntries(ids.map((id) => [id, true]));
     try {
       await SyncService.CheckAll(ids, run);
@@ -312,7 +318,7 @@
     // 手動の確認を始めたゲームは pending から外してあり、その結果のほうが新しい
     if (run !== checkAllRun || !pending[gameId]) return;
     delete pending[gameId];
-    cards[gameId] = { status: v.status, badge: v.badge, error: v.error, exeNotFound: false, metaError: v.metaError };
+    cards[gameId] = checkCard(v);
     // Go は前の plan を捨てたので、古いダイアログを残さない
     delete dialogs[gameId];
     if (v.dialog) dialogs[gameId] = v.dialog;
@@ -334,7 +340,7 @@
       checking[gameId] = false;
       // 確認の後に設定を保存したので、この判定は古い接続先のもので、plan も捨てられている
       if (gen !== settingsGen) return;
-      cards[gameId] = { status: v.status, badge: v.badge, error: v.error, exeNotFound: false, metaError: v.metaError };
+      cards[gameId] = checkCard(v);
       if (v.dialog) {
         dialogs[gameId] = v.dialog;
         // 別の画面へ移っている間に確認が終わったら開かず、詳細に戻ってから「同期…」で開けるようにする
@@ -371,21 +377,39 @@
     });
   }
 
+  // approve は、起動前の確認ダイアログなら、転送してから起動するよう Go に頼む。転送が失敗したら Go は起動しない
   async function approve(direction: TransferDirection) {
     if (!dialog) return;
-    const { gameId, title, view } = dialog;
+    const { gameId, title, view, launch } = dialog;
     dialog = null;
     delete dialogs[gameId];
     clearBackupNote(gameId);
     transfers[gameId] = { title, direction, progress: null, cancelError: "" };
     try {
-      const v = await SyncService.Transfer(gameId, view.token, direction);
-      cards[gameId] = { status: v.status, badge: v.badge, error: v.error, exeNotFound: v.exeNotFound, metaError: "" };
+      if (launch) {
+        showLaunched(gameId, await callLaunch(() => LaunchService.SyncAndLaunch(gameId, view.token, direction)));
+      } else {
+        cards[gameId] = transferCard(await SyncService.Transfer(gameId, view.token, direction));
+      }
     } catch (e) {
       cards[gameId] = failedCard(e);
     } finally {
       delete transfers[gameId];
     }
+  }
+
+  // closeDialog は、起動前の確認ダイアログなら、起動の取りやめを Go に伝える
+  function closeDialog() {
+    if (dialog?.launch) LaunchService.Abort(dialog.gameId).catch(() => {});
+    dialog = null;
+  }
+
+  function checkCard(v: CheckView): CardState {
+    return { status: v.status, badge: v.badge, error: v.error, exeNotFound: false, metaError: v.metaError };
+  }
+
+  function transferCard(v: TransferView): CardState {
+    return { status: v.status, badge: v.badge, error: v.error, exeNotFound: v.exeNotFound, metaError: "" };
   }
 
   // failedCard は、Go の呼び出しそのものが失敗し、Go の組み立てた判定を受け取れなかったときに使う。バッジは Go の
@@ -400,46 +424,94 @@
     };
   }
 
-  let playing = $state<PlayingGame[]>([]);
+  // launchGames は、Go が持つ、起動の操作から終了後の確認までの間のゲーム
+  let launchGames = $state<LaunchGame[]>([]);
+  let playing = $derived(launchGames.filter((g) => g.phase === LaunchPhase.LaunchPlaying));
   let launching = $state<Record<string, boolean>>({});
   let launchErrors = $state<Record<string, LaunchView>>({});
-  // playingEvents は、届いたプレイ中のイベントの数。読み込みの応答より後に届いたイベントを、古い応答で戻さないために使う。
+  // launchEvents は、届いた起動の状態のイベントの数。読み込みの応答より後に届いたイベントを、古い応答で戻さないために使う。
   // 表示に使わないので $state にしない
-  let playingEvents = 0;
+  let launchEvents = 0;
 
-  Events.On(LaunchPlaying, (ev) => {
-    playingEvents++;
-    playing = ev.data.games;
+  Events.On(LaunchGames, (ev) => {
+    launchEvents++;
+    launchGames = ev.data.games;
   });
 
-  // 画面を読み込み直したときも、Go が持つプレイ中のゲームを出す
+  // 画面を読み込み直したときも、Go が持つプレイ中のゲームを出す。返事を待つゲームは、読み込み直しで確認ダイアログが消えた
+  // ので、起動を取りやめる。残すと、その plan が全ゲームの確認で置き換えられず、判定が更新されない
   {
-    const seen = playingEvents;
-    LaunchService.Playing()
+    const seen = launchEvents;
+    LaunchService.Games()
       .then((games) => {
-        if (playingEvents === seen) playing = games;
+        for (const g of games) {
+          if (g.phase === LaunchPhase.LaunchWaiting) LaunchService.Abort(g.gameId).catch(() => {});
+        }
+        if (launchEvents === seen) launchGames = games.filter((g) => g.phase !== LaunchPhase.LaunchWaiting);
       })
       .catch(() => {});
   }
 
-  function isPlaying(gameId: string): boolean {
-    return playing.some((g) => g.gameId === gameId);
+  function launchPhase(gameId: string): LaunchPhase | undefined {
+    return launchGames.find((g) => g.gameId === gameId)?.phase;
   }
 
-  // launch は、起動できたかだけを受け取り、プレイ中の表示はイベントで変える。ホームのカードから起動して失敗したら、失敗の文と
-  // 「実行ファイルを直す」を出す詳細へ移る。カードには文を出す場所がないため
+  function isPlaying(gameId: string): boolean {
+    return launchPhase(gameId) === LaunchPhase.LaunchPlaying;
+  }
+
+  // isLaunching は、Go が起動前・終了後の確認か起動前の転送をしているかを返す。確認ダイアログの返事を待つ間は含めない。
+  // ダイアログはモーダルで裏の操作を押させず、画面を読み込み直してダイアログが消えたときは、起動を押し直せるようにするため
+  function isLaunching(gameId: string): boolean {
+    return launchPhase(gameId) === LaunchPhase.LaunchChecking;
+  }
+
+  // callLaunch は、Go の呼び出しそのものが失敗したときも、起動の失敗として出す
+  async function callLaunch(fn: () => Promise<LaunchView>): Promise<LaunchView> {
+    try {
+      return await fn();
+    } catch (e) {
+      return { error: "起動できませんでした: " + String(e), exeNotFound: false, check: null, transfer: null, dialog: null, confirmFirst: false };
+    }
+  }
+
+  // launch は、判定が Pull か競合なら、Go が返した起動前の確認ダイアログを開く。ほかは、Go が確認の後に起動している
   async function launch(gameId: string) {
-    if (launching[gameId] || isPlaying(gameId)) return;
+    if (launching[gameId] || isLaunching(gameId) || isPlaying(gameId)) return;
     launching[gameId] = true;
     delete launchErrors[gameId];
-    let v: LaunchView;
-    try {
-      v = await LaunchService.Launch(gameId);
-    } catch (e) {
-      v = { error: "起動できませんでした: " + String(e), exeNotFound: false };
-    } finally {
-      launching[gameId] = false;
+    // 全ゲームの確認の側のこのゲームの結果は、起動前の確認より古いので受け取らない
+    delete pending[gameId];
+    const gen = settingsGen;
+    const v = await callLaunch(() => LaunchService.Launch(gameId));
+    launching[gameId] = false;
+    if (v.check && gen === settingsGen) {
+      cards[gameId] = checkCard(v.check);
+      delete dialogs[gameId];
+      // 起動を取りやめた後に、詳細の「同期…」から開けるよう、起動の文言のないダイアログを持つ
+      if (v.check.dialog) dialogs[gameId] = v.check.dialog;
+      loadHome();
     }
+    if (v.dialog) {
+      const title = view?.games.find((g) => g.id === gameId)?.title ?? "";
+      const initial = v.confirmFirst ? v.dialog.sides.find((s) => s.recommended)?.direction : undefined;
+      queued.push({ gameId, title, view: v.dialog, launch: true, initial });
+      return;
+    }
+    showLaunched(gameId, v);
+  }
+
+  function launchUnsynced() {
+    if (!dialog?.launch) return;
+    const { gameId } = dialog;
+    dialog = null;
+    callLaunch(() => LaunchService.LaunchUnsynced(gameId)).then((v) => showLaunched(gameId, v));
+  }
+
+  // showLaunched は、起動できたかだけを受け取り、プレイ中の表示はイベントで変える。ホームのカードから起動して失敗したら、
+  // 失敗の文と「実行ファイルを直す」を出す詳細へ移る。カードには文を出す場所がないため
+  function showLaunched(gameId: string, v: LaunchView) {
+    if (v.transfer) cards[gameId] = transferCard(v.transfer);
     if (!v.error) {
       // プレイでセーブが変わるので、起動前の確認の結果から「同期…」を開かせず、確かめ直させる
       delete dialogs[gameId];
@@ -448,6 +520,37 @@
     launchErrors[gameId] = v;
     if (detailId !== gameId) go(gamePath(gameId));
   }
+
+  // queued は、開くのを待つ確認ダイアログ。ほかのモーダルが開いていれば、閉じてから順に開く。開いているモーダルを閉じて
+  // 差し替えると、入力中の内容を失うため
+  let queued = $state<OpenDialog[]>([]);
+
+  $effect(() => {
+    if (dialog || modals.open > 0 || queued.length === 0) return;
+    untrack(() => {
+      while (queued.length > 0) {
+        const d = queued.shift()!;
+        // 終了後の確認は、待つ間に確かめ直されていれば、Go がその plan を捨てたので開かない
+        if (d.launch || dialogs[d.gameId]?.token === d.view.token) {
+          dialog = d;
+          return;
+        }
+      }
+    });
+  });
+
+  Events.On(LaunchExited, (ev) => {
+    const { gameId, title, view: v, confirm } = ev.data;
+    delete pending[gameId];
+    cards[gameId] = checkCard(v);
+    delete dialogs[gameId];
+    if (v.dialog) {
+      dialogs[gameId] = v.dialog;
+      if (confirm) queued.push({ gameId, title, view: v.dialog, initial: TransferDirection.TransferUpload });
+    }
+    // メタ情報の同期で変わったタイトル・ブランド・画像を出す
+    loadHome();
+  });
 
   function sync(gameId: string, title: string) {
     const v = dialogs[gameId];
@@ -487,9 +590,6 @@
     get removedNotice() {
       return removedNotice;
     },
-    get playing() {
-      return playing;
-    },
     get launching() {
       return launching;
     },
@@ -498,12 +598,13 @@
     },
     openRegister,
     onEdited,
-    isChecking: (gameId) => !!checking[gameId] || !!pending[gameId],
+    isChecking: (gameId) => !!checking[gameId] || !!pending[gameId] || launchPhase(gameId) === LaunchPhase.LaunchChecking,
     checkAll,
     check,
     openBackups,
     sync,
     isPlaying,
+    isLaunching,
     launch,
   });
 </script>
@@ -519,7 +620,10 @@
     {#each playing as g (g.gameId)}
       <div class="transfer">
         <span class="title">{g.title}</span>
-        <span class="progress"><Gamepad2 size={16} />プレイ中</span>
+        <span class="progress">
+          <Gamepad2 size={16} />プレイ中
+          {#if g.warning}<span class="warning"><TriangleAlert size={16} />{g.warning}</span>{/if}
+        </span>
       </div>
     {/each}
     {#each Object.entries(transfers) as [gameId, t] (gameId)}
@@ -556,7 +660,13 @@
 {/if}
 
 {#if dialog}
-  <SyncDialog view={dialog.view} onApprove={approve} onClose={() => (dialog = null)} />
+  <SyncDialog
+    view={dialog.view}
+    initial={dialog.initial}
+    onApprove={approve}
+    onClose={closeDialog}
+    onSkip={dialog.launch ? launchUnsynced : undefined}
+  />
 {/if}
 
 <style>
@@ -603,5 +713,13 @@
     gap: var(--space-1);
     min-width: 120px;
     color: var(--color-muted);
+  }
+  /* 同期せずに遊ぶと終了後に競合になりうるので、手を打つ必要のある異常として状態の色を付ける */
+  .warning {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    margin-left: var(--space-3);
+    color: var(--color-warning);
   }
 </style>

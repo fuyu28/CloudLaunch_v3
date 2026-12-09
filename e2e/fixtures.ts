@@ -313,6 +313,10 @@ export class Games {
     return this.gameFiles(pc, game).saveDir;
   }
 
+  exe(pc: PC, game: DummyGame): string {
+    return this.gameFiles(pc, game).exe;
+  }
+
   // setRunSeconds は、ダミーのゲームを起動したときに動き続ける秒数を決める（e2e/dummygame）
   async setRunSeconds(pc: PC, game: DummyGame, seconds: number): Promise<void> {
     await writeFile(path.join(path.dirname(this.gameFiles(pc, game).exe), "dummygame.txt"), String(seconds));

@@ -97,6 +97,8 @@ type gameOp struct {
 	transferring bool
 	// background は、全ゲームの確認の中の確認であることを表す。設定の保存を拒まずに打ち切られる
 	background bool
+	// launch は、起動前の確認であることを表す。返事を待つ間の plan を、後から始まった全ゲームの確認に置き換えさせない
+	launch bool
 }
 
 type CheckView struct {
@@ -227,6 +229,50 @@ func (s *SyncService) Check(ctx context.Context, gameID string) CheckView {
 		return CheckView{Error: refused, Badge: errorBadge}
 	}
 	return s.check(ctx, gameID, op, c)
+}
+
+// checkBeforeLaunch は、起動前の確認（仕様書 7 章）。refused が空でなければ、起動を断る。接続情報か deviceName を用意できず
+// に確かめられないときは、view.Error に入れて refused を空にし、起動を続けさせる（7 章「見送り・オフライン」）。
+func (s *SyncService) checkBeforeLaunch(ctx context.Context, gameID string) (view CheckView, refused string) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	op, c, unchecked, refused := s.beginLaunchCheck(gameID, cancel)
+	switch {
+	case refused != "":
+		return CheckView{}, refused
+	case unchecked != "":
+		return CheckView{Error: unchecked, Badge: errorBadge}, ""
+	}
+	return s.check(ctx, gameID, op, c), ""
+}
+
+// beginLaunchCheck は、断る条件を beginPlay と揃える。手動の確認は打ち切らずに断る。打ち切ると、画面はその確認の応答を
+// 新しい確認に置き換えられたとして捨て、「確認中」のまま残るため。全ゲームの確認の中の確認は、beginPlay と同じく打ち切る。
+func (s *SyncService) beginLaunchCheck(gameID string, cancel context.CancelFunc) (op *gameOp, c cores, unchecked, refused string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	switch {
+	case s.closed:
+		return nil, cores{}, "", "終了しているところです"
+	case s.replacing:
+		return nil, cores{}, "", "設定を保存しているところです。保存が終わってからもう一度起動してください"
+	case s.playing[gameID]:
+		return nil, cores{}, "", "起動しているところです"
+	}
+	if prev := s.ops[gameID]; prev != nil {
+		if prev.transferring {
+			return nil, cores{}, "", "転送中なので起動できません。転送が終わってからもう一度起動してください"
+		}
+		if prev.cancel != nil && !prev.background {
+			return nil, cores{}, "", "確認中なので起動できません。確認が終わってからもう一度起動してください"
+		}
+	}
+	if !s.setup.ok() {
+		return nil, cores{}, setupMessage(s.setup) + "。「設定」から直してください", ""
+	}
+	op, c = s.startCheckLocked(gameID, cancel, false)
+	op.launch = true
+	return op, c, "", ""
 }
 
 // CheckAll は、アプリの起動時と一覧の更新のときに、gameIDs のゲームを確かめる（仕様書 7 章）。結果は 1 ゲームずつイベントで
@@ -364,18 +410,24 @@ func (s *SyncService) beginCheck(gameID string, cancel context.CancelFunc, backg
 		if prev.transferring {
 			return nil, cores{}, "転送中なので確認できません"
 		}
-		if background && (prev.cancel != nil || !prev.background && prev.seq > since) {
+		if background && (prev.cancel != nil || prev.launch || !prev.background && prev.seq > since) {
 			return nil, cores{}, "確認中です"
 		}
-		if prev.cancel != nil {
-			prev.cancel()
-		}
+	}
+	op, c := s.startCheckLocked(gameID, cancel, background)
+	return op, c, ""
+}
+
+// startCheckLocked は、走っている前の確認を打ち切って、新しい確認を始める。
+func (s *SyncService) startCheckLocked(gameID string, cancel context.CancelFunc, background bool) (*gameOp, cores) {
+	if prev := s.ops[gameID]; prev != nil && prev.cancel != nil {
+		prev.cancel()
 	}
 	s.tokens++
 	op := &gameOp{token: strconv.FormatUint(s.tokens, 10), seq: s.tokens, cancel: cancel, background: background}
 	s.ops[gameID] = op
 	s.writers.Add(1)
-	return op, s.cores, ""
+	return op, s.cores
 }
 
 // setupMessage は、接続情報と deviceName のうち、直す必要のあるものをすべて挙げる。設定画面の中でも出すので、
@@ -616,9 +668,19 @@ func (s *SyncService) beginPlay(gameID string) string {
 			op.cancel()
 			delete(s.ops, gameID)
 		}
+		op.launch = false
 	}
 	s.playing[gameID] = true
 	return ""
+}
+
+// releaseLaunch は、起動前の確認ダイアログが閉じられた後に、その plan を全ゲームの確認で置き換えられるようにする。
+func (s *SyncService) releaseLaunch(gameID string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if op := s.ops[gameID]; op != nil {
+		op.launch = false
+	}
 }
 
 func (s *SyncService) endPlay(gameID string) {

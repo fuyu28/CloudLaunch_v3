@@ -86,7 +86,7 @@
             <button
               class="launch"
               aria-label={`${game.title} を起動`}
-              aria-disabled={!!app.launching[game.id]}
+              aria-disabled={!!app.launching[game.id] || app.isLaunching(game.id)}
               onclick={() => app.launch(game.id)}><span class="launch-icon"><Play size={28} fill="currentColor" /></span></button
             >
           {/if}

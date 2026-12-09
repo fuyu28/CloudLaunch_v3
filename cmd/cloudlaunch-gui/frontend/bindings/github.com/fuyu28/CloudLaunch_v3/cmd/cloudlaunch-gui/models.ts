@@ -325,6 +325,47 @@ export class EditView {
 }
 
 /**
+ * ExitedEvent は、終了後の確認が終わったときに送る。Confirm は、判定が Push で、確認ダイアログを確かめの段階から開く
+ * ことを表す（仕様書 7 章）。
+ */
+export class ExitedEvent {
+    "gameId": string;
+    "title": string;
+    "view": CheckView;
+    "confirm": boolean;
+
+    /** Creates a new ExitedEvent instance. */
+    constructor($$source: Partial<ExitedEvent> = {}) {
+        if (!("gameId" in $$source)) {
+            this["gameId"] = "";
+        }
+        if (!("title" in $$source)) {
+            this["title"] = "";
+        }
+        if (!("view" in $$source)) {
+            this["view"] = (new CheckView());
+        }
+        if (!("confirm" in $$source)) {
+            this["confirm"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ExitedEvent instance from a string or object.
+     */
+    static createFrom($$source: any = {}): ExitedEvent {
+        const $$createField2_0 = $$createType3;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("view" in $$parsedSource) {
+            $$parsedSource["view"] = $$createField2_0($$parsedSource["view"]);
+        }
+        return new ExitedEvent($$parsedSource as Partial<ExitedEvent>);
+    }
+}
+
+/**
  * FieldCheck は、1 つの欄の検査の結果。Error があれば登録しない。
  */
 export class FieldCheck {
@@ -743,11 +784,114 @@ export class ImportView {
 }
 
 /**
+ * LaunchEvent は、起動の操作から終了後の確認までの間のゲームの一覧が変わるたびに、一覧全体を送る。
+ */
+export class LaunchEvent {
+    "games": LaunchGame[];
+
+    /** Creates a new LaunchEvent instance. */
+    constructor($$source: Partial<LaunchEvent> = {}) {
+        if (!("games" in $$source)) {
+            this["games"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new LaunchEvent instance from a string or object.
+     */
+    static createFrom($$source: any = {}): LaunchEvent {
+        const $$createField0_0 = $$createType19;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("games" in $$parsedSource) {
+            $$parsedSource["games"] = $$createField0_0($$parsedSource["games"]);
+        }
+        return new LaunchEvent($$parsedSource as Partial<LaunchEvent>);
+    }
+}
+
+/**
+ * LaunchGame は、起動の操作をした順に並べる。画面の下の帯には、Phase がプレイ中の行だけを出す。
+ */
+export class LaunchGame {
+    "gameId": string;
+    "title": string;
+    "phase": LaunchPhase;
+
+    /**
+     * Warning は、同期せずに起動したか、同期を確かめられずに起動したときに、帯のプレイ中の行に添える
+     */
+    "warning": string;
+
+    /** Creates a new LaunchGame instance. */
+    constructor($$source: Partial<LaunchGame> = {}) {
+        if (!("gameId" in $$source)) {
+            this["gameId"] = "";
+        }
+        if (!("title" in $$source)) {
+            this["title"] = "";
+        }
+        if (!("phase" in $$source)) {
+            this["phase"] = LaunchPhase.$zero;
+        }
+        if (!("warning" in $$source)) {
+            this["warning"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new LaunchGame instance from a string or object.
+     */
+    static createFrom($$source: any = {}): LaunchGame {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new LaunchGame($$parsedSource as Partial<LaunchGame>);
+    }
+}
+
+export enum LaunchPhase {
+    /**
+     * The Go zero value for the underlying type of the enum.
+     */
+    $zero = "",
+
+    /**
+     * LaunchChecking は、起動前か終了後の確認の途中と、起動前の転送の途中
+     */
+    LaunchChecking = "checking",
+
+    /**
+     * LaunchWaiting は、起動前の確認ダイアログの返事を待つ間
+     */
+    LaunchWaiting = "waiting",
+    LaunchPlaying = "playing",
+};
+
+/**
  * LaunchView の ExeNotFound は、実行ファイルが見つからずに起動しなかったことを表し、詳細から編集の画面へ移らせる。
  */
 export class LaunchView {
     "error": string;
     "exeNotFound": boolean;
+
+    /**
+     * Check と Transfer は、起動前の確認と転送の結果で、カードの判定に出す。しなかったときは nil
+     */
+    "check": CheckView | null;
+    "transfer": TransferView | null;
+
+    /**
+     * Dialog は、判定が Pull か競合のときの、起動前の確認ダイアログ。返事を待つ間は起動せず、SyncAndLaunch・
+     * LaunchUnsynced・Abort のどれかで返事を受ける。確かめの段階の操作の名前は「〜して起動」にしてある
+     */
+    "dialog": DialogView | null;
+
+    /**
+     * ConfirmFirst は、Dialog を、おすすめの側の確かめの段階から開くことを表す（判定が Pull のとき）
+     */
+    "confirmFirst": boolean;
 
     /** Creates a new LaunchView instance. */
     constructor($$source: Partial<LaunchView> = {}) {
@@ -757,6 +901,18 @@ export class LaunchView {
         if (!("exeNotFound" in $$source)) {
             this["exeNotFound"] = false;
         }
+        if (!("check" in $$source)) {
+            this["check"] = null;
+        }
+        if (!("transfer" in $$source)) {
+            this["transfer"] = null;
+        }
+        if (!("dialog" in $$source)) {
+            this["dialog"] = null;
+        }
+        if (!("confirmFirst" in $$source)) {
+            this["confirmFirst"] = false;
+        }
 
         Object.assign(this, $$source);
     }
@@ -765,7 +921,19 @@ export class LaunchView {
      * Creates a new LaunchView instance from a string or object.
      */
     static createFrom($$source: any = {}): LaunchView {
+        const $$createField2_0 = $$createType20;
+        const $$createField3_0 = $$createType22;
+        const $$createField4_0 = $$createType2;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("check" in $$parsedSource) {
+            $$parsedSource["check"] = $$createField2_0($$parsedSource["check"]);
+        }
+        if ("transfer" in $$parsedSource) {
+            $$parsedSource["transfer"] = $$createField3_0($$parsedSource["transfer"]);
+        }
+        if ("dialog" in $$parsedSource) {
+            $$parsedSource["dialog"] = $$createField4_0($$parsedSource["dialog"]);
+        }
         return new LaunchView($$parsedSource as Partial<LaunchView>);
     }
 }
@@ -830,8 +998,8 @@ export class LegacyView {
      * Creates a new LegacyView instance from a string or object.
      */
     static createFrom($$source: any = {}): LegacyView {
-        const $$createField0_0 = $$createType19;
-        const $$createField1_0 = $$createType20;
+        const $$createField0_0 = $$createType24;
+        const $$createField1_0 = $$createType25;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("suggested" in $$parsedSource) {
             $$parsedSource["suggested"] = $$createField0_0($$parsedSource["suggested"]);
@@ -868,62 +1036,6 @@ export class LinkView {
     }
 }
 
-/**
- * PlayingEvent は、プレイ中のゲームの一覧が変わるたびに、一覧全体を送る。
- */
-export class PlayingEvent {
-    "games": PlayingGame[];
-
-    /** Creates a new PlayingEvent instance. */
-    constructor($$source: Partial<PlayingEvent> = {}) {
-        if (!("games" in $$source)) {
-            this["games"] = [];
-        }
-
-        Object.assign(this, $$source);
-    }
-
-    /**
-     * Creates a new PlayingEvent instance from a string or object.
-     */
-    static createFrom($$source: any = {}): PlayingEvent {
-        const $$createField0_0 = $$createType22;
-        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
-        if ("games" in $$parsedSource) {
-            $$parsedSource["games"] = $$createField0_0($$parsedSource["games"]);
-        }
-        return new PlayingEvent($$parsedSource as Partial<PlayingEvent>);
-    }
-}
-
-/**
- * PlayingGame は、画面の下の帯の 1 行。起動した順に並べる。
- */
-export class PlayingGame {
-    "gameId": string;
-    "title": string;
-
-    /** Creates a new PlayingGame instance. */
-    constructor($$source: Partial<PlayingGame> = {}) {
-        if (!("gameId" in $$source)) {
-            this["gameId"] = "";
-        }
-        if (!("title" in $$source)) {
-            this["title"] = "";
-        }
-
-        Object.assign(this, $$source);
-    }
-
-    /**
-     * Creates a new PlayingGame instance from a string or object.
-     */
-    static createFrom($$source: any = {}): PlayingGame {
-        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
-        return new PlayingGame($$parsedSource as Partial<PlayingGame>);
-    }
-}
-
 export class ProgressEvent {
     "gameId": string;
     "progress": syncore$0.Progress;
@@ -952,7 +1064,7 @@ export class ProgressEvent {
      * Creates a new ProgressEvent instance from a string or object.
      */
     static createFrom($$source: any = {}): ProgressEvent {
-        const $$createField1_0 = $$createType23;
+        const $$createField1_0 = $$createType26;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("progress" in $$parsedSource) {
             $$parsedSource["progress"] = $$createField1_0($$parsedSource["progress"]);
@@ -1004,7 +1116,7 @@ export class RegisterView {
      * Creates a new RegisterView instance from a string or object.
      */
     static createFrom($$source: any = {}): RegisterView {
-        const $$createField0_0 = $$createType24;
+        const $$createField0_0 = $$createType27;
         const $$createField3_0 = $$createType13;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("check" in $$parsedSource) {
@@ -1132,7 +1244,7 @@ export class RemoteGamesView {
      * Creates a new RemoteGamesView instance from a string or object.
      */
     static createFrom($$source: any = {}): RemoteGamesView {
-        const $$createField2_0 = $$createType26;
+        const $$createField2_0 = $$createType29;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("games" in $$parsedSource) {
             $$parsedSource["games"] = $$createField2_0($$parsedSource["games"]);
@@ -1168,7 +1280,7 @@ export class SaveGameView {
      * Creates a new SaveGameView instance from a string or object.
      */
     static createFrom($$source: any = {}): SaveGameView {
-        const $$createField0_0 = $$createType24;
+        const $$createField0_0 = $$createType27;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("check" in $$parsedSource) {
             $$parsedSource["check"] = $$createField0_0($$parsedSource["check"]);
@@ -1334,8 +1446,8 @@ export class SideView {
      * Creates a new SideView instance from a string or object.
      */
     static createFrom($$source: any = {}): SideView {
-        const $$createField4_0 = $$createType28;
-        const $$createField8_0 = $$createType30;
+        const $$createField4_0 = $$createType31;
+        const $$createField8_0 = $$createType33;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("rows" in $$parsedSource) {
             $$parsedSource["rows"] = $$createField4_0($$parsedSource["rows"]);
@@ -1417,16 +1529,19 @@ const $$createType14 = ImportCheck.createFrom;
 const $$createType15 = $Create.Array($$createType14);
 const $$createType16 = ImportResultView.createFrom;
 const $$createType17 = $Create.Array($$createType16);
-const $$createType18 = LegacyGameView.createFrom;
-const $$createType19 = $Create.Nullable($$createType18);
-const $$createType20 = $Create.Array($$createType18);
-const $$createType21 = PlayingGame.createFrom;
-const $$createType22 = $Create.Array($$createType21);
-const $$createType23 = syncore$0.Progress.createFrom;
-const $$createType24 = FormCheck.createFrom;
-const $$createType25 = RemoteGameView.createFrom;
-const $$createType26 = $Create.Array($$createType25);
-const $$createType27 = FieldRow.createFrom;
-const $$createType28 = $Create.Array($$createType27);
-const $$createType29 = ConfirmView.createFrom;
-const $$createType30 = $Create.Nullable($$createType29);
+const $$createType18 = LaunchGame.createFrom;
+const $$createType19 = $Create.Array($$createType18);
+const $$createType20 = $Create.Nullable($$createType3);
+const $$createType21 = TransferView.createFrom;
+const $$createType22 = $Create.Nullable($$createType21);
+const $$createType23 = LegacyGameView.createFrom;
+const $$createType24 = $Create.Nullable($$createType23);
+const $$createType25 = $Create.Array($$createType23);
+const $$createType26 = syncore$0.Progress.createFrom;
+const $$createType27 = FormCheck.createFrom;
+const $$createType28 = RemoteGameView.createFrom;
+const $$createType29 = $Create.Array($$createType28);
+const $$createType30 = FieldRow.createFrom;
+const $$createType31 = $Create.Array($$createType30);
+const $$createType32 = ConfirmView.createFrom;
+const $$createType33 = $Create.Nullable($$createType32);
