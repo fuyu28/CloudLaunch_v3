@@ -9,9 +9,14 @@ import type {} from "../github.com/wailsapp/wails/v3/internal/eventdata.js";
 import "../github.com/wailsapp/wails/v3/internal/eventcreate.js";
 
 /**
- * Name of the custom event "launch:playing".
+ * Name of the custom event "launch:exited".
  */
-export const LaunchPlaying = "launch:playing";
+export const LaunchExited = "launch:exited";
+
+/**
+ * Name of the custom event "launch:games".
+ */
+export const LaunchGames = "launch:games";
 
 /**
  * Name of the custom event "sync:checked".

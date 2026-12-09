@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, type Snippet } from "svelte";
-  import { registerModal } from "./modal";
+  import { registerModal } from "./modals.svelte";
 
   // onClose は、Esc・戻るボタン・close() のどれで閉じても呼ばれる。呼ばれたら、呼ぶ側がこの部品を外す
   let { title, onClose, children }: { title: string; onClose: () => void; children: Snippet } = $props();

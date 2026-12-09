@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import Cloud from "@lucide/svelte/icons/cloud";
   import Monitor from "@lucide/svelte/icons/monitor";
   import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
@@ -9,19 +10,26 @@
   import ConfirmStep from "./ConfirmStep.svelte";
   import Modal from "./Modal.svelte";
 
+  // initial を渡すと、その向きの確かめの段階から単独で開き、「戻る」の代わりに「やめる」を置く（起動前の Pull と終了後の
+  // Push）。onSkip を渡すと、どの段階にも「同期せずに起動」を置く（起動前の確認）
   let {
     view,
     onApprove,
     onClose,
+    initial,
+    onSkip,
   }: {
     view: DialogView;
     onApprove: (direction: TransferDirection) => void;
     onClose: () => void;
+    initial?: TransferDirection;
+    onSkip?: () => void;
   } = $props();
 
   const id = $props.id();
   // chosen は、確かめの段階にいる間の向き。閉じると部品ごと外れるので、開き直すとカードの段階から始まる
-  let chosen = $state<TransferDirection | null>(null);
+  let chosen = $state<TransferDirection | null>(untrack(() => initial ?? null));
+  const skip = $derived(onSkip && { label: "同期せずに起動", onClick: onSkip });
   // returned は、確かめの段階から戻った後に、選んでいたカードへフォーカスを戻すために使う
   let returned = $state<TransferDirection | null>(null);
   const chosenSide = $derived(view.sides.find((s) => s.direction === chosen));
@@ -33,10 +41,14 @@
       view={chosenSide.confirm}
       recommended={chosenSide.recommended}
       onApprove={() => onApprove(chosenSide.direction)}
-      onBack={() => {
-        returned = chosen;
-        chosen = null;
-      }}
+      onBack={initial
+        ? onClose
+        : () => {
+            returned = chosen;
+            chosen = null;
+          }}
+      backLabel={initial ? "やめる" : "戻る"}
+      {skip}
     />
   {:else}
     <div class="modal-scroll">
@@ -82,6 +94,7 @@
       <!-- おすすめがない（競合・変更なし）ときは、Enter の押し直しで上書きが始まらないよう、やめるにフォーカスを当てる -->
       <!-- svelte-ignore a11y_autofocus -->
       <button autofocus={!returned && !view.sides.some((s) => s.recommended)} onclick={onClose}>やめる</button>
+      {#if skip}<button onclick={skip.onClick}>{skip.label}</button>{/if}
     </div>
   {/if}
 </Modal>

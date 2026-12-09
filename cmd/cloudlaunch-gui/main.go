@@ -126,6 +126,9 @@ func runApp(dir, logPath string, logFile *os.File) error {
 		MinHeight: 520,
 		URL:       "/",
 	})
+	// Focus は UI のスレッドで動くのを待つので、別の goroutine で呼ぶ。終了の処理が UI のスレッドで待機の終わりを待つ間に
+	// 呼ばれると、互いに待ち合って止まるため
+	launches.front = func() { go win.Focus() }
 	games.pick = func(opts *application.OpenFileDialogOptions) (string, error) {
 		// 窓に結び付けないと、ダイアログが窓の裏に開くことがある
 		opts.Window = win

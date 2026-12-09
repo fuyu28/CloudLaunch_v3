@@ -68,21 +68,26 @@ type Check struct {
 	Running bool
 }
 
+// CheckStart は、Start と同じ確かめを、起動せずに行う。起動前の同期の確認（仕様書 7 章）より先に呼び、同期を選んだ後に
+// 起動できないと分かることを避ける。Start は起動の直前にもう一度確かめる（8-P2）。
 func (l *Launcher) CheckStart(exePath string) error {
-	return errors.New("not implemented")
+	running, err := l.cfg.Processes.Running(exePath)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return fmt.Errorf("%w: %w", ErrExeNotFound, err)
+	case err != nil:
+		return fmt.Errorf("check game running: %w", err)
+	case running:
+		return ErrGameRunning
+	}
+	return nil
 }
 
 // Start は、実行中でないと確かめられたときだけ起動する（8-P2）。調べられないときも、アプリの外で起動したプレイを
 // 途中から数えないよう、起動しない。
 func (l *Launcher) Start(exePath string) (*Play, error) {
-	running, err := l.cfg.Processes.Running(exePath)
-	switch {
-	case errors.Is(err, fs.ErrNotExist):
-		return nil, fmt.Errorf("%w: %w", ErrExeNotFound, err)
-	case err != nil:
-		return nil, fmt.Errorf("check game running: %w", err)
-	case running:
-		return nil, ErrGameRunning
+	if err := l.CheckStart(exePath); err != nil {
+		return nil, err
 	}
 	startedAt := l.cfg.Now()
 	if err := l.cfg.Start(exePath); err != nil {

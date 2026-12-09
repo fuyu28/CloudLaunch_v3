@@ -12,7 +12,8 @@ import type * as main$0 from "../../../../fuyu28/CloudLaunch_v3/cmd/cloudlaunch-
 declare module "@wailsio/runtime" {
     namespace Events {
         interface CustomEvents {
-            "launch:playing": main$0.PlayingEvent;
+            "launch:exited": main$0.ExitedEvent;
+            "launch:games": main$0.LaunchEvent;
             "sync:checked": main$0.CheckedEvent;
             "sync:progress": main$0.ProgressEvent;
         }

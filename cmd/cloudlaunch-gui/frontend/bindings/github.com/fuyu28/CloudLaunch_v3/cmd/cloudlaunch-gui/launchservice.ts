@@ -10,24 +10,51 @@ import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Cr
 import * as $models from "./models.js";
 
 /**
- * Launch は、起動できたら、終了を待たずに戻る。終了は別の goroutine で待ち、プレイ中の一覧から外してイベントで知らせる。
+ * Abort は、起動前の確認ダイアログが閉じられたときに、起動を取りやめる。返事を待っていなければ何もしない。
  */
-export function Launch(gameID: string): $CancellablePromise<$models.LaunchView> {
-    return $Call.ByID(3498761145, gameID).then(($result: any) => {
-        return $$createType0($result);
+export function Abort(gameID: string): $CancellablePromise<void> {
+    return $Call.ByID(2040100584, gameID);
+}
+
+/**
+ * Games は、画面を読み込み直したときに、起動の操作から終了後の確認までの間のゲームを読み直すのに使う。
+ */
+export function Games(): $CancellablePromise<$models.LaunchGame[]> {
+    return $Call.ByID(2664205477).then(($result: any) => {
+        return $$createType1($result);
     });
 }
 
 /**
- * Playing は、画面を読み込み直したときに、プレイ中のゲームを読み直すのに使う。
+ * Launch は、起動前の確認（仕様書 7 章）をしてから起動する。判定が Pull か競合なら、起動せずに確認ダイアログを返す。
+ * 確かめられなかったときは、起動を続け、帯の行に警告を添える。起動できたら、終了を待たずに戻る。
  */
-export function Playing(): $CancellablePromise<$models.PlayingGame[]> {
-    return $Call.ByID(897035352).then(($result: any) => {
+export function Launch(gameID: string): $CancellablePromise<$models.LaunchView> {
+    return $Call.ByID(3498761145, gameID).then(($result: any) => {
+        return $$createType2($result);
+    });
+}
+
+/**
+ * LaunchUnsynced は、起動前の確認ダイアログで「同期せずに起動」を選ばれたときに、同期せずに起動し、帯の行に警告を添える。
+ */
+export function LaunchUnsynced(gameID: string): $CancellablePromise<$models.LaunchView> {
+    return $Call.ByID(2314542276, gameID).then(($result: any) => {
+        return $$createType2($result);
+    });
+}
+
+/**
+ * SyncAndLaunch は、起動前の確認ダイアログで承認された転送をしてから起動する。転送が失敗したかキャンセルされたら、
+ * 起動しない（仕様書 7 章「見送り・オフライン」）。
+ */
+export function SyncAndLaunch(gameID: string, token: string, direction: $models.TransferDirection): $CancellablePromise<$models.LaunchView> {
+    return $Call.ByID(252068217, gameID, token, direction).then(($result: any) => {
         return $$createType2($result);
     });
 }
 
 // Private type creation functions
-const $$createType0 = $models.LaunchView.createFrom;
-const $$createType1 = $models.PlayingGame.createFrom;
-const $$createType2 = $Create.Array($$createType1);
+const $$createType0 = $models.LaunchGame.createFrom;
+const $$createType1 = $Create.Array($$createType0);
+const $$createType2 = $models.LaunchView.createFrom;
