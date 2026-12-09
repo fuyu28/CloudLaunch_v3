@@ -22,7 +22,7 @@
 
 ## シナリオで扱えない項目
 
-- シナリオで扱えない項目（OS のファイルを選ぶダイアログ、見た目の崩れ）だけは、Orca の computer use で確かめる。自分では操作せず、Orca のワーカーとして動く Codex に頼む（`orca orchestration worker-start --agent codex`）。起動のときの注意は、`.claude/skills/before-pr/SKILL.md` の「Codex を起動するときの注意」に従う。頼むときは、確かめる操作と期待する結果、コードの編集・git の操作・push をしないことを伝える。結果は PR の「テスト計画」に書く。ふだんの置き場所と本番のバケットに触れないよう、シナリオと同じ環境で確かめてもらう
+- シナリオで扱えない項目（OS のファイルを選ぶダイアログ、見た目の崩れ）だけは、Orca の computer use で確かめる。自分では操作せず、Orca のワーカーとして動く Codex に頼む（`orca orchestration worker-start --agent codex`）。起動のときの注意は、`.agents/skills/before-pr/SKILL.md` の「Codex を起動するときの注意」に従う。頼むときは、確かめる操作と期待する結果、コードの編集・git の操作・push をしないことを伝える。結果は PR の「テスト計画」に書く。ふだんの置き場所と本番のバケットに触れないよう、シナリオと同じ環境で確かめてもらう
   - `mise run build-gui` でビルドした exe を、環境変数 `LOCALAPPDATA` を一時フォルダに向けて起動する。その置き場所には、`cloudlaunch-cli config remote --endpoint … --bucket … --data-dir …` で `.env` の `CLOUDLAUNCH_E2E_*` のバケットを入れておく
   - 実際のゲームのセーブを使わず、一時フォルダにダミーのゲーム（セーブとダミーの exe）を作って確かめる
   - 終わったら、起動した GUI を閉じ、e2e のビルドの CLI（`mise run build-cli-e2e`）の `e2e purge --game <gameId> --confirm-bucket <e2e のバケット> --data-dir …` でダミーのゲームを tombstone までリモートから消して、一時フォルダを消す

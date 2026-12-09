@@ -51,6 +51,7 @@ jobs:
               - '!**/*.md'
               - '!cmd/cloudlaunch-gui/frontend/**'
               - '!e2e/**'
+              - '!.agents/**'
               - '!.claude/**'
               - '!.env.op'
             frontend:
