@@ -85,6 +85,7 @@
       </div>
       <div class="info">
         {#if game.brand}<div class="brand">{game.brand}</div>{/if}
+        <div class="played">{game.playSummary}</div>
 
         <div class="buttons">
           <!-- 押せない間も disabled にせず aria-disabled にする。disabled にするとフォーカスが外れ、閉じたダイアログから
@@ -204,6 +205,10 @@
   }
   .brand {
     font-size: var(--text-md);
+    color: var(--color-muted);
+  }
+  .played {
+    font-size: var(--text-xs);
     color: var(--color-muted);
   }
   .buttons,

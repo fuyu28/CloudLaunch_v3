@@ -34,6 +34,8 @@ type GameCard struct {
 	Brand string `json:"brand"`
 	// ImageURL は、キャッシュに画像があるときだけ入る
 	ImageURL string `json:"imageUrl"`
+	// PlaySummary は、詳細に出す総プレイ時間と最終プレイ。ホームのカードには出さない
+	PlaySummary string `json:"playSummary"`
 }
 
 func (h *HomeService) Load(ctx context.Context) (HomeView, error) {
@@ -43,7 +45,13 @@ func (h *HomeService) Load(ctx context.Context) (HomeView, error) {
 	}
 	cards := make([]GameCard, 0, len(games))
 	for _, g := range games {
-		cards = append(cards, GameCard{ID: g.ID, Title: g.Title, Brand: g.Brand, ImageURL: imageURL(h.images, g.ImageSha256)})
+		sessions, err := h.store.Sessions(ctx, g.ID)
+		if err != nil {
+			return HomeView{}, err
+		}
+		cards = append(cards, GameCard{
+			ID: g.ID, Title: g.Title, Brand: g.Brand, ImageURL: imageURL(h.images, g.ImageSha256), PlaySummary: playSummary(sessions),
+		})
 	}
 	return HomeView{Games: cards, Banner: h.banner, SettingsNotice: h.sync.settingsNotice()}, nil
 }

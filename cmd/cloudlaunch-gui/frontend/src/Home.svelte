@@ -33,6 +33,9 @@
   {#if app.removedNotice}
     <div class="banner" role="alert">{app.removedNotice}</div>
   {/if}
+  {#each Object.entries(app.recordErrors) as [gameId, message] (gameId)}
+    <div class="banner failure error" role="alert"><X size={16} /><span>{message}</span></div>
+  {/each}
   {#if formFailures[registerKey]}
     <div class="banner failure error" role="alert"><X size={16} /><span>{formFailures[registerKey]}</span></div>
   {/if}

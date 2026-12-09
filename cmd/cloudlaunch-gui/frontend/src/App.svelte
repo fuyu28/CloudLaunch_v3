@@ -539,8 +539,13 @@
     });
   });
 
+  // recordErrors は、プレイ履歴を記録できなかったゲームの、ホームの上の帯に出す文言。次に記録できたら消す
+  let recordErrors = $state<Record<string, string>>({});
+
   Events.On(LaunchExited, (ev) => {
-    const { gameId, title, view: v, confirm } = ev.data;
+    const { gameId, title, view: v, confirm, recordError } = ev.data;
+    if (recordError) recordErrors[gameId] = `${title}: ${recordError}`;
+    else delete recordErrors[gameId];
     delete pending[gameId];
     cards[gameId] = checkCard(v);
     delete dialogs[gameId];
@@ -590,6 +595,9 @@
     get removedNotice() {
       return removedNotice;
     },
+    get recordErrors() {
+      return recordErrors;
+    },
     get launching() {
       return launching;
     },
@@ -621,7 +629,7 @@
       <div class="transfer">
         <span class="title">{g.title}</span>
         <span class="progress">
-          <Gamepad2 size={16} />プレイ中
+          <Gamepad2 size={16} />プレイ中 {g.elapsed}
           {#if g.warning}<span class="warning"><TriangleAlert size={16} />{g.warning}</span>{/if}
         </span>
       </div>

@@ -1,5 +1,5 @@
-// ゲームの起動と終了の待機（仕様書 8-P2〜8-P4）と、起動前・終了後の確認（7 章）。起動の操作から終了後の確認までの状態は
-// Go の側に持ち、変わるたびにイベントで画面に知らせる。
+// ゲームの起動と終了の待機（仕様書 8-P2〜8-P4）、プレイ履歴の記録（8-P5〜8-P8）と、起動前・終了後の確認（7 章）。起動の
+// 操作から終了後の確認までの状態は Go の側に持ち、変わるたびにイベントで画面に知らせる。
 package main
 
 import (
@@ -8,10 +8,13 @@ import (
 	"log/slog"
 	"slices"
 	"sync"
+	"time"
 
+	"github.com/google/uuid"
 	"github.com/wailsapp/wails/v3/pkg/application"
 
 	"github.com/fuyu28/CloudLaunch_v3/internal/launch"
+	"github.com/fuyu28/CloudLaunch_v3/internal/metasync"
 	"github.com/fuyu28/CloudLaunch_v3/internal/syncore"
 )
 
@@ -51,6 +54,8 @@ type LaunchGame struct {
 	Phase  LaunchPhase `json:"phase"`
 	// Warning は、同期せずに起動したか、同期を確かめられずに起動したときに、帯のプレイ中の行に添える
 	Warning string `json:"warning"`
+	// Elapsed は、プレイ中のその時点までのプレイ時間（8-P5）で、帯のプレイ中の行に出す
+	Elapsed string `json:"elapsed"`
 	// skipWarning は、返事を待つ間に「同期せずに起動」を選ばれたときの Warning
 	skipWarning string
 }
@@ -62,6 +67,8 @@ type ExitedEvent struct {
 	Title   string    `json:"title"`
 	View    CheckView `json:"view"`
 	Confirm bool      `json:"confirm"`
+	// RecordError は、プレイ履歴を記録できなかったときに、ホームの上の帯に出す
+	RecordError string `json:"recordError"`
 }
 
 // LaunchView の ExeNotFound は、実行ファイルが見つからずに起動しなかったことを表し、詳細から編集の画面へ移らせる。
@@ -78,12 +85,13 @@ type LaunchView struct {
 	ConfirmFirst bool `json:"confirmFirst"`
 }
 
-type launchGameReader interface {
+type launchStore interface {
 	GameLocal(ctx context.Context, gameID string) (syncore.GameLocal, error)
+	CreateSession(ctx context.Context, sess metasync.Session) error
 }
 
 type LaunchService struct {
-	locals     launchGameReader
+	locals     launchStore
 	sync       *SyncService
 	launcher   *launch.Launcher
 	logger     *slog.Logger
@@ -102,7 +110,7 @@ type LaunchService struct {
 	waits sync.WaitGroup
 }
 
-func newLaunchService(games launchGameReader, sync *SyncService, launcher *launch.Launcher, logger *slog.Logger) *LaunchService {
+func newLaunchService(games launchStore, sync *SyncService, launcher *launch.Launcher, logger *slog.Logger) *LaunchService {
 	ctx, stop := context.WithCancel(context.Background())
 	return &LaunchService{
 		locals:   games,
@@ -307,12 +315,12 @@ func (l *LaunchService) start(ctx context.Context, gameID, warning string) Launc
 		l.dropLocked(gameID)
 		return LaunchView{}
 	}
-	l.entries[i] = LaunchGame{GameID: gameID, Title: title, Phase: LaunchPlaying, Warning: warning}
+	l.entries[i] = LaunchGame{GameID: gameID, Title: title, Phase: LaunchPlaying, Warning: warning, Elapsed: formatElapsed(0)}
 	l.emitLocked()
 	l.waits.Add(1)
 	go func() {
 		defer l.waits.Done()
-		checks, err := l.launcher.Wait(l.ctx, p, nil)
+		checks, err := l.launcher.Wait(l.ctx, p, func(d time.Duration) { l.setElapsed(gameID, formatElapsed(d)) })
 		// SyncService の印を外してから、帯から外す。逆の順だと、画面が同期の操作を押せるようにした後の一瞬に押された確認を、
 		// Go がプレイ中として断り、カードにエラーが残る
 		l.sync.endPlay(gameID)
@@ -323,14 +331,49 @@ func (l *LaunchService) start(ctx context.Context, gameID, warning string) Launc
 		}
 		l.logger.Info("game exited", "gameId", gameID, "checks", len(checks))
 		l.setPhase(gameID, LaunchChecking, "")
-		l.checkAfterExit(gameID, title)
+		recordError := l.record(gameID, p, checks)
+		l.checkAfterExit(gameID, title, recordError)
 	}()
 	return LaunchView{}
 }
 
+// record は、8-P6 の最短の時間に届いたプレイだけをプレイ履歴に記録する（8-P8）。失敗しても終了後の確認は続けるので、
+// 帯に出す文言を返す。セーブの同期は記録の成否と関係がなく、止めると Push の確認が出ずにセーブが上がらないまま残るため。
+func (l *LaunchService) record(gameID string, p *launch.Play, checks []launch.Check) string {
+	d, ok := l.launcher.PlayTime(p, checks)
+	if !ok {
+		l.logger.Info("play too short to record", "gameId", gameID, "durationSec", int64(d/time.Second))
+		return ""
+	}
+	sess := metasync.Session{GameID: gameID, PlayedAt: p.StartedAt, DurationSec: int64(d / time.Second)}
+	u, err := uuid.NewV7()
+	if err == nil {
+		sess.ID = u.String()
+		// 終了を見つけた後は、アプリを閉じ始めても記録する。8-P7 が記録しないのは、終了を見つける前に終わったプレイだけである。
+		// 終了の処理はこの goroutine を待つので、DB はまだ閉じていない
+		err = l.locals.CreateSession(context.WithoutCancel(l.ctx), sess)
+	}
+	if err != nil {
+		l.logger.Error("record play session failed", "gameId", gameID, "playedAt", p.StartedAt, "durationSec", sess.DurationSec, "err", err)
+		return "プレイ履歴を記録できませんでした"
+	}
+	l.logger.Info("play session recorded", "gameId", gameID, "sessionId", sess.ID, "durationSec", sess.DurationSec)
+	return ""
+}
+
+// setElapsed は、プレイ中の行だけを書き換える。終了を見つけた後に届いた知らせで、確認中の行を変えないため。
+func (l *LaunchService) setElapsed(gameID, elapsed string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if i := l.indexLocked(gameID); i >= 0 && l.entries[i].Phase == LaunchPlaying && l.entries[i].Elapsed != elapsed {
+		l.entries[i].Elapsed = elapsed
+		l.emitLocked()
+	}
+}
+
 // checkAfterExit は、終了後の確認（仕様書 7 章）。判定が Push のときだけ、確認ダイアログを開かせる。ほかの判定と、確認の
 // 失敗は、カードの判定を変えるだけにする。
-func (l *LaunchService) checkAfterExit(gameID, title string) {
+func (l *LaunchService) checkAfterExit(gameID, title, recordError string) {
 	v := l.sync.Check(l.ctx, gameID)
 	send := !v.Superseded && l.ctx.Err() == nil
 	confirm := send && v.Dialog != nil && v.Badge.Kind == BadgeUpload
@@ -338,7 +381,7 @@ func (l *LaunchService) checkAfterExit(gameID, title string) {
 	l.mu.Lock()
 	// 判定の結果を先に送り、状態を外すのは後にする。逆の順だと、カードが確認の前の判定を一瞬出す
 	if send {
-		l.emitExited(ExitedEvent{GameID: gameID, Title: title, View: v, Confirm: confirm})
+		l.emitExited(ExitedEvent{GameID: gameID, Title: title, View: v, Confirm: confirm, RecordError: recordError})
 	}
 	l.dropLocked(gameID)
 	l.mu.Unlock()
