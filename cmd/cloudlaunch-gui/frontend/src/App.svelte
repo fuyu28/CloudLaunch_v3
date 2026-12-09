@@ -438,12 +438,16 @@
     launchGames = ev.data.games;
   });
 
-  // 画面を読み込み直したときも、Go が持つプレイ中のゲームを出す
+  // 画面を読み込み直したときも、Go が持つプレイ中のゲームを出す。返事を待つゲームは、読み込み直しで確認ダイアログが消えた
+  // ので、起動を取りやめる。残すと、その plan が全ゲームの確認で置き換えられず、判定が更新されない
   {
     const seen = launchEvents;
     LaunchService.Games()
       .then((games) => {
-        if (launchEvents === seen) launchGames = games;
+        for (const g of games) {
+          if (g.phase === LaunchPhase.LaunchWaiting) LaunchService.Abort(g.gameId).catch(() => {});
+        }
+        if (launchEvents === seen) launchGames = games.filter((g) => g.phase !== LaunchPhase.LaunchWaiting);
       })
       .catch(() => {});
   }

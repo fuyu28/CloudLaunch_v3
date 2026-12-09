@@ -204,9 +204,7 @@ func (l *LaunchService) Abort(gameID string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if i := l.indexLocked(gameID); i >= 0 && l.entries[i].Phase == LaunchWaiting {
-		l.entries = slices.Delete(l.entries, i, i+1)
-		l.emitLocked()
-		l.sync.releaseLaunch(gameID)
+		l.dropLocked(gameID)
 	}
 }
 
@@ -260,11 +258,14 @@ func (l *LaunchService) drop(gameID string) {
 	l.dropLocked(gameID)
 }
 
+// dropLocked は、起動前の確認の plan を、全ゲームの確認で置き換えられるように戻す。起動を取りやめたときと、起動前の確認の
+// 後に起動できなかったときに、そのゲームが全ゲームの確認から外れ続けないため。
 func (l *LaunchService) dropLocked(gameID string) {
 	if i := l.indexLocked(gameID); i >= 0 {
 		l.entries = slices.Delete(l.entries, i, i+1)
 		l.emitLocked()
 	}
+	l.sync.releaseLaunch(gameID)
 }
 
 func (l *LaunchService) indexLocked(gameID string) int {
