@@ -69,16 +69,20 @@ type env struct {
 }
 
 func newEnv(results []result, startErr error) *env {
+	return newEnvWith(results, startErr, launch.Config{})
+}
+
+// newEnvWith は、cfg の CheckInterval と MinDuration を使い、ほかの項目を偽物で埋める。
+func newEnvWith(results []result, startErr error, cfg launch.Config) *env {
 	e := &env{procs: &fakeProcesses{results: results}, clock: &fakeClock{now: t0}}
-	e.l = launch.New(launch.Config{
-		Processes: e.procs,
-		Start: func(exePath string) error {
-			e.started = append(e.started, exePath)
-			return startErr
-		},
-		Now:   e.clock.Now,
-		Sleep: e.clock.Sleep,
-	})
+	cfg.Processes = e.procs
+	cfg.Start = func(exePath string) error {
+		e.started = append(e.started, exePath)
+		return startErr
+	}
+	cfg.Now = e.clock.Now
+	cfg.Sleep = e.clock.Sleep
+	e.l = launch.New(cfg)
 	return e
 }
 
@@ -232,7 +236,7 @@ func TestWait(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Start: %v", err)
 			}
-			got, err := e.l.Wait(context.Background(), p)
+			got, err := e.l.Wait(context.Background(), p, nil)
 			if err != nil {
 				t.Fatalf("Wait: %v", err)
 			}
@@ -261,7 +265,7 @@ func TestWait(t *testing.T) {
 		if !p.StartedAt.Equal(t0) {
 			t.Errorf("StartedAt = %v, want %v", p.StartedAt, t0)
 		}
-		got, err := e.l.Wait(context.Background(), p)
+		got, err := e.l.Wait(context.Background(), p, nil)
 		if err != nil {
 			t.Fatalf("Wait: %v", err)
 		}
@@ -285,7 +289,7 @@ func TestWait(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Start: %v", err)
 		}
-		got, err := e.l.Wait(ctx, p)
+		got, err := e.l.Wait(ctx, p, nil)
 		if !errors.Is(err, context.Canceled) || got != nil {
 			t.Fatalf("Wait = %v, %v, want nil, context.Canceled", got, err)
 		}
@@ -308,9 +312,108 @@ func TestWait(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Start: %v", err)
 		}
-		got, err := e.l.Wait(ctx, p)
+		got, err := e.l.Wait(ctx, p, nil)
 		if !errors.Is(err, context.Canceled) || got != nil {
 			t.Fatalf("Wait = %v, %v, want nil, context.Canceled", got, err)
+		}
+	})
+
+	t.Run("8-P5 調べるたびに、その時点の時間を知らせる", func(t *testing.T) {
+		e := newEnv([]result{{}, {running: true}, {running: true}, {}, {}}, nil)
+		p, err := e.l.Start(exePath)
+		if err != nil {
+			t.Fatalf("Start: %v", err)
+		}
+		var got []time.Duration
+		if _, err := e.l.Wait(context.Background(), p, func(d time.Duration) { got = append(got, d) }); err != nil {
+			t.Fatalf("Wait: %v", err)
+		}
+		want := []time.Duration{5 * time.Second, 10 * time.Second, 10 * time.Second, 10 * time.Second}
+		if diff := cmp.Diff(want, got); diff != "" {
+			t.Errorf("notified (-want +got):\n%s", diff)
+		}
+	})
+}
+
+func TestPlayTime(t *testing.T) {
+	at := func(d time.Duration) time.Time { return t0.Add(d) }
+	s := time.Second
+	tests := []struct {
+		name       string
+		checks     []launch.Check
+		want       time.Duration
+		wantRecord bool
+	}{
+		{
+			name: "8-P5 隣り合う時刻の間のうち、後の時刻に実行中のものだけを足す",
+			// 0〜5 と 10〜15 だけを足す。5〜10 は後の時刻（10）に実行中でない
+			checks: []launch.Check{
+				{At: at(5 * s), Running: true}, {At: at(10 * s)}, {At: at(15 * s), Running: true}, {At: at(20 * s)}, {At: at(25 * s)},
+			},
+			want: 10 * s,
+		},
+		{
+			name: "8-P5 間が 30 秒を超えたものは足さない",
+			// 0〜30 の 30 秒は足し、30〜61 の 31 秒は足さない
+			checks: []launch.Check{
+				{At: at(30 * s), Running: true}, {At: at(61 * s), Running: true}, {At: at(66 * s)}, {At: at(71 * s)},
+			},
+			want: 30 * s,
+		},
+		{
+			name: "8-P5 秒未満は切り捨てる",
+			// 間ごとに切り捨てると 2 + 2 = 4 秒になる。足してから切り捨てて 5.4 → 5 秒
+			checks: []launch.Check{
+				{At: at(2700 * time.Millisecond), Running: true}, {At: at(5400 * time.Millisecond), Running: true},
+				{At: at(8 * s)}, {At: at(10 * s)},
+			},
+			want: 5 * s,
+		},
+		{
+			name: "8-P6 60 秒未満なら記録しない",
+			checks: []launch.Check{
+				{At: at(30 * s), Running: true}, {At: at(59 * s), Running: true}, {At: at(64 * s)}, {At: at(69 * s)},
+			},
+			want: 59 * s,
+		},
+		{
+			name: "8-P6 60 秒ちょうどなら記録する",
+			checks: []launch.Check{
+				{At: at(30 * s), Running: true}, {At: at(60 * s), Running: true}, {At: at(65 * s)}, {At: at(70 * s)},
+			},
+			want:       60 * s,
+			wantRecord: true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := newEnv(nil, nil)
+			got, record := e.l.PlayTime(&launch.Play{ExePath: exePath, StartedAt: t0}, tt.checks)
+			if got != tt.want || record != tt.wantRecord {
+				t.Errorf("PlayTime = %v, %v, want %v, %v", got, record, tt.want, tt.wantRecord)
+			}
+		})
+	}
+}
+
+func TestConfig(t *testing.T) {
+	t.Run("8章/プレイ時間の計測/調べる間隔と記録する最短の時間を Config で変えられる", func(t *testing.T) {
+		results := []result{{}, {running: true}, {running: true}, {running: true}, {}, {}}
+		e := newEnvWith(results, nil, launch.Config{CheckInterval: time.Second, MinDuration: 3 * time.Second})
+		p, err := e.l.Start(exePath)
+		if err != nil {
+			t.Fatalf("Start: %v", err)
+		}
+		checks, err := e.l.Wait(context.Background(), p, nil)
+		if err != nil {
+			t.Fatalf("Wait: %v", err)
+		}
+		want := []time.Duration{time.Second, time.Second, time.Second, time.Second, time.Second}
+		if diff := cmp.Diff(want, e.clock.sleeps); diff != "" {
+			t.Errorf("sleeps (-want +got):\n%s", diff)
+		}
+		if d, record := e.l.PlayTime(p, checks); d != 3*time.Second || !record {
+			t.Errorf("PlayTime = %v, %v, want 3s, true", d, record)
 		}
 	})
 }

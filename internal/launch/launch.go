@@ -38,6 +38,10 @@ type Config struct {
 	// Sleep は、d だけ待つ。ctx が打ち切られたら、そのエラーを返す。
 	Sleep  func(ctx context.Context, d time.Duration) error
 	Logger *slog.Logger
+	// CheckInterval は、待機の中で調べる間隔（8-P3）。0 なら 5 秒
+	CheckInterval time.Duration
+	// MinDuration は、記録する最短の時間（8-P6）。0 なら 60 秒
+	MinDuration time.Duration
 }
 
 type Launcher struct {
@@ -98,7 +102,7 @@ func (l *Launcher) Start(exePath string) (*Play, error) {
 
 // Wait は、終了を見つけたら、調べた結果を順に返す。ctx が打ち切られたら、終了を見つける前でも、結果を返さずに
 // ctx のエラーを返す（8-P7）。
-func (l *Launcher) Wait(ctx context.Context, p *Play) ([]Check, error) {
+func (l *Launcher) Wait(ctx context.Context, p *Play, onCheck func(time.Duration)) ([]Check, error) {
 	var checks []Check
 	stopped := 0
 	for stopped < stoppedChecks {
@@ -126,6 +130,10 @@ func (l *Launcher) Wait(ctx context.Context, p *Play) ([]Check, error) {
 		}
 	}
 	return checks, nil
+}
+
+func (l *Launcher) PlayTime(p *Play, checks []Check) (d time.Duration, record bool) {
+	return 0, false
 }
 
 func sleep(ctx context.Context, d time.Duration) error {

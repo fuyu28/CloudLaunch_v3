@@ -312,7 +312,7 @@ func (l *LaunchService) start(ctx context.Context, gameID, warning string) Launc
 	l.waits.Add(1)
 	go func() {
 		defer l.waits.Done()
-		checks, err := l.launcher.Wait(l.ctx, p)
+		checks, err := l.launcher.Wait(l.ctx, p, nil)
 		// SyncService の印を外してから、帯から外す。逆の順だと、画面が同期の操作を押せるようにした後の一瞬に押された確認を、
 		// Go がプレイ中として断り、カードにエラーが残る
 		l.sync.endPlay(gameID)
