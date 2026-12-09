@@ -102,7 +102,7 @@ e2e/                   GUI の実機のシナリオ（Playwright Test）。e2e �
 - lefthook を選んだ理由: `docs/adr/2026-10-23_00-30_git-hooks-lefthook.md`
 - ツールのバージョンは `mise.toml` で固定する。clone したら `mise install` と `lefthook install` を実行する
 - よく使うコマンドは `mise.toml` のタスクにまとめてある（一覧は `mise tasks`）。PR を出す前は `mise run check` で、CI と同じ組み合わせ（フォーマットの確認、両方の GOOS のリント、テスト、フロントの型検査とビルド）を確かめる。objstore の契約テストは `mise run test-contract` で、versitygw を立てるところから行う
-- テストを絞って走らせるときも、`go test` や `mise exec -- go test` を直接使わず、`mise run test -- ./internal/objstore -run TestCheck` のようにタスクに引数を渡す。タスクは許可リスト（`.claude/settings.json`）に入っていて確認なしで走り、CI と同じ `-race` が付くため
+- テストを絞って走らせるときも、`go test` や `mise exec -- go test` を直接使わず、`mise run test -- ./internal/objstore -run TestCheck` のようにタスクに引数を渡す。タスクは Claude Code の許可リスト（`.claude/settings.json`）に入っていて確認なしで走り、CI と同じ `-race` が付くため
 - ADR のファイル名や更新履歴に書く JST の日時は、`mise run show-jst` で取る。Windows の Git Bash の `date` は `TZ=Asia/Tokyo` を解釈せず、UTC を返すため
 - フロントと `e2e/` の依存の導入・型検査・ビルド・シナリオは、`bun install`・`bunx tsc`・`bun run check` などを直接実行せず、mise のタスク（`check-frontend`・`build-gui`・`test-e2e` など）で行う。タスクは依存の導入（`bun install --frozen-lockfile`）から順に行い、CI と同じ組み合わせになる。素のコマンドを組み立てると、手順が CI とずれるため
 - GUI は `mise run run-gui` でビルドして起動する。フロントの見た目を見ながら直すときは `mise run run-gui-dev` で、Vite の開発サーバーにつないだ開発用の GUI を起動する。保存した Svelte と CSS がすぐに反映される。Go のサービスやイベントを変えたら `mise run generate-gui-bindings` でバインディングを生成し直してコミットする。Linux では、wails3 のインストールと GUI のビルドに GTK4 版の WebKitGTK（Ubuntu では `libgtk-4-dev`・`libwebkitgtk-6.0-dev`）が、日本語の表示にフォント（`fonts-noto-cjk`）が要る
@@ -162,6 +162,8 @@ exported な識別子すべてへの godoc は必須にしない。
 - 同期コアや CLI の振る舞いを変えた PR は、出す前に、R2 の接続情報を保存したデータの置き場所で CLI を実際に動かし、変えた振る舞いを確かめる。実行したコマンドと結果は PR の「テスト計画」に書く。テストは偽のリモートと versitygw で走るので、本物の R2 との違いやつなぎ目の問題はそこでしか出ないため
 - `e2e/` を触るとき、GUI を変えた PR のテスト計画を作るときは、先に `e2e/AGENTS.md`（シナリオの走らせ方、直す前のコードで落ちることの確かめ方、computer use での確かめ方）を読む
 - PR を作る前（push する前）に、`before-pr` のスキル（`/before-pr`）を使い、その手順でレビュー（`/code-review high`、Codex のレビュー、コメントの照合）をかける。Codex をワーカーとして起動するときの注意も、このスキルにある
+- エージェントのスキルの実体は `.agents/skills/` に置き、`.claude/skills` はそこへの symlink にする。Codex は `.agents/skills/` を、Claude Code は `.claude/skills/` を自動で読むので、同じスキルを二重に置かずに両方から使える。Claude Code だけが読む許可の設定は `.claude/settings.json` に、入口はルートの `CLAUDE.md`（`@AGENTS.md` の取り込みだけ）に置く
+  - Windows で symlink を checkout するには、開発者モードと、リポジトリの `core.symlinks` を `true` にすることが要る（Git for Windows の既定は `false`）。clone するときは `git clone -c core.symlinks=true` とする。`false` のまま clone した場合は、`git config core.symlinks true` のあとで `git checkout -- .claude/skills` を実行して作り直す。`false` のままだと、`.claude/skills` はリンク先のパスを書いただけのファイルになり、Claude Code がスキルを見つけられない
 - `/simplify` は PR ごとにはかけず、マイルストーンを閉じる前に dev 全体にかける。整理は `refactor/…` の PR に分ける。重複は PR をまたいで生まれることが多く、PR ごとにかけると整理の変更が差分に乗って、オーナーが全行を読める量を超えやすいため
 
 ## docs/
