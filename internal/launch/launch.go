@@ -68,6 +68,10 @@ type Check struct {
 	Running bool
 }
 
+func (l *Launcher) CheckStart(exePath string) error {
+	return errors.New("not implemented")
+}
+
 // Start は、実行中でないと確かめられたときだけ起動する（8-P2）。調べられないときも、アプリの外で起動したプレイを
 // 途中から数えないよう、起動しない。
 func (l *Launcher) Start(exePath string) (*Play, error) {

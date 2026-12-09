@@ -136,6 +136,53 @@ func TestStart(t *testing.T) {
 	})
 }
 
+func TestCheckStart(t *testing.T) {
+	tests := []struct {
+		name    string
+		result  result
+		want    error
+		wantErr bool
+	}{
+		{
+			name:   "8-P2 起動前の同期の確認より先に、実行中なら起動できないことを返す",
+			result: result{running: true},
+			want:   launch.ErrGameRunning,
+		},
+		{
+			name:    "8-P2 起動前の同期の確認より先に、実行中かを調べられなければ起動できないことを返す",
+			result:  result{err: errors.New("list processes failed")},
+			wantErr: true,
+		},
+		{
+			name:   "7章/起動/起動前の同期の確認より先に、実行ファイルが見つからなければ起動できないことを返す",
+			result: result{err: notFound()},
+			want:   launch.ErrExeNotFound,
+		},
+		{
+			name:   "7章/起動/起動前の同期の確認より先に、実行中でなければ起動できることを返す",
+			result: result{},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := newEnv([]result{tt.result}, nil)
+			err := e.l.CheckStart(exePath)
+			switch {
+			case tt.want != nil && !errors.Is(err, tt.want):
+				t.Errorf("CheckStart = %v, want %v", err, tt.want)
+			case tt.wantErr && err == nil:
+				t.Error("CheckStart = nil, want an error")
+			case tt.want == nil && !tt.wantErr && err != nil:
+				t.Errorf("CheckStart = %v, want nil", err)
+			}
+			// 確かめるだけで、起動しない
+			if len(e.started) != 0 {
+				t.Errorf("started = %v, want none", e.started)
+			}
+		})
+	}
+}
+
 func TestWait(t *testing.T) {
 	sec := func(n int) time.Time { return t0.Add(time.Duration(n) * time.Second) }
 	tests := []struct {
