@@ -372,11 +372,12 @@ func (l *LaunchService) setElapsed(gameID, elapsed string) {
 }
 
 // checkAfterExit は、終了後の確認（仕様書 7 章）。判定が Push のときだけ、確認ダイアログを開かせる。ほかの判定と、確認の
-// 失敗は、カードの判定を変えるだけにする。
+// 失敗は、カードの判定を変えるだけにする。確認が打ち切られても、記録の失敗と記録した後の読み込み直しを画面に届けるよう、
+// イベントは送る。打ち切られた判定（View.Superseded）は、画面がカードに出さない。
 func (l *LaunchService) checkAfterExit(gameID, title, recordError string) {
 	v := l.sync.Check(l.ctx, gameID)
-	send := !v.Superseded && l.ctx.Err() == nil
-	confirm := send && v.Dialog != nil && v.Badge.Kind == BadgeUpload
+	send := l.ctx.Err() == nil
+	confirm := send && !v.Superseded && v.Dialog != nil && v.Badge.Kind == BadgeUpload
 
 	l.mu.Lock()
 	// 判定の結果を先に送り、状態を外すのは後にする。逆の順だと、カードが確認の前の判定を一瞬出す

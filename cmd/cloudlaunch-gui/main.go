@@ -101,7 +101,7 @@ func runApp(dir, logPath string, logFile *os.File) error {
 		Name:    "CloudLaunch",
 		Windows: winOpts,
 		Services: []application.Service{
-			application.NewService(&HomeService{store: s, sync: syncs, images: images, banner: recoverBanner(err, logPath)}),
+			application.NewService(&HomeService{store: s, sync: syncs, images: images, banner: recoverBanner(err, logPath), logger: logger}),
 			application.NewService(syncs),
 			application.NewService(backups),
 			application.NewService(games),

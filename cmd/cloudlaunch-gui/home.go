@@ -4,6 +4,7 @@ package main
 import (
 	"context"
 	"errors"
+	"log/slog"
 
 	"github.com/fuyu28/CloudLaunch_v3/internal/metasync"
 	"github.com/fuyu28/CloudLaunch_v3/internal/store"
@@ -17,6 +18,7 @@ type HomeService struct {
 	// images は、画像のキャッシュの置き場所だけを使う
 	images *metasync.Core
 	banner string
+	logger *slog.Logger
 }
 
 type HomeView struct {
@@ -45,12 +47,15 @@ func (h *HomeService) Load(ctx context.Context) (HomeView, error) {
 	}
 	cards := make([]GameCard, 0, len(games))
 	for _, g := range games {
-		sessions, err := h.store.Sessions(ctx, g.ID)
-		if err != nil {
-			return HomeView{}, err
+		// プレイ履歴を読めなくても、一覧と同期の操作は出せるので、そのゲームの表示だけを失敗にする
+		summary := "プレイ時間を読めませんでした"
+		if sessions, err := h.store.Sessions(ctx, g.ID); err != nil {
+			h.logger.Error("read play sessions failed", "gameId", g.ID, "err", err)
+		} else {
+			summary = playSummary(sessions)
 		}
 		cards = append(cards, GameCard{
-			ID: g.ID, Title: g.Title, Brand: g.Brand, ImageURL: imageURL(h.images, g.ImageSha256), PlaySummary: playSummary(sessions),
+			ID: g.ID, Title: g.Title, Brand: g.Brand, ImageURL: imageURL(h.images, g.ImageSha256), PlaySummary: summary,
 		})
 	}
 	return HomeView{Games: cards, Banner: h.banner, SettingsNotice: h.sync.settingsNotice()}, nil

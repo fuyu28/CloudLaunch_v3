@@ -539,21 +539,25 @@
     });
   });
 
-  // recordErrors は、プレイ履歴を記録できなかったゲームの、ホームの上の帯に出す文言。次に記録できたら消す
+  // recordErrors は、プレイ履歴を記録できなかったゲームの、ホームの上の帯に出す文言。そのゲームの次の終了で記録に失敗
+  // しなければ（記録しない短いプレイを含む）消す
   let recordErrors = $state<Record<string, string>>({});
 
   Events.On(LaunchExited, (ev) => {
     const { gameId, title, view: v, confirm, recordError } = ev.data;
     if (recordError) recordErrors[gameId] = `${title}: ${recordError}`;
     else delete recordErrors[gameId];
-    delete pending[gameId];
-    cards[gameId] = checkCard(v);
-    delete dialogs[gameId];
-    if (v.dialog) {
-      dialogs[gameId] = v.dialog;
-      if (confirm) queued.push({ gameId, title, view: v.dialog, initial: TransferDirection.TransferUpload });
+    // 打ち切られた確認の判定は、打ち切った側の確認の結果のほうが新しいので出さない
+    if (!v.superseded) {
+      delete pending[gameId];
+      cards[gameId] = checkCard(v);
+      delete dialogs[gameId];
+      if (v.dialog) {
+        dialogs[gameId] = v.dialog;
+        if (confirm) queued.push({ gameId, title, view: v.dialog, initial: TransferDirection.TransferUpload });
+      }
     }
-    // メタ情報の同期で変わったタイトル・ブランド・画像を出す
+    // 記録したプレイ時間と、メタ情報の同期で変わったタイトル・ブランド・画像を出す
     loadHome();
   });
 
