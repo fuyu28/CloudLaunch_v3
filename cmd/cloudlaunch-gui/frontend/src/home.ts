@@ -25,6 +25,7 @@ export type HomeContext = {
   readonly refreshError: string;
   // removedNotice は、詳細で開いていたゲームが一覧から消えてホームに戻したときに、ホームの帯に出す文言
   readonly removedNotice: string;
+  readonly recordErrors: Record<string, string>;
   // launching は、起動の応答を待っているゲーム。launchErrors は、最後の起動の失敗で、次の起動か編集の保存で消す
   readonly launching: Record<string, boolean>;
   readonly launchErrors: Record<string, LaunchView>;

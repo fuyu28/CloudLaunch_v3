@@ -14,13 +14,15 @@
 
   // editGameId があれば編集にする。onRegistered と onSaved は、閉じた後に届いた応答でも呼ぶ。閉じた後に届いた失敗は、この中に
   // 出せないので formFailures に書き、開いた画面が出す。switcher は、登録のモーダルのほかの中身への入口の列で、入力の段階の
-  // 上にだけ出す。引数は、登録の応答を待っているか
+  // 上にだけ出す。引数は、登録の応答を待っているか。onLinked は、旧版のプレイ履歴を取り込んだときに呼び、詳細の総プレイ時間を
+  // 読み直させる
   let {
     editGameId = "",
     focusExe = false,
     onClose,
     onSaved,
     onRegistered,
+    onLinked,
     switcher,
   }: {
     editGameId?: string;
@@ -28,6 +30,7 @@
     onClose: () => void;
     onSaved?: (gameId: string) => void;
     onRegistered?: (gameId: string) => void;
+    onLinked?: () => void;
     switcher?: Snippet<[boolean]>;
   } = $props();
 
@@ -353,7 +356,11 @@
   </div>
   {#if legacy}
     <!-- 閉じ方によらず、選んでいない分は取り込まない（仕様書 9-K1） -->
-    <LegacyChooser {gameId} {legacy} onSkip={onClose} onLinked={showClose} />
+    <LegacyChooser {gameId} {legacy} onSkip={onClose} onLinked={() => {
+        onLinked?.();
+        showClose();
+      }}
+    />
   {/if}
   {#if !choosingLegacy}
     <div class="modal-actions"><button bind:this={closeButton} onclick={onClose}>閉じる</button></div>
