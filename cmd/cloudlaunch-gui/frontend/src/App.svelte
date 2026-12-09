@@ -664,9 +664,9 @@
   {@const close = () => (adding = null)}
   <Modal title={addTitle} onClose={close}>
     {#if adding === "register"}
-      <GameForm onClose={close} onRegistered={(id) => onAdded([id])} {switcher} />
+      <GameForm onClose={close} onRegistered={(id) => onAdded([id])} onLinked={loadHome} {switcher} />
     {:else}
-      <ImportForm onClose={close} onImported={onAdded} {switcher} />
+      <ImportForm onClose={close} onImported={onAdded} onLinked={loadHome} {switcher} />
     {/if}
   </Modal>
 {/if}

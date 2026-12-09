@@ -125,6 +125,8 @@
           {/if}
         {/if}
         {#if saveError}<div class="error">{saveError}</div>{/if}
+        <!-- 詳細から起動して詳細のまま終わったときも、記録できなかったことに気づけるよう、ホームの上の帯と同じ文言を出す -->
+        {#if app.recordErrors[game.id]}<div class="error">{app.recordErrors[game.id]}</div>{/if}
         {#if note?.status}<div class="status">{note.status}</div>{/if}
         {#if note?.error}<div class="error">{note.error}</div>{/if}
       </div>
