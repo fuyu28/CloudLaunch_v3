@@ -2,8 +2,8 @@ import { readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { expect, openGame, remoteTimeout, test, waitChecked, type DummyGame, type Games, type PC } from "../fixtures";
 
-// ダミーのゲームは 8 秒動いて終わる。終了は 5 秒ごとの確認で 2 回続けて実行中でないと見つかる（仕様書 8-P3・8-P4）ので、
-// 起動から 15〜20 秒ほどで帯から消える。リモートを待つ上限（60 秒）で待つ
+// ダミーのゲームは 8 秒動いて終わる。終了は、e2e のビルドでは 1 秒ごとの確認で 2 回続けて実行中でないと見つかる
+// （仕様書 8-P3・8-P4）ので、起動から 10 秒ほどで帯から消える。リモートを待つ上限（60 秒）で待つ
 const runSeconds = 8;
 
 // pullable は、B で上げたセーブを、セーブのない A に取り込む。A の判定は Pull になる（仕様書 4-D3）
@@ -87,6 +87,36 @@ test("起動/ホームのカードの画像を押すと起動できる", async (
   await expect(a.getByRole("heading", { name: "CloudLaunch", level: 1 })).toBeVisible();
   // 後片付けで消す前に、終了を待つ
   await expect(a.locator("footer.transfers")).toHaveCount(0, { timeout: remoteTimeout });
+});
+
+// e2e のビルドでは、調べる間隔が 1 秒、記録する最短の時間が 3 秒なので、8 秒動くダミーのゲームは 60 秒以上遊んだものとして
+// 記録される（docs/adr/2026-12-09_15-43_gui-play-time.md）
+test("起動/60 秒以上遊ぶとプレイ履歴を記録し、詳細の合計に出す", async ({ pcA, pcB, games }) => {
+  const game = await games.add(pcA, { title: "E2E プレイ時間", saves: { "slot1.sav": "セーブ" } });
+  await pcA.cli("push", "--game", game.id);
+  await games.setRunSeconds(pcA, game, runSeconds);
+  const a = await pcA.launch();
+  await waitChecked(a, game.title);
+  await openGame(a, game.title);
+  const played = a.locator("main .played");
+  await expect(played).toHaveText("まだ遊んでいません");
+
+  await a.getByRole("button", { name: "起動", exact: true }).click();
+  // 帯の経過時間は分の単位で、1 分に届くまでは「1分未満」と出す
+  await expect(a.locator("footer.transfers")).toContainText("プレイ中 1分未満", { timeout: remoteTimeout });
+
+  // 記録した後に終了後の確認をし、詳細を読み込み直して合計を出す。1 分未満の合計は秒で出す
+  await expect(a.locator("footer.transfers")).toHaveCount(0, { timeout: remoteTimeout });
+  await expect(played).toHaveText(/^総プレイ時間 \d+秒　最終プレイ \d{4}-\d{2}-\d{2} \d{2}:\d{2}$/, { timeout: remoteTimeout });
+  expect(await pcA.log()).toContain("play session recorded");
+  const summary = await played.textContent();
+
+  // 終了後の確認のメタ情報の同期で上げたプレイ履歴を、もう 1 台の PC が取り込んで同じ合計を出す
+  await games.importTo(pcB, game);
+  const b = await pcB.launch();
+  await waitChecked(b, game.title);
+  await openGame(b, game.title);
+  await expect(b.locator("main .played")).toHaveText(summary!, { timeout: remoteTimeout });
 });
 
 test("起動/起動前にダウンロードの確認を出し、同期してから起動する", async ({ pcA, pcB, games }) => {
