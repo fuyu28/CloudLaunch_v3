@@ -189,7 +189,7 @@
     // 全ゲームの確認に、登録・取り込んだゲームも入る
     addedIds = [];
     settingsGen++;
-    dialog = null;
+    closeDialog();
     dialogs = {};
     cards = {};
     loadHome().then(checkAll);
@@ -240,7 +240,7 @@
     removedNotice = detailTitle
       ? `開いていた「${detailTitle}」は一覧からなくなりました`
       : "開いていたゲームは一覧からなくなりました";
-    if (dialog?.gameId === detailId) dialog = null;
+    if (dialog?.gameId === detailId) closeDialog();
     leaveToHome();
   }
 
@@ -298,7 +298,7 @@
     const run = ++checkAllRun;
     refreshing = true;
     refreshError = "";
-    const ids = gameIds.filter((id) => id !== dialog?.gameId);
+    const ids = gameIds.filter((id) => id !== dialog?.gameId && !launchPhase(id));
     pending = Object.fromEntries(ids.map((id) => [id, true]));
     try {
       await SyncService.CheckAll(ids, run);
@@ -456,10 +456,10 @@
     return launchPhase(gameId) === LaunchPhase.LaunchPlaying;
   }
 
-  // isLaunching は、Go が起動前の確認・返事の待ち・終了後の確認のどれかをしているかを返す
+  // isLaunching は、Go が起動前・終了後の確認か起動前の転送をしているかを返す。確認ダイアログの返事を待つ間は含めない。
+  // ダイアログはモーダルで裏の操作を押させず、画面を読み込み直してダイアログが消えたときは、起動を押し直せるようにするため
   function isLaunching(gameId: string): boolean {
-    const p = launchPhase(gameId);
-    return p === LaunchPhase.LaunchChecking || p === LaunchPhase.LaunchWaiting;
+    return launchPhase(gameId) === LaunchPhase.LaunchChecking;
   }
 
   // callLaunch は、Go の呼び出しそのものが失敗したときも、起動の失敗として出す

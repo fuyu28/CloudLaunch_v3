@@ -97,6 +97,8 @@ type gameOp struct {
 	transferring bool
 	// background は、全ゲームの確認の中の確認であることを表す。設定の保存を拒まずに打ち切られる
 	background bool
+	// launch は、起動前の確認であることを表す。返事を待つ間の plan を、後から始まった全ゲームの確認に置き換えさせない
+	launch bool
 }
 
 type CheckView struct {
@@ -269,6 +271,7 @@ func (s *SyncService) beginLaunchCheck(gameID string, cancel context.CancelFunc)
 		return nil, cores{}, setupMessage(s.setup) + "。「設定」から直してください", ""
 	}
 	op, c = s.startCheckLocked(gameID, cancel, false)
+	op.launch = true
 	return op, c, "", ""
 }
 
@@ -407,7 +410,7 @@ func (s *SyncService) beginCheck(gameID string, cancel context.CancelFunc, backg
 		if prev.transferring {
 			return nil, cores{}, "転送中なので確認できません"
 		}
-		if background && (prev.cancel != nil || !prev.background && prev.seq > since) {
+		if background && (prev.cancel != nil || prev.launch || !prev.background && prev.seq > since) {
 			return nil, cores{}, "確認中です"
 		}
 	}
@@ -665,9 +668,19 @@ func (s *SyncService) beginPlay(gameID string) string {
 			op.cancel()
 			delete(s.ops, gameID)
 		}
+		op.launch = false
 	}
 	s.playing[gameID] = true
 	return ""
+}
+
+// releaseLaunch は、起動前の確認ダイアログが閉じられた後に、その plan を全ゲームの確認で置き換えられるようにする。
+func (s *SyncService) releaseLaunch(gameID string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if op := s.ops[gameID]; op != nil {
+		op.launch = false
+	}
 }
 
 func (s *SyncService) endPlay(gameID string) {

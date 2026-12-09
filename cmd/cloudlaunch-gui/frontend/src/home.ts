@@ -38,7 +38,7 @@ export type HomeContext = {
   sync: (gameId: string, title: string) => void;
   openBackups: (gameId: string) => void;
   isPlaying: (gameId: string) => boolean;
-  // isLaunching は、Go が起動前の確認・確認ダイアログの返事の待ち・終了後の確認のどれかをしているかを返す
+  // isLaunching は、Go が起動前・終了後の確認か起動前の転送をしているかを返す
   isLaunching: (gameId: string) => boolean;
   launch: (gameId: string) => void;
 };

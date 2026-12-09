@@ -152,9 +152,9 @@ func (l *LaunchService) Launch(ctx context.Context, gameID string) LaunchView {
 		return LaunchView{Error: refused}
 	}
 	if v.Superseded {
-		// 終了の処理が確認を打ち切った
+		// 終了の処理か、呼び出しの取り消しで、確認が打ち切られた
 		l.drop(gameID)
-		return LaunchView{}
+		return LaunchView{Error: "確認が打ち切られたので、起動しませんでした"}
 	}
 	if v.Dialog != nil && (v.Badge.Kind == BadgeDownload || v.Badge.Kind == BadgeConflict) {
 		skip := skipPullWarning
@@ -206,6 +206,7 @@ func (l *LaunchService) Abort(gameID string) {
 	if i := l.indexLocked(gameID); i >= 0 && l.entries[i].Phase == LaunchWaiting {
 		l.entries = slices.Delete(l.entries, i, i+1)
 		l.emitLocked()
+		l.sync.releaseLaunch(gameID)
 	}
 }
 
