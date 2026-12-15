@@ -85,6 +85,7 @@
       </div>
       <div class="info">
         {#if game.brand}<div class="brand">{game.brand}</div>{/if}
+        <div class="played">{game.playSummary}</div>
 
         <div class="buttons">
           <!-- 押せない間も disabled にせず aria-disabled にする。disabled にするとフォーカスが外れ、閉じたダイアログから
@@ -124,6 +125,8 @@
           {/if}
         {/if}
         {#if saveError}<div class="error">{saveError}</div>{/if}
+        <!-- 詳細から起動して詳細のまま終わったときも、記録できなかったことに気づけるよう、ホームの上の帯と同じ文言を出す -->
+        {#if app.recordErrors[game.id]}<div class="error">{app.recordErrors[game.id]}</div>{/if}
         {#if note?.status}<div class="status">{note.status}</div>{/if}
         {#if note?.error}<div class="error">{note.error}</div>{/if}
       </div>
@@ -204,6 +207,10 @@
   }
   .brand {
     font-size: var(--text-md);
+    color: var(--color-muted);
+  }
+  .played {
+    font-size: var(--text-xs);
     color: var(--color-muted);
   }
   .buttons,

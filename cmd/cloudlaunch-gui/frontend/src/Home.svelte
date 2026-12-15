@@ -33,6 +33,10 @@
   {#if app.removedNotice}
     <div class="banner" role="alert">{app.removedNotice}</div>
   {/if}
+  <!-- 削除したゲームの分は、もう消える契機がないので出さない -->
+  {#each Object.entries(app.recordErrors).filter(([id]) => app.view?.games.some((g) => g.id === id)) as [gameId, message] (gameId)}
+    <div class="banner failure error" role="alert"><X size={16} /><span>{message}</span></div>
+  {/each}
   {#if formFailures[registerKey]}
     <div class="banner failure error" role="alert"><X size={16} /><span>{formFailures[registerKey]}</span></div>
   {/if}

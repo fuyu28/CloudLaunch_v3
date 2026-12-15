@@ -1,5 +1,6 @@
-// GUI から起動したゲームの、起動の時点の実行中の確認と、終了の待機（仕様書 8-P2〜8-P4）。起動したプロセスの終了は
-// 待たず、登録した実行ファイルが実行中かを調べ続ける（8-P3）。
+// GUI から起動したゲームの、起動の時点の実行中の確認と、終了の待機（仕様書 8-P2〜8-P4）と、プレイ時間の計算
+// （8-P5・8-P6）。起動したプロセスの終了は待たず、登録した実行ファイルが実行中かを調べ続ける（8-P3）。プレイ履歴の
+// 記録は呼び出す側が行う。
 package launch
 
 import (
@@ -13,6 +14,9 @@ import (
 
 const (
 	checkInterval = 5 * time.Second
+	minDuration   = 60 * time.Second
+	// maxGap を超える間は、PC がスリープしていたとみなして数えない（8-P5）。e2e で間隔を縮めても変えない
+	maxGap = 30 * time.Second
 	// stoppedChecks は、終了とみなすまでに続けて実行中でない回数（8-P4）
 	stoppedChecks = 2
 )
@@ -38,6 +42,10 @@ type Config struct {
 	// Sleep は、d だけ待つ。ctx が打ち切られたら、そのエラーを返す。
 	Sleep  func(ctx context.Context, d time.Duration) error
 	Logger *slog.Logger
+	// CheckInterval は、待機の中で調べる間隔（8-P3）。0 なら 5 秒
+	CheckInterval time.Duration
+	// MinDuration は、記録する最短の時間（8-P6）。0 なら 60 秒
+	MinDuration time.Duration
 }
 
 type Launcher struct {
@@ -53,6 +61,12 @@ func New(cfg Config) *Launcher {
 	}
 	if cfg.Logger == nil {
 		cfg.Logger = slog.Default()
+	}
+	if cfg.CheckInterval == 0 {
+		cfg.CheckInterval = checkInterval
+	}
+	if cfg.MinDuration == 0 {
+		cfg.MinDuration = minDuration
 	}
 	return &Launcher{cfg: cfg}
 }
@@ -97,12 +111,12 @@ func (l *Launcher) Start(exePath string) (*Play, error) {
 }
 
 // Wait は、終了を見つけたら、調べた結果を順に返す。ctx が打ち切られたら、終了を見つける前でも、結果を返さずに
-// ctx のエラーを返す（8-P7）。
-func (l *Launcher) Wait(ctx context.Context, p *Play) ([]Check, error) {
+// ctx のエラーを返す（8-P7）。onCheck は nil でなければ、調べるたびに、その時点までの PlayTime の時間を受け取る。
+func (l *Launcher) Wait(ctx context.Context, p *Play, onCheck func(time.Duration)) ([]Check, error) {
 	var checks []Check
 	stopped := 0
 	for stopped < stoppedChecks {
-		if err := l.cfg.Sleep(ctx, checkInterval); err != nil {
+		if err := l.cfg.Sleep(ctx, l.cfg.CheckInterval); err != nil {
 			return nil, err
 		}
 		running, err := l.cfg.Processes.Running(p.ExePath)
@@ -119,6 +133,11 @@ func (l *Launcher) Wait(ctx context.Context, p *Play) ([]Check, error) {
 			running = false
 		}
 		checks = append(checks, Check{At: l.cfg.Now(), Running: running})
+		if onCheck != nil {
+			// 終了の後と同じ計算を使い、途中で知らせる時間と記録する時間を食い違わせない
+			d, _ := l.PlayTime(p, checks)
+			onCheck(d)
+		}
 		if running {
 			stopped = 0
 		} else {
@@ -126,6 +145,19 @@ func (l *Launcher) Wait(ctx context.Context, p *Play) ([]Check, error) {
 		}
 	}
 	return checks, nil
+}
+
+// PlayTime は、8-P5 の時間を秒未満を切り捨てて返し、record で 8-P6 の最短の時間に届いたかを返す。
+func (l *Launcher) PlayTime(p *Play, checks []Check) (d time.Duration, record bool) {
+	prev := p.StartedAt
+	for _, c := range checks {
+		if gap := c.At.Sub(prev); c.Running && gap <= maxGap {
+			d += gap
+		}
+		prev = c.At
+	}
+	d = d.Truncate(time.Second)
+	return d, d >= l.cfg.MinDuration
 }
 
 func sleep(ctx context.Context, d time.Duration) error {

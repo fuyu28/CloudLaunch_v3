@@ -95,13 +95,13 @@ func runApp(dir, logPath string, logFile *os.File) error {
 	syncs := newSyncService(c, s, logger, setup)
 	games := &GameService{store: s, meta: images, logger: logger, sync: syncs}
 	settingsService := &SettingsService{settings: set, sync: syncs, open: open, logger: logger, logPath: logPath}
-	launcher := launch.New(launch.Config{Processes: platform.Processes{}, Start: platform.StartGame, Logger: logger})
+	launcher := launch.New(launchConfig(launch.Config{Processes: platform.Processes{}, Start: platform.StartGame, Logger: logger}))
 	launches := newLaunchService(s, syncs, launcher, logger)
 	app := application.New(application.Options{
 		Name:    "CloudLaunch",
 		Windows: winOpts,
 		Services: []application.Service{
-			application.NewService(&HomeService{store: s, sync: syncs, images: images, banner: recoverBanner(err, logPath)}),
+			application.NewService(&HomeService{store: s, sync: syncs, images: images, banner: recoverBanner(err, logPath), logger: logger}),
 			application.NewService(syncs),
 			application.NewService(backups),
 			application.NewService(games),

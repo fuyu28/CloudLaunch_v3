@@ -17,14 +17,16 @@
   import PathField from "./PathField.svelte";
 
   // onImported は、閉じた後に届いた応答でも、1 件でも取り込めたら呼ぶ。switcher は、ほかの中身への入口の列で、引数は
-  // 取り込みの応答を待っているか
+  // 取り込みの応答を待っているか。onLinked は、旧版のプレイ履歴を取り込んだときに呼び、詳細の総プレイ時間を読み直させる
   let {
     onClose,
     onImported,
+    onLinked,
     switcher,
   }: {
     onClose: () => void;
     onImported: (gameIds: string[]) => void;
+    onLinked: () => void;
     switcher?: Snippet<[boolean]>;
   } = $props();
 
@@ -406,7 +408,10 @@
           section
           bind:busy={linking[gameId]}
           onSkip={() => (skipped[gameId] = true)}
-          onLinked={(legacyGameId) => (linked[gameId] = legacyGameId)}
+          onLinked={(legacyGameId) => {
+            linked[gameId] = legacyGameId;
+            onLinked();
+          }}
         />
       </section>
     {/each}

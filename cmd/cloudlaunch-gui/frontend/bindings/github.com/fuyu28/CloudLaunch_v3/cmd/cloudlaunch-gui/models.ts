@@ -334,6 +334,11 @@ export class ExitedEvent {
     "view": CheckView;
     "confirm": boolean;
 
+    /**
+     * RecordError は、プレイ履歴を記録できなかったときに、ホームの上の帯に出す
+     */
+    "recordError": string;
+
     /** Creates a new ExitedEvent instance. */
     constructor($$source: Partial<ExitedEvent> = {}) {
         if (!("gameId" in $$source)) {
@@ -347,6 +352,9 @@ export class ExitedEvent {
         }
         if (!("confirm" in $$source)) {
             this["confirm"] = false;
+        }
+        if (!("recordError" in $$source)) {
+            this["recordError"] = "";
         }
 
         Object.assign(this, $$source);
@@ -505,6 +513,11 @@ export class GameCard {
      */
     "imageUrl": string;
 
+    /**
+     * PlaySummary は、詳細に出す総プレイ時間と最終プレイ。ホームのカードには出さない
+     */
+    "playSummary": string;
+
     /** Creates a new GameCard instance. */
     constructor($$source: Partial<GameCard> = {}) {
         if (!("id" in $$source)) {
@@ -518,6 +531,9 @@ export class GameCard {
         }
         if (!("imageUrl" in $$source)) {
             this["imageUrl"] = "";
+        }
+        if (!("playSummary" in $$source)) {
+            this["playSummary"] = "";
         }
 
         Object.assign(this, $$source);
@@ -824,6 +840,11 @@ export class LaunchGame {
      */
     "warning": string;
 
+    /**
+     * Elapsed は、プレイ中のその時点までのプレイ時間（8-P5）で、帯のプレイ中の行に出す
+     */
+    "elapsed": string;
+
     /** Creates a new LaunchGame instance. */
     constructor($$source: Partial<LaunchGame> = {}) {
         if (!("gameId" in $$source)) {
@@ -837,6 +858,9 @@ export class LaunchGame {
         }
         if (!("warning" in $$source)) {
             this["warning"] = "";
+        }
+        if (!("elapsed" in $$source)) {
+            this["elapsed"] = "";
         }
 
         Object.assign(this, $$source);
