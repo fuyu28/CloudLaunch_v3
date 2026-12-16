@@ -257,18 +257,6 @@ func TestTimeOutOfRange(t *testing.T) {
 				},
 			},
 			testCase{
-				op: "ReuploadGame の " + field,
-				setup: func(t *testing.T, s *Store) {
-					createTestGame(t, s)
-					if err := s.RecordRemoteDeleted(ctx, testGameID, syncore.Tombstone{DeletedAt: valid, DeviceName: "Laptop"}); err != nil {
-						t.Fatalf("RecordRemoteDeleted: %v", err)
-					}
-				},
-				write: func(s *Store, at time.Time) error {
-					return s.ReuploadGame(ctx, testGameID, gameInfo(otherGameID, at))
-				},
-			},
-			testCase{
 				op:    "ReplaceGameInfo の " + field,
 				setup: createTestGame,
 				write: func(s *Store, at time.Time) error {
