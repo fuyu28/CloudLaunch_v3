@@ -539,7 +539,7 @@ func gameImport(ctx context.Context, args []string, stdout io.Writer) error {
 }
 
 // gameDelete は、--remote がなければ登録だけを解除し、リモートには接続しない（仕様書 8-X1）。--remote なら、--confirm-title を
-// 強い確認（8-X4）とみなし、DB のタイトルと完全に一致しなければ、何も変えずに拒否する。gameId の打ち間違いで別のゲームを
+// 強い確認（8-X2）とみなし、DB のタイトルと完全に一致しなければ、何も変えずに拒否する。gameId の打ち間違いで別のゲームを
 // 消さないため。
 func gameDelete(ctx context.Context, args []string, stdout io.Writer) error {
 	fs := flag.NewFlagSet("game delete", flag.ContinueOnError)
@@ -598,7 +598,7 @@ func unregisterGame(ctx context.Context, gameID, dataDir string, stdout io.Write
 	return err
 }
 
-// explainDeleteError は、ゲームの削除が止まった場所（仕様書 8-X8〜8-X10）ごとに、利用者がすることを添える。
+// explainDeleteError は、ゲームの削除が止まった場所（仕様書 8-X9・8-X10）ごとに、利用者がすることを添える。
 func explainDeleteError(err error, gameID, dataDir string) error {
 	unregister := cliCommand(dataDir, "game delete", "--game", gameID)
 	switch {
