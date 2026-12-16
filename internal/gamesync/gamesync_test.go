@@ -3,6 +3,7 @@ package gamesync_test
 import (
 	"context"
 	"errors"
+	"io"
 	"io/fs"
 	"log/slog"
 	"os"
@@ -207,6 +208,38 @@ func (e *env) assertMetaNotSynced(t *testing.T, res gamesync.Result) {
 	}
 	if e.hasRemote(t, gameJSONKey) {
 		t.Error("game.json を PUT した")
+	}
+}
+
+// newerRemoteGameInfo は、DB のゲーム情報より updatedAt が新しい game.json。メタ情報を同期すれば、DB のタイトルが
+// Renamed に書き換わる（8-G3）。
+const newerRemoteGameInfo = `{"id":"0192d4e8-0000-7000-8000-000000000001","title":"Renamed","createdAt":"2026-11-03T01:02:03.004Z","updatedAt":"2026-12-01T00:00:00.000Z"}`
+
+// assertMetaNotWritten は、リモートに newerRemoteGameInfo を置いた状態で、メタ情報をリモートにも DB にも書かなかったこと
+// （8-M6）を確かめる。
+func (e *env) assertMetaNotWritten(t *testing.T, res gamesync.Result) {
+	t.Helper()
+	if res.Meta != nil || res.MetaErr != nil {
+		t.Errorf("Meta = %+v, MetaErr = %v, want 同期しない", res.Meta, res.MetaErr)
+	}
+	r, err := e.remote.Get(context.Background(), gameJSONKey)
+	if err != nil {
+		t.Fatalf("Get game.json: %v", err)
+	}
+	body, err := io.ReadAll(r)
+	_ = r.Close()
+	if err != nil {
+		t.Fatalf("read game.json: %v", err)
+	}
+	if string(body) != newerRemoteGameInfo {
+		t.Errorf("game.json = %s, want 置いたまま", body)
+	}
+	info, err := e.store.GameInfo(context.Background(), testGameID)
+	if err != nil {
+		t.Fatalf("GameInfo: %v", err)
+	}
+	if info.Title != "Game" {
+		t.Errorf("DB のタイトル = %q, want Game", info.Title)
 	}
 }
 
@@ -427,10 +460,11 @@ func TestGameSync(t *testing.T) {
 		pcB.assertRecordedDeleted(t)
 	})
 
-	t.Run("8章/セーブとメタ情報の同期/tombstone を確かめ直せなかったら、メタ情報を同期しない", func(t *testing.T) {
+	t.Run("8-M6 tombstone を確かめ直せなかったら、メタ情報を同期しない", func(t *testing.T) {
 		e := newEnv(t)
 		e.writeSave(t, "a.sav", "one")
 		plan := e.check(t, syncore.DecisionPush)
+		e.remote.Set(gameJSONKey, []byte(newerRemoteGameInfo))
 		e.failOn(memstore.OpPut, isObjectKey)
 		e.failOn(memstore.OpGet, is(tombstoneKey))
 
@@ -441,7 +475,7 @@ func TestGameSync(t *testing.T) {
 		if res.RemoteDeleted != nil {
 			t.Errorf("RemoteDeleted = %+v, want nil", res.RemoteDeleted)
 		}
-		e.assertMetaNotSynced(t, res)
+		e.assertMetaNotWritten(t, res)
 	})
 }
 
@@ -560,6 +594,22 @@ func TestCheckWithMeta(t *testing.T) {
 		}
 		e.assertMetaNotSynced(t, res)
 		e.assertRecordedDeleted(t)
+	})
+
+	t.Run("8-M6 確認で tombstone を読めなければ、メタ情報を同期しない", func(t *testing.T) {
+		e := newEnv(t)
+		e.writeSave(t, "a.sav", "one")
+		e.remote.Set(gameJSONKey, []byte(newerRemoteGameInfo))
+		e.failOn(memstore.OpGet, is(tombstoneKey))
+
+		plan, res, err := e.core.CheckWithMeta(t.Context(), testGameID)
+		if !errors.Is(err, errInjected) {
+			t.Errorf("CheckWithMeta error = %v, want injected", err)
+		}
+		if plan.RemoteDeleted != nil {
+			t.Errorf("RemoteDeleted = %+v, want nil", plan.RemoteDeleted)
+		}
+		e.assertMetaNotWritten(t, res)
 	})
 
 	t.Run("8-M3 確認でメタ情報の同期が失敗しても、判定の結果を返し、エラーに混ぜない", func(t *testing.T) {

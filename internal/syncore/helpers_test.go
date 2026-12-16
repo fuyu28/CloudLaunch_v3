@@ -182,8 +182,8 @@ func (e env) putTombstone(t *testing.T) {
 	e.putObject(t, tombstoneKey(), testTombstoneJSON)
 }
 
-// putTombstoneOnGet は、deleted.json の n 回目の GET の直前に deleted.json を置く。2 なら、Status の確認は通り、承認の後の
-// 読み直しで見つかる。それまでの Before は続けて呼ぶので、failOn などで Before を差し替えた後に呼ぶ。
+// putTombstoneOnGet は、deleted.json の n 回目の GET の直前に deleted.json を置く。それまでの Before は続けて呼ぶので、
+// failOn などで Before を差し替えた後に呼ぶ。
 func (e env) putTombstoneOnGet(n int) {
 	prev := e.remote.Before
 	var mu sync.Mutex

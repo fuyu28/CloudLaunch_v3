@@ -1,4 +1,4 @@
-// セーブのバックアップ（仕様書 3 章）。Pull で退避したセーブ（6 章の手順 9）と、ゲームの削除の前のコピー（8-X4）を置く。
+// セーブのバックアップ（仕様書 3 章）。Pull で退避したセーブ（6 章の手順 9）を置く。
 package syncore
 
 import (
@@ -127,8 +127,8 @@ func (c *Core) copyToBackup(ctx context.Context, dir, src, name string) error {
 		return fmt.Errorf("copy to backup: %w", err)
 	}
 	if err := c.cfg.Rename(partial, filepath.Join(dir, name)); err != nil {
-		// 削除のバックアップは呼ぶたびに名前を振るので、残すと次の呼び出しでも消されない。リネームが済んでから書き出しに
-		// 失敗したときは partial がもうないので、消しても最終の名前のコピーは残る
+		// 次の呼び出しはコピーし直すので、消しても失うものはない。リネームが済んでから書き出しに失敗したときは partial が
+		// もうないので、消しても最終の名前のコピーは残る
 		err = fmt.Errorf("rename partial backup: %w", err)
 		if rmErr := os.RemoveAll(partial); rmErr != nil {
 			err = errors.Join(err, fmt.Errorf("remove partial backup: %w", rmErr))
@@ -148,7 +148,7 @@ func removeOld(old string) error {
 // copyTree は src の下の通常のファイルとディレクトリを dst にコピーし、mtime を合わせる。ファイルはディスクへ書き出す。
 // 通常のファイル以外があればエラーにする（仕様書 2 章のセーブフォルダの規則と揃える）。
 // ただし、ディレクトリは isPlainDir ではなく IsDir で見分け、クラウドのフォルダのような reparse point の中もコピーする。
-// ここで拒むと、手順 9 も復旧の 6-R3 も毎回同じところで失敗してジャーナルが残り続け、ゲームの削除（8-X4）もできなくなる。
+// ここで拒むと、手順 9 も復旧の 6-R3 も毎回同じところで失敗してジャーナルが残り続け、ゲームの削除（8-X3）もできなくなる。
 // 中身を読めるなら写して残すほうがよい
 func (c *Core) copyTree(ctx context.Context, src, dst string) error {
 	return filepath.WalkDir(src, func(p string, d fs.DirEntry, err error) error {
@@ -192,7 +192,7 @@ func (c *Core) copyFile(src, dst string) error {
 	return os.Chtimes(dst, info.ModTime(), info.ModTime())
 }
 
-// pruneBackups は、名前の形に合うバックアップを名前の順で新しい 3 個まで残す。created（呼び出した Pull や削除で作ったもの）は、
+// pruneBackups は、名前の形に合うバックアップを名前の順で新しい 3 個まで残す。created（呼び出した Pull か復旧の 6-R3 で作ったもの）は、
 // 時計が戻って名前が古くなっていても消さない（仕様書 3 章）。
 // 削除に失敗しても警告を出すだけにする。古いバックアップが残っても、セーブは失われないため（仕様書 6 章の手順 9）。
 func (c *Core) pruneBackups(ctx context.Context, gameID, created string) {

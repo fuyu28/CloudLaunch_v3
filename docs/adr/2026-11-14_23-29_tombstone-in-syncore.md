@@ -100,3 +100,4 @@ syncore と metasync は互いに import しない（2026-10-23_00-30_package-st
 - 2026-11-14 23:29 作成
 - 2026-11-14 23:48 取り込みの確認は未登録のゲームを相手にし、DB の記録を読めないので、syncore にリモートだけを読む `ReadRemoteTombstone` を置くことにした。「不正」の状態は列挙型ではなく `metasync.ErrInvalidTombstone` で包んだエラーで表すことにした。検証の詳細をログに残せるため。store の `RemoteDeleted` が syncore の型を返すので、8-M4 のために `IsRemoteDeleted` を足すことにした。syncore が tombstone を書くので、`Config.DeviceName` が空なら削除を拒むことにした。置き換える過去の ADR に、game-delete と game-reupload の該当部分を足した
 - 2026-11-14 23:58 「結果 / 影響」を書いた。レビュー指摘の反映として、`Config.Remote` がなければ削除をロックの前に拒むことにした。移す前は閉包の nil で止まっていたが、移した後はバックアップの後で nil 参照になるため
+- 2026-12-16 11:41 「上げ直しの前提の確認」を、2026-12-16_11-34_drop-reupload-and-delete-backup.md で置き換え

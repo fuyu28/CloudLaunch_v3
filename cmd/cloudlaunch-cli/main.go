@@ -3,7 +3,6 @@ package main
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"flag"
 	"fmt"
@@ -34,7 +33,6 @@ const usage = `usage:
   cloudlaunch-cli game remote [--data-dir <dir>]
   cloudlaunch-cli game import --game <gameId> --save-dir <パス> --exe <パス> [--data-dir <dir>]
   cloudlaunch-cli game delete --game <gameId> [--remote --confirm-title <タイトル>] [--data-dir <dir>]
-  cloudlaunch-cli game reupload --game <gameId> [--data-dir <dir>]
   cloudlaunch-cli session add --game <gameId> --duration <秒> [--played-at <RFC3339>] [--data-dir <dir>]
   cloudlaunch-cli legacy import [--data-dir <dir>] <旧版のエクスポートの JSON>
   cloudlaunch-cli legacy link --game <gameId> --legacy-game <旧版の gameId> [--data-dir <dir>]
@@ -74,8 +72,6 @@ func run(ctx context.Context, args []string, stdout io.Writer) error {
 			return gameImport(ctx, args[2:], stdout)
 		case "game delete":
 			return gameDelete(ctx, args[2:], stdout)
-		case "game reupload":
-			return gameReupload(ctx, args[2:], stdout)
 		case "session add":
 			return sessionAdd(ctx, args[2:], stdout)
 		case "legacy import":
@@ -169,9 +165,9 @@ func printRemoteDeleted(c cores, stdout io.Writer, t syncore.Tombstone, err erro
 	if _, werr := fmt.Fprintln(stdout, remoteDeletedLabel(t)); werr != nil {
 		return errors.Join(err, werr)
 	}
-	// 仕様書 8 章「リモートで削除されたゲーム」は、登録の解除か上げ直しを利用者に選ばせる。記録はしたので、どちらも実行できる
-	if _, werr := fmt.Fprintf(stdout, "この PC の登録を解除するときは %s、新しいゲームとして上げ直すときは %s を実行してください\n",
-		cliCommand(c.dataDir, "game delete", "--game", c.gameID), cliCommand(c.dataDir, "game reupload", "--game", c.gameID)); werr != nil {
+	// 仕様書 8 章「リモートで削除されたゲーム」は、自動では登録を解除せず、利用者の操作で解除する
+	if _, werr := fmt.Fprintf(stdout, "この PC の登録を解除するときは %s を実行してください\n",
+		cliCommand(c.dataDir, "game delete", "--game", c.gameID)); werr != nil {
 		return errors.Join(err, werr)
 	}
 	return errors.Join(errRemoteDeleted, err)
@@ -539,7 +535,7 @@ func gameImport(ctx context.Context, args []string, stdout io.Writer) error {
 }
 
 // gameDelete は、--remote がなければ登録だけを解除し、リモートには接続しない（仕様書 8-X1）。--remote なら、--confirm-title を
-// 強い確認（8-X4）とみなし、DB のタイトルと完全に一致しなければ、何も変えずに拒否する。gameId の打ち間違いで別のゲームを
+// 強い確認（8-X2）とみなし、DB のタイトルと完全に一致しなければ、何も変えずに拒否する。gameId の打ち間違いで別のゲームを
 // 消さないため。
 func gameDelete(ctx context.Context, args []string, stdout io.Writer) error {
 	fs := flag.NewFlagSet("game delete", flag.ContinueOnError)
@@ -578,15 +574,10 @@ func gameDelete(ctx context.Context, args []string, stdout io.Writer) error {
 		return fmt.Errorf("--confirm-title がゲームのタイトル %q と一致しないので、削除しません", info.Title)
 	}
 
-	res, err := c.sync.DeleteGame(ctx, c.gameID)
-	if err != nil {
+	if err := c.sync.DeleteGame(ctx, c.gameID); err != nil {
 		return explainDeleteError(err, c.gameID, *dataDir)
 	}
-	backup := "セーブフォルダがないので、バックアップは作っていません"
-	if res.BackupPath != "" {
-		backup = "バックアップは " + res.BackupPath + " にあります"
-	}
-	_, err = fmt.Fprintf(stdout, "リモートのデータを削除し、この PC の登録を解除しました（セーブフォルダはそのままです。%s）\n", backup)
+	_, err = fmt.Fprintln(stdout, "リモートのデータを削除し、この PC の登録を解除しました。セーブフォルダとバックアップは消していません。")
 	return err
 }
 
@@ -599,11 +590,11 @@ func unregisterGame(ctx context.Context, gameID, dataDir string, stdout io.Write
 	if err := s.DeleteGame(ctx, gameID); err != nil {
 		return explainDeleteError(err, gameID, dataDir)
 	}
-	_, err = fmt.Fprintln(stdout, "この PC の登録を解除しました（セーブフォルダとリモートはそのままです）")
+	_, err = fmt.Fprintln(stdout, "この PC の登録を解除しました。セーブフォルダとバックアップ、リモートのデータは消していません。")
 	return err
 }
 
-// explainDeleteError は、ゲームの削除が止まった場所（仕様書 8-X8〜8-X10）ごとに、利用者がすることを添える。
+// explainDeleteError は、ゲームの削除が止まった場所（仕様書 8-X9・8-X10）ごとに、利用者がすることを添える。
 func explainDeleteError(err error, gameID, dataDir string) error {
 	unregister := cliCommand(dataDir, "game delete", "--game", gameID)
 	switch {
@@ -628,60 +619,6 @@ func isPullPending(err error) bool {
 func explainPullPending(err error, dataDir string) error {
 	return fmt.Errorf("途中で止まった Pull が残っています。%s を実行してから、もう一度実行してください: %w",
 		cliCommand(dataDir, "recover"), err)
-}
-
-// gameReupload は DB だけを書き換え、リモートには次の push・pull で新しい gameId の下に PUT する（仕様書 8 章
-// 「リモートで削除されたゲーム」）。リモートには接続しないので、接続先を読まない。
-func gameReupload(ctx context.Context, args []string, stdout io.Writer) error {
-	fs := flag.NewFlagSet("game reupload", flag.ContinueOnError)
-	game := fs.String("game", "", "上げ直すゲームの ID")
-	dataDir := addDataDirFlag(fs)
-	if err := fs.Parse(args); err != nil {
-		return err
-	}
-	if err := requireFlag("game", *game); err != nil {
-		return err
-	}
-	newGameID, err := resolveGameID("")
-	if err != nil {
-		return err
-	}
-	c, err := openCores(ctx, *dataDir, connectNone)
-	if err != nil {
-		return err
-	}
-	defer c.close()
-
-	var res metasync.ReuploadResult
-	err = c.sync.ReuploadGame(ctx, *game, func(ctx context.Context) error {
-		var err error
-		res, err = c.meta.ReuploadGame(ctx, *game, newGameID, time.Now())
-		return err
-	})
-	if err != nil {
-		return explainReuploadError(err, *game, *dataDir)
-	}
-	if _, err := fmt.Fprintf(stdout, "新しい gameId %s で上げ直しました。次の push・pull で、新しい gameId の下にアップロードします\n", newGameID); err != nil {
-		return err
-	}
-	if res.ImageDropped {
-		_, err = fmt.Fprintf(stdout, "画像がキャッシュにないので引き継いでいません。%s で設定し直してください\n",
-			cliCommand(*dataDir, "game set-image", "--game", newGameID))
-	}
-	return err
-}
-
-func explainReuploadError(err error, gameID, dataDir string) error {
-	switch {
-	case errors.Is(err, syncore.ErrNotRemoteDeleted):
-		return fmt.Errorf("このゲームはリモートで削除された記録がないので、上げ直しません。%s で確かめ、削除されていれば push か pull で記録してから、もう一度実行してください: %w",
-			cliCommand(dataDir, "status", "--game", gameID), err)
-	case isPullPending(err):
-		return explainPullPending(err, dataDir)
-	case errors.Is(err, sql.ErrNoRows):
-		return fmt.Errorf("ゲーム %s は登録されていません: %w", gameID, err)
-	}
-	return explainSyncError(err)
 }
 
 // printLegacyMatch は、登録したゲームと未紐付けの旧履歴の照合の結果を出す（仕様書 9-K1・9-K2）。CLI は対話をしないので、
