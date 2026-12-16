@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, openGame, test } from "../fixtures";
+import { expect, makeGameFiles, openGame, test } from "../fixtures";
 
 function editDialog(page: Page) {
   return page.getByRole("dialog", { name: "ゲームを編集" });
@@ -61,4 +61,30 @@ test("編集/保存すると閉じて、詳細に変えた内容が出る", asyn
   await expect(editDialog(a)).toBeHidden();
   await expect(a.getByRole("heading", { name: "E2E 保存した後" })).toBeVisible();
   await expect(a.locator("main")).toContainText("E2E 変えたブランド");
+});
+
+test("編集/ほかのゲームと同じタイトルには変えられず、実行ファイルのパスも書き換えない", async ({ pcA, games }) => {
+  const x = await games.add(pcA, { title: "E2E 重なる編集 X", saves: {} });
+  const y = await games.add(pcA, { title: "E2E 重なる編集 Y", saves: {} });
+  const newFiles = await makeGameFiles(pcA, "edit-same-title", {});
+  const a = await pcA.launch();
+  await openGame(a, y.title);
+  await openEdit(a);
+  const dialog = editDialog(a);
+  const exeBox = dialog.getByRole("textbox", { name: "実行ファイル" });
+  await expect(exeBox).not.toHaveValue("");
+  const exeBefore = await exeBox.inputValue();
+  await dialog.getByRole("textbox", { name: "タイトル" }).fill(x.title);
+  await exeBox.fill(newFiles.exe);
+  await dialog.getByRole("button", { name: "保存", exact: true }).click();
+
+  await expect(dialog.getByText("同じタイトルのゲームがすでに登録されています")).toBeVisible();
+  await expect(dialog).toBeVisible();
+
+  // 「やめる」は下書きを消すので、開き直すと DB の値が出る
+  await dialog.getByRole("button", { name: "やめる" }).click();
+  await expect(dialog).toBeHidden();
+  await openEdit(a);
+  await expect(dialog.getByRole("textbox", { name: "タイトル" })).toHaveValue(y.title);
+  await expect(exeBox).toHaveValue(exeBefore);
 });
