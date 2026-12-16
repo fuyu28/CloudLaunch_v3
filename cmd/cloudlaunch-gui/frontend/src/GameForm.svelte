@@ -120,7 +120,7 @@
   const waiting = new Set<CheckField>();
 
   let gameId = $state("");
-  // confirm は、リモートに同じタイトルの未取り込みのゲームがあるときに Go が返した確認の文。あれば、入力の欄の代わりに出す
+  // confirm があれば、入力の欄の代わりに確認の段階を出す
   let confirm = $state("");
   let backButton = $state<HTMLButtonElement>();
   let warning = $state("");
