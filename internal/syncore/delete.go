@@ -24,8 +24,8 @@ var (
 	ErrUnregisterFailed = errors.New("remote data is deleted but the game is still registered")
 )
 
-// DeleteGame は、同期ロックを握ったまま、Pull ジャーナルと tombstone を確かめ、実行中でなければ tombstone を PUT して DB に
-// 記録し、配下を削除してから、登録を解除する（仕様書 8-X2〜8-X7）。セーブフォルダとバックアップには触れない。tombstone の
+// DeleteGame は、同期ロックを握ったまま、実行中でないことと、Pull ジャーナルと tombstone がないことを確かめ、tombstone を
+// PUT して DB に記録し、配下を削除してから、登録を解除する（仕様書 8-X2〜8-X7）。セーブフォルダとバックアップには触れない。tombstone の
 // deletedAt は Config.Now、deviceName は Config.DeviceName にする。呼び出し側は、強い確認（8-X2）を取ってから呼ぶ。
 // リモートの削除が失敗したら、登録を残して ErrRemoteDeletionFailed で包んだエラーを返す。
 func (c *Core) DeleteGame(ctx context.Context, gameID string) error {
@@ -38,12 +38,6 @@ func (c *Core) DeleteGame(ctx context.Context, gameID string) error {
 	}
 	defer release()
 
-	if err := c.ensureNoPullJournal(ctx, gameID); err != nil {
-		return fmt.Errorf("delete game %s: %w", gameID, err)
-	}
-	if err := c.ensureNotDeleted(ctx, gameID); err != nil {
-		return fmt.Errorf("delete game %s: %w", gameID, err)
-	}
 	game, err := c.cfg.Local.GameLocal(ctx, gameID)
 	if err != nil {
 		return fmt.Errorf("read game %s: %w", gameID, err)
@@ -51,7 +45,14 @@ func (c *Core) DeleteGame(ctx context.Context, gameID string) error {
 	if err := c.ensureNotRunningForDelete(game.ExePath); err != nil {
 		return fmt.Errorf("delete game %s: %w", gameID, err)
 	}
-
+	if err := c.ensureNoPullJournal(ctx, gameID); err != nil {
+		return fmt.Errorf("delete game %s: %w", gameID, err)
+	}
+	// tombstone の確認を PUT の直前に置き、ほかの PC が先に書いた tombstone を上書きしうる間隔を、プロセスの列挙の分だけ
+	// 延ばさない（8-X11）
+	if err := c.ensureNotDeleted(ctx, gameID); err != nil {
+		return fmt.Errorf("delete game %s: %w", gameID, err)
+	}
 	if err := c.deleteRemote(ctx, gameID); err != nil {
 		return fmt.Errorf("delete game %s: %w: %w", gameID, ErrRemoteDeletionFailed, err)
 	}

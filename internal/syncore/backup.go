@@ -192,7 +192,7 @@ func (c *Core) copyFile(src, dst string) error {
 	return os.Chtimes(dst, info.ModTime(), info.ModTime())
 }
 
-// pruneBackups は、名前の形に合うバックアップを名前の順で新しい 3 個まで残す。created（呼び出した Pull や削除で作ったもの）は、
+// pruneBackups は、名前の形に合うバックアップを名前の順で新しい 3 個まで残す。created（呼び出した Pull か復旧の 6-R3 で作ったもの）は、
 // 時計が戻って名前が古くなっていても消さない（仕様書 3 章）。
 // 削除に失敗しても警告を出すだけにする。古いバックアップが残っても、セーブは失われないため（仕様書 6 章の手順 9）。
 func (c *Core) pruneBackups(ctx context.Context, gameID, created string) {

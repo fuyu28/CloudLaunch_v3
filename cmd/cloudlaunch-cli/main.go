@@ -577,7 +577,7 @@ func gameDelete(ctx context.Context, args []string, stdout io.Writer) error {
 	if err := c.sync.DeleteGame(ctx, c.gameID); err != nil {
 		return explainDeleteError(err, c.gameID, *dataDir)
 	}
-	_, err = fmt.Fprintln(stdout, "リモートのデータを削除し、この PC の登録を解除しました（セーブフォルダとバックアップはそのままです）")
+	_, err = fmt.Fprintln(stdout, "リモートのデータを削除し、この PC の登録を解除しました（セーブフォルダとバックアップには手を触れていません）")
 	return err
 }
 
