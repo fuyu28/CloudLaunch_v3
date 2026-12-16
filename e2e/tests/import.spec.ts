@@ -4,6 +4,7 @@ import {
   expect,
   importLegacyExport,
   makeGameFiles,
+  openGame,
   remoteTimeout,
   test,
   waitChecked,
@@ -178,7 +179,16 @@ test("取り込み/旧版の履歴の提案があると結果の段階が出て�
   await expect(importDialog(a)).toBeHidden();
   await expect(a.getByRole("heading", { name: "CloudLaunch", level: 1 })).toBeVisible();
 
-  // 取り込んでいなければ、旧版の履歴は未紐付けのまま残り、同じタイトルで登録するとまた提案される
+  // 取り込んでいなければ、旧版の履歴は未紐付けのまま残り、同じタイトルで登録するとまた提案される。同じタイトルのゲームは
+  // 登録できない（仕様書 8-R1）ので、取り込んだゲームの名前を変えてから登録する
+  await openGame(a, title);
+  await a.getByRole("button", { name: "その他の操作" }).click();
+  await a.getByRole("button", { name: "編集", exact: true }).click();
+  const editDialog = a.getByRole("dialog", { name: "ゲームを編集" });
+  await editDialog.getByRole("textbox", { name: "タイトル" }).fill(`${title} 取り込んだもの`);
+  await editDialog.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(editDialog).toBeHidden();
+  await a.getByRole("button", { name: "戻る" }).click();
   const files = await makeGameFiles(pcA, "legacy-again", {});
   await a.getByRole("button", { name: "ゲームを登録" }).click();
   await registerDialog(a).getByRole("textbox", { name: "タイトル" }).fill(title);
