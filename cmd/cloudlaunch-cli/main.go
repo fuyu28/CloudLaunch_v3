@@ -578,15 +578,10 @@ func gameDelete(ctx context.Context, args []string, stdout io.Writer) error {
 		return fmt.Errorf("--confirm-title がゲームのタイトル %q と一致しないので、削除しません", info.Title)
 	}
 
-	res, err := c.sync.DeleteGame(ctx, c.gameID)
-	if err != nil {
+	if err := c.sync.DeleteGame(ctx, c.gameID); err != nil {
 		return explainDeleteError(err, c.gameID, *dataDir)
 	}
-	backup := "セーブフォルダがないので、バックアップは作っていません"
-	if res.BackupPath != "" {
-		backup = "バックアップは " + res.BackupPath + " にあります"
-	}
-	_, err = fmt.Fprintf(stdout, "リモートのデータを削除し、この PC の登録を解除しました（セーブフォルダはそのままです。%s）\n", backup)
+	_, err = fmt.Fprintln(stdout, "リモートのデータを削除し、この PC の登録を解除しました（セーブフォルダとバックアップはそのままです）")
 	return err
 }
 

@@ -37,7 +37,12 @@ type DeleteResult struct {
 // tombstone を PUT して DB に記録し、配下を削除してから、登録を解除する（仕様書 8-X2〜8-X7）。tombstone の deletedAt は
 // Config.Now、deviceName は Config.DeviceName にする。呼び出し側は、強い確認（8-X4）を取ってから呼ぶ。リモートの削除が
 // 失敗したら、登録を残して ErrRemoteDeletionFailed で包んだエラーを返す。
-func (c *Core) DeleteGame(ctx context.Context, gameID string) (DeleteResult, error) {
+func (c *Core) DeleteGame(ctx context.Context, gameID string) error {
+	_, err := c.deleteGame(ctx, gameID)
+	return err
+}
+
+func (c *Core) deleteGame(ctx context.Context, gameID string) (DeleteResult, error) {
 	if err := c.checkDeleteConfig(); err != nil {
 		return DeleteResult{}, fmt.Errorf("delete game %s: %w", gameID, err)
 	}
