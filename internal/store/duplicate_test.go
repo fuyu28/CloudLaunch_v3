@@ -87,6 +87,12 @@ func TestCreateGameDuplicates(t *testing.T) {
 			wantErr:  ErrDuplicateSaveFolder,
 		},
 		{
+			name:     "8-R3 共有フォルダの根元も、末尾の区切りを揃えて比べる",
+			existing: newTestGame(testGameID, "Game", `\\server\share`),
+			add:      newTestGame(otherGameID, "Other", `\\SERVER\share\`),
+			wantErr:  ErrDuplicateSaveFolder,
+		},
+		{
 			name:     "8-R3 一方がもう一方の中にあるだけなら拒否しない",
 			existing: newTestGame(testGameID, "Game", `C:\Games\Save`),
 			add:      newTestGame(otherGameID, "Other", `C:\Games\Save\Sub`),
