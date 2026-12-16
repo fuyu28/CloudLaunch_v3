@@ -189,6 +189,17 @@ func TestEditGameDuplicates(t *testing.T) {
 		}
 	})
 
+	t.Run("8-R2 前後の空白だけを変える編集は、タイトルを変えない編集として拒否しない", func(t *testing.T) {
+		s := setup(t, " Game")
+
+		if err := s.EditGame(ctx, otherGameID, GameEdit{Title: str("Game")}, testCreatedAt.Add(time.Hour)); err != nil {
+			t.Fatalf("EditGame: %v", err)
+		}
+		if got := info(t, s).Title; got != "Game" {
+			t.Errorf("title = %q, want Game", got)
+		}
+	})
+
 	t.Run("8-R2 タイトルを変えない編集は、ほかのゲームと同じタイトルでも拒否しない", func(t *testing.T) {
 		s := setup(t, "Game")
 
