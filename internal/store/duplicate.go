@@ -65,9 +65,16 @@ func ensureSaveFolderUnused(ctx context.Context, tx *sql.Tx, saveFolderPath stri
 // saveFolderKey は、仕様書 8-R3 の比べ方に揃えたパスを返す。\ を / に置き換えてから Clean するのは、開発用の Linux でも
 // Windows と同じく両方を区切りとして扱い、結果を OS で変えないため。strings.ToUpper は文字ごとに Unicode の単純な大文字への
 // 対応で揃えるので、syncore の 6-M5 の検査と同じ揃え方になる。リンクや subst はたどらない。
+//
+// Windows の Clean は、共有フォルダの根元（\\server\share\）の末尾の区切りを残すので、ここで外す。ドライブの根元（C:\）は
+// 外さない。C: は、そのドライブの今のフォルダを指す別のパスであるため。
 func saveFolderKey(p string) string {
 	p = strings.ReplaceAll(strings.TrimSpace(p), `\`, "/")
-	return strings.ToUpper(filepath.Clean(filepath.FromSlash(p)))
+	p = filepath.Clean(filepath.FromSlash(p))
+	if vol := filepath.VolumeName(p); len(vol) > len("C:") && p == vol+string(filepath.Separator) {
+		p = vol
+	}
+	return strings.ToUpper(p)
 }
 
 func scanString(rows *sql.Rows) (string, error) {

@@ -284,8 +284,9 @@ func (g *GameService) remoteSameTitle(ctx context.Context, title string) (string
 	}
 	defer g.sync.endRemoteRead(id)
 	res, err := c.meta.RemoteGames(ctx)
-	if errors.Is(err, context.Canceled) {
-		return "", false, err
+	// 読み終えた直後に打ち切られると、RemoteGames は nil を返しうるので、ctx でも確かめる
+	if errors.Is(err, context.Canceled) || ctx.Err() != nil {
+		return "", false, context.Canceled
 	}
 	if err != nil {
 		g.logger.Warn("list remote games for the same title failed", "err", err)
