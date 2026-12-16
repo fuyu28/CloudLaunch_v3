@@ -427,7 +427,7 @@ func TestGameSync(t *testing.T) {
 		pcB.assertRecordedDeleted(t)
 	})
 
-	t.Run("8章/セーブとメタ情報の同期/tombstone を確かめ直せなかったら、メタ情報を同期しない", func(t *testing.T) {
+	t.Run("8-M6 tombstone を確かめ直せなかったら、メタ情報を同期しない", func(t *testing.T) {
 		e := newEnv(t)
 		e.writeSave(t, "a.sav", "one")
 		plan := e.check(t, syncore.DecisionPush)
@@ -560,6 +560,21 @@ func TestCheckWithMeta(t *testing.T) {
 		}
 		e.assertMetaNotSynced(t, res)
 		e.assertRecordedDeleted(t)
+	})
+
+	t.Run("8-M6 確認で tombstone を読めなければ、メタ情報を同期しない", func(t *testing.T) {
+		e := newEnv(t)
+		e.writeSave(t, "a.sav", "one")
+		e.failOn(memstore.OpGet, is(tombstoneKey))
+
+		plan, res, err := e.core.CheckWithMeta(t.Context(), testGameID)
+		if !errors.Is(err, errInjected) {
+			t.Errorf("CheckWithMeta error = %v, want injected", err)
+		}
+		if plan.RemoteDeleted != nil {
+			t.Errorf("RemoteDeleted = %+v, want nil", plan.RemoteDeleted)
+		}
+		e.assertMetaNotSynced(t, res)
 	})
 
 	t.Run("8-M3 確認でメタ情報の同期が失敗しても、判定の結果を返し、エラーに混ぜない", func(t *testing.T) {
