@@ -52,20 +52,20 @@ export function PickSaveFolder(current: string): $CancellablePromise<string> {
 }
 
 /**
- * Register は、検査し直してから登録する。画像は登録の前にキャッシュに入れ、入れられなければ登録しない。登録した後の
- * 旧履歴の照合に失敗しても、登録は取り消さない。
+ * Register は、検査し直してから新しく登録する。confirmed が false なら、先にリモートの同名を確かめる（remoteSameTitle）。
+ * 画像は登録の前にキャッシュに入れ、入れられなければ登録しない。登録した後の旧履歴の照合に失敗しても、登録は取り消さない。
  */
-export function Register(form: $models.GameForm): $CancellablePromise<$models.RegisterView> {
-    return $Call.ByID(2723690218, form).then(($result: any) => {
+export function Register(form: $models.GameForm, confirmed: boolean): $CancellablePromise<$models.RegisterView> {
+    return $Call.ByID(2723690218, form, confirmed).then(($result: any) => {
         return $$createType3($result);
     });
 }
 
 /**
  * SaveEdit は、検査し直してから、original（LoadEdit で返した値）から変えた項目だけを書く。保存した時点の DB の値と
- * 比べると、画面を開いている間に同期で入ったほかの PC の編集を、開いたときの値で戻してしまうため。タイトル・ブランド・
- * 画像は EditGame の 1 回で書き、どれも変えていなければ updatedAt を進めないよう呼ばない。実行ファイルのパスは同期しない
- * ローカル情報なので、EditGame より先に別に書く。EditGame が失敗しても、保存し直せば同じ結果になるため。
+ * 比べると、画面を開いている間に同期で入ったほかの PC の編集を、開いたときの値で戻してしまうため。変えた項目は実行ファイルの
+ * パスも含めて EditGame の 1 回で書き、どれも変えていなければ updatedAt を進めないよう呼ばない。1 回にまとめるのは、
+ * タイトルの重なり（仕様書 8-R2）で拒否したときに、実行ファイルのパスだけが書かれないようにするため。
  */
 export function SaveEdit(gameID: string, original: $models.GameForm, form: $models.GameForm): $CancellablePromise<$models.SaveGameView> {
     return $Call.ByID(4124935390, gameID, original, form).then(($result: any) => {

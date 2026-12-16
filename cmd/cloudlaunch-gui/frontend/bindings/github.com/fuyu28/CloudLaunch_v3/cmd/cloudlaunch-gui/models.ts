@@ -1098,12 +1098,18 @@ export class ProgressEvent {
 }
 
 /**
- * RegisterView は、登録の結果。GameID が空なら登録していない。そのときは Check か Error に理由が入る。
+ * RegisterView は、登録の結果。GameID が空なら登録していない。そのときは Check・Error・Confirm のどれかに理由が入る。
  */
 export class RegisterView {
     "check": FormCheck;
     "error": string;
     "gameId": string;
+
+    /**
+     * Confirm は、リモートに同じタイトルの未取り込みのゲームがあるときに入る確認の文。承認されたら、confirmed を true にして
+     * Register を呼び直す
+     */
+    "confirm": string;
 
     /**
      * Legacy は、未紐付けの旧履歴があるときだけ入る（仕様書 9-K4）
@@ -1126,6 +1132,9 @@ export class RegisterView {
         if (!("gameId" in $$source)) {
             this["gameId"] = "";
         }
+        if (!("confirm" in $$source)) {
+            this["confirm"] = "";
+        }
         if (!("legacy" in $$source)) {
             this["legacy"] = null;
         }
@@ -1141,13 +1150,13 @@ export class RegisterView {
      */
     static createFrom($$source: any = {}): RegisterView {
         const $$createField0_0 = $$createType27;
-        const $$createField3_0 = $$createType13;
+        const $$createField4_0 = $$createType13;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("check" in $$parsedSource) {
             $$parsedSource["check"] = $$createField0_0($$parsedSource["check"]);
         }
         if ("legacy" in $$parsedSource) {
-            $$parsedSource["legacy"] = $$createField3_0($$parsedSource["legacy"]);
+            $$parsedSource["legacy"] = $$createField4_0($$parsedSource["legacy"]);
         }
         return new RegisterView($$parsedSource as Partial<RegisterView>);
     }

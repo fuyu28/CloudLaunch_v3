@@ -62,11 +62,14 @@ func (c FormCheck) ok() bool {
 	return c.Title.Error == "" && c.SaveFolder.Error == "" && c.Exe.Error == "" && c.Image.Error == ""
 }
 
-// RegisterView は、登録の結果。GameID が空なら登録していない。そのときは Check か Error に理由が入る。
+// RegisterView は、登録の結果。GameID が空なら登録していない。そのときは Check・Error・Confirm のどれかに理由が入る。
 type RegisterView struct {
 	Check  FormCheck `json:"check"`
 	Error  string    `json:"error"`
 	GameID string    `json:"gameId"`
+	// Confirm は、リモートに同じタイトルの未取り込みのゲームがあるときに入る確認の文。承認されたら、confirmed を true にして
+	// Register を呼び直す
+	Confirm string `json:"confirm"`
 	// Legacy は、未紐付けの旧履歴があるときだけ入る（仕様書 9-K4）
 	Legacy *LegacyView `json:"legacy"`
 	// Warning は、登録はできたが、旧履歴と照合できなかったときに入る
@@ -146,9 +149,9 @@ func (g *GameService) LoadEdit(ctx context.Context, gameID string) EditView {
 }
 
 // SaveEdit は、検査し直してから、original（LoadEdit で返した値）から変えた項目だけを書く。保存した時点の DB の値と
-// 比べると、画面を開いている間に同期で入ったほかの PC の編集を、開いたときの値で戻してしまうため。タイトル・ブランド・
-// 画像は EditGame の 1 回で書き、どれも変えていなければ updatedAt を進めないよう呼ばない。実行ファイルのパスは同期しない
-// ローカル情報なので、EditGame より先に別に書く。EditGame が失敗しても、保存し直せば同じ結果になるため。
+// 比べると、画面を開いている間に同期で入ったほかの PC の編集を、開いたときの値で戻してしまうため。変えた項目は実行ファイルの
+// パスも含めて EditGame の 1 回で書き、どれも変えていなければ updatedAt を進めないよう呼ばない。1 回にまとめるのは、
+// タイトルの重なり（仕様書 8-R2）で拒否したときに、実行ファイルのパスだけが書かれないようにするため。
 func (g *GameService) SaveEdit(ctx context.Context, gameID string, original, form GameForm) SaveGameView {
 	ctx = context.WithoutCancel(ctx)
 	check, f := checkEditForm(form, false)
@@ -174,40 +177,61 @@ func (g *GameService) SaveEdit(ctx context.Context, gameID string, original, for
 	if f.Brand != o.Brand {
 		edit.Brand = &f.Brand
 	}
-	if f.ExePath != o.ExePath {
+	if edit == (store.GameEdit{}) && f.ExePath == o.ExePath {
+		return SaveGameView{Check: check, Saved: true}
+	}
+	write := func() error { return g.store.EditGame(ctx, gameID, edit, time.Now()) }
+	var err error
+	if f.ExePath == o.ExePath {
+		err = write()
+	} else {
+		edit.ExePath = &f.ExePath
 		// プレイ中に変えると、終了の待機は起動したときの exe を調べ続け、仕様書 8-P3 の「ローカル設定の実行ファイル」とずれる。
 		// 待機が新しいパスを読み直すと、別の exe に変えた時点で、動いているゲームを終了と取り違える
-		set, err := g.sync.unlessPlaying(gameID, func() error { return g.store.SetExePath(ctx, gameID, f.ExePath) })
-		if err != nil {
-			return g.saveFailed(gameID, err)
-		}
-		if !set {
+		var set bool
+		set, err = g.sync.unlessPlaying(gameID, write)
+		if err == nil && !set {
 			check.Exe.Error = "プレイ中は実行ファイルを変えられません。ゲームを終了してから保存してください"
 			return SaveGameView{Check: check}
 		}
 	}
-	if edit != (store.GameEdit{}) {
-		if err := g.store.EditGame(ctx, gameID, edit, time.Now()); err != nil {
-			return g.saveFailed(gameID, err)
-		}
+	switch {
+	case errors.Is(err, store.ErrDuplicateTitle):
+		check.Title.Error = duplicateTitleError
+		return SaveGameView{Check: check}
+	case err != nil:
+		return g.saveFailed(gameID, err)
 	}
 	return SaveGameView{Check: check, Saved: true}
 }
+
+const (
+	duplicateTitleError      = "同じタイトルのゲームがすでに登録されています"
+	duplicateSaveFolderError = "このセーブフォルダは、ほかのゲームですでに登録されています"
+)
 
 func (g *GameService) saveFailed(gameID string, err error) SaveGameView {
 	g.logger.Error("save game failed", "gameId", gameID, "err", err)
 	return SaveGameView{Error: "保存できませんでした: " + err.Error()}
 }
 
-// Register は、検査し直してから登録する。画像は登録の前にキャッシュに入れ、入れられなければ登録しない。登録した後の
-// 旧履歴の照合に失敗しても、登録は取り消さない。
-func (g *GameService) Register(ctx context.Context, form GameForm) RegisterView {
+// Register は、検査し直してから新しく登録する。confirmed が false なら、先にリモートの同名を確かめる（remoteSameTitle）。
+// 画像は登録の前にキャッシュに入れ、入れられなければ登録しない。登録した後の旧履歴の照合に失敗しても、登録は取り消さない。
+func (g *GameService) Register(ctx context.Context, form GameForm, confirmed bool) RegisterView {
 	// 画面の再読み込みなどで呼び出しが取り消されても、登録と照合を途中で止めない。登録できたのに失敗と出さないため
 	ctx = context.WithoutCancel(ctx)
 	// 画像は CacheImage が同じ 8-I2 を検査するので、ここでは読まない。同じ最大 10 MiB を 2 回読まないため
 	check, f := checkForm(form, false)
 	if !check.ok() {
 		return RegisterView{Check: check}
+	}
+	// 画像をキャッシュに入れる前に確かめ、確認で戻ったときに使わない画像をキャッシュに増やさない
+	if !confirmed {
+		if title, ok := g.remoteSameTitle(ctx, f.Title); ok {
+			return RegisterView{Check: check, Confirm: fmt.Sprintf(
+				"リモートに、この PC にまだ取り込んでいない「%s」があります。同じゲームなら、「リモートにあるゲームを取り込む」から"+
+					"取り込んでください。別のゲームとして新しく登録しますか。", title)}
+		}
 	}
 	var sha string
 	if f.ImagePath != "" {
@@ -221,16 +245,50 @@ func (g *GameService) Register(ctx context.Context, form GameForm) RegisterView 
 	if err != nil {
 		return RegisterView{Error: "ゲーム ID を振れませんでした: " + err.Error()}
 	}
-	now := time.Now()
-	info := metasync.GameInfo{ID: u.String(), Title: f.Title, Brand: f.Brand, ImageSha256: sha, CreatedAt: now, UpdatedAt: now}
-	if err := g.store.RegisterGame(ctx, info, f.SaveFolderPath, f.ExePath); err != nil {
+	gameID := u.String()
+	err = g.store.CreateGame(ctx, store.NewGame{
+		ID: gameID, Title: f.Title, Brand: f.Brand, SaveFolderPath: f.SaveFolderPath, ExePath: f.ExePath, ImageSha256: sha,
+		CreatedAt: time.Now(),
+	})
+	switch {
+	case errors.Is(err, store.ErrDuplicateTitle):
+		check.Title.Error = duplicateTitleError
+		return RegisterView{Check: check}
+	case errors.Is(err, store.ErrDuplicateSaveFolder):
+		check.SaveFolder.Error = duplicateSaveFolderError
+		return RegisterView{Check: check}
+	case err != nil:
 		g.logger.Error("register game failed", "err", err)
 		return RegisterView{Error: "登録できませんでした: " + err.Error()}
 	}
 
-	view := RegisterView{Check: check, GameID: info.ID}
-	view.Legacy, view.Warning = matchLegacy(ctx, g.store, g.logger, info.ID, f.Title, "登録")
+	view := RegisterView{Check: check, GameID: gameID}
+	view.Legacy, view.Warning = matchLegacy(ctx, g.store, g.logger, gameID, f.Title, "登録")
 	return view
+}
+
+// remoteSameTitle は、リモートの未取り込みのゲーム（仕様書 8-N1 の一覧）に、title と同じタイトル（8-R1 の比べ方）の
+// ゲームがあれば、そのタイトルを返す。接続情報が未設定のとき、コアを借りられないとき、一覧を読めなかったときは、確認を
+// 出さずに登録を続けるよう false を返す。
+func (g *GameService) remoteSameTitle(ctx context.Context, title string) (string, bool) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	id, c, setup, refused := g.sync.beginRemoteRead(cancel)
+	if setup != "" || refused != "" {
+		return "", false
+	}
+	defer g.sync.endRemoteRead(id)
+	res, err := c.meta.RemoteGames(ctx)
+	if err != nil {
+		g.logger.Warn("list remote games for the same title failed", "err", err)
+		return "", false
+	}
+	for _, r := range res.Games {
+		if store.SameTitle(r.Title, title) {
+			return r.Title, true
+		}
+	}
+	return "", false
 }
 
 // matchLegacy は、照合に失敗したら、警告の文を返す。登録（verb）は取り消さない。

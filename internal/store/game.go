@@ -23,21 +23,25 @@ type NewGame struct {
 	CreatedAt      time.Time
 }
 
-// ErrDuplicateTitle は、ほかの登録済みのゲームと同じタイトルなので、登録か編集を拒否したことを表す（仕様書 8-R1・8-R2）。
-var ErrDuplicateTitle = errors.New("a game with the same title is already registered")
-
-// ErrDuplicateSaveFolder は、ほかの登録済みのゲームと同じセーブフォルダなので、登録を拒否したことを表す（仕様書 8-R3）。
-var ErrDuplicateSaveFolder = errors.New("a game with the same save folder is already registered")
-
-// CreateGame は、updated_at を CreatedAt と同じにして書く。
+// CreateGame は、ゲームを新しく登録する。updated_at を CreatedAt と同じにして書く。同じタイトル（仕様書 8-R1）か同じ
+// セーブフォルダ（8-R3）のゲームが登録済みなら、ErrDuplicateTitle か ErrDuplicateSaveFolder を返す。
 func (s *Store) CreateGame(ctx context.Context, g NewGame) error {
-	info := metasync.GameInfo{ID: g.ID, Title: g.Title, Brand: g.Brand, CreatedAt: g.CreatedAt, UpdatedAt: g.CreatedAt}
-	return s.RegisterGame(ctx, info, g.SaveFolderPath, g.ExePath)
+	info := metasync.GameInfo{
+		ID: g.ID, Title: g.Title, Brand: g.Brand, ImageSha256: g.ImageSha256, CreatedAt: g.CreatedAt, UpdatedAt: g.CreatedAt,
+	}
+	return s.insertGame(ctx, info, g.SaveFolderPath, g.ExePath, true)
 }
 
 // RegisterGame は、リモートから取り込むゲームを登録する（仕様書 8-N3・8-N4）。CreateGame と違い、createdAt・updatedAt と
-// imageSha256 も g のものをそのまま書く。base は書かない。
+// imageSha256 も g のものをそのまま書く。base は書かない。タイトルはリモートのものを受け入れるので検査せず（8-R1）、
+// 同じセーブフォルダのゲームが登録済みのときだけ ErrDuplicateSaveFolder を返す（8-R3）。
 func (s *Store) RegisterGame(ctx context.Context, g metasync.GameInfo, saveFolderPath, exePath string) error {
+	return s.insertGame(ctx, g, saveFolderPath, exePath, false)
+}
+
+// insertGame は、重なりの検査と INSERT を 1 つのトランザクションで行う。接続は _txlock=immediate なので、検査から
+// INSERT までの間に別の接続の登録が入らない。
+func (s *Store) insertGame(ctx context.Context, g metasync.GameInfo, saveFolderPath, exePath string, checkTitle bool) error {
 	r, err := newGameRow(g)
 	if err != nil {
 		return err
@@ -48,6 +52,14 @@ func (s *Store) RegisterGame(ctx context.Context, g metasync.GameInfo, saveFolde
 	}
 	defer func() { _ = tx.Rollback() }()
 
+	if checkTitle {
+		if err := ensureTitleUnused(ctx, tx, g.ID, g.Title); err != nil {
+			return err
+		}
+	}
+	if err := ensureSaveFolderUnused(ctx, tx, saveFolderPath); err != nil {
+		return err
+	}
 	if err := r.insert(ctx, tx); err != nil {
 		return err
 	}
@@ -106,13 +118,7 @@ func (s *Store) GameIDs(ctx context.Context) ([]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("select games: %w", err)
 	}
-	ids, err := scanAll(rows, func(rows *sql.Rows) (string, error) {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return "", fmt.Errorf("scan: %w", err)
-		}
-		return id, nil
-	})
+	ids, err := scanAll(rows, scanString)
 	if err != nil {
 		return nil, fmt.Errorf("select games: %w", err)
 	}
@@ -130,13 +136,6 @@ func (s *Store) GameLocal(ctx context.Context, gameID string) (syncore.GameLocal
 	}
 	g.BaseManifestHash = base.String
 	return g, nil
-}
-
-// SetExePath は games の updated_at を変えない。実行ファイルのパスは同期しないローカル情報（仕様書 3 章）で、進めると
-// game.json の中身が変わらないのに PUT し直し、ほかの PC の編集と後勝ちで競うため。
-func (s *Store) SetExePath(ctx context.Context, gameID, exePath string) error {
-	return execAffected(ctx, s.db, "update exe_path", "game "+gameID,
-		`UPDATE game_locals SET exe_path = ? WHERE game_id = ?`, exePath, gameID)
 }
 
 func (s *Store) SetBase(ctx context.Context, gameID, manifestHash string) error {
