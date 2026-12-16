@@ -227,7 +227,11 @@ func (g *GameService) Register(ctx context.Context, form GameForm, confirmed boo
 	}
 	// 画像をキャッシュに入れる前に確かめ、確認で戻ったときに使わない画像をキャッシュに増やさない
 	if !confirmed {
-		if title, ok := g.remoteSameTitle(ctx, f.Title); ok {
+		title, ok, err := g.remoteSameTitle(ctx, f.Title)
+		if err != nil {
+			return RegisterView{Check: check, Error: "登録を打ち切りました。もう一度登録してください"}
+		}
+		if ok {
 			return RegisterView{Check: check, Confirm: fmt.Sprintf(
 				"リモートに、この PC にまだ取り込んでいない「%s」があります。同じゲームなら、「リモートにあるゲームを取り込む」から"+
 					"取り込んでください。別のゲームとして新しく登録しますか。", title)}
@@ -269,26 +273,30 @@ func (g *GameService) Register(ctx context.Context, form GameForm, confirmed boo
 
 // remoteSameTitle は、リモートの未取り込みのゲーム（仕様書 8-N1 の一覧）に、title と同じタイトル（8-R1 の比べ方）の
 // ゲームがあれば、そのタイトルを返す。接続情報が未設定のとき、コアを借りられないとき、一覧を読めなかったときは、確認を
-// 出さずに登録を続けるよう false を返す。
-func (g *GameService) remoteSameTitle(ctx context.Context, title string) (string, bool) {
+// 出さずに登録を続けるよう false を返す。設定の保存か終了で読み込みを打ち切ったときだけ、エラーを返して登録を止める。
+// 確認を飛ばして登録しないためと、終了のときに閉じていく DB へ書かないため。
+func (g *GameService) remoteSameTitle(ctx context.Context, title string) (string, bool, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	id, c, setup, refused := g.sync.beginRemoteRead(cancel)
 	if setup != "" || refused != "" {
-		return "", false
+		return "", false, nil
 	}
 	defer g.sync.endRemoteRead(id)
 	res, err := c.meta.RemoteGames(ctx)
+	if errors.Is(err, context.Canceled) {
+		return "", false, err
+	}
 	if err != nil {
 		g.logger.Warn("list remote games for the same title failed", "err", err)
-		return "", false
+		return "", false, nil
 	}
 	for _, r := range res.Games {
 		if store.SameTitle(r.Title, title) {
-			return r.Title, true
+			return r.Title, true, nil
 		}
 	}
-	return "", false
+	return "", false, nil
 }
 
 // matchLegacy は、照合に失敗したら、警告の文を返す。登録（verb）は取り消さない。

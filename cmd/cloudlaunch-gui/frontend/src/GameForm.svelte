@@ -218,7 +218,9 @@
           return;
         }
         confirm = v.confirm;
-        // 押した「登録」が消えてフォーカスが外れるので、取り消す側のボタンに当てる。Enter の押し直しで登録まで進まないため
+        // 押した「登録」が消えてフォーカスが外れるので、取り消す側のボタンに当てる。Enter の押し直しで登録まで進まないため。
+        // 無効のボタンには当たらないので、待ちを先に解く
+        finishSubmit();
         await tick();
         backButton?.focus();
         return;
@@ -227,6 +229,12 @@
         error = v.error;
         // 欄ごとのエラーだけのときは v.error が空なので、開き直して欄を直すよう文で伝える
         failSubmit(v.error || "登録できませんでした。「ゲームを登録」を開き直して、入力を直してください", v.check);
+        if (confirmed && !closed) {
+          // 確認の段階から入力の欄に戻ると、押したボタンが消えてフォーカスが外れるので、タイトルの欄に当てる
+          finishSubmit();
+          await tick();
+          titleInput?.focus();
+        }
         return;
       }
       discarded = true;

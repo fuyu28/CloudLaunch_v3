@@ -97,7 +97,7 @@ func (s *Store) ReplaceGameInfo(ctx context.Context, g metasync.GameInfo) (bool,
 // 今の値の読み出しと書き込みを 1 つの UPDATE で行い、間に入った同期の書き換えを基準にできるようにする。
 // 今の updated_at が日時の上限（9999 年の最後）なら、strftime が NULL を返すので、updated_at を変えない。
 //
-// タイトルを今と違う値に変えるとき、ほかの登録済みのゲームに同じタイトルがあれば、何も書かずに ErrDuplicateTitle を返す
+// タイトルを今と違う値（SameTitle で比べる）に変えるとき、ほかの登録済みのゲームに同じタイトルがあれば、何も書かずに ErrDuplicateTitle を返す
 // （仕様書 8-R2）。ExePath も同じトランザクションで書き、タイトルで拒否したときに実行ファイルのパスだけが書かれないように
 // する。ExePath だけのときは games を書かず、updated_at を進めない。実行ファイルのパスは同期しないローカル情報（3 章）で、
 // 進めると game.json の中身が変わらないのに PUT し直し、ほかの PC の編集と後勝ちで競うため。
@@ -134,7 +134,7 @@ func (s *Store) EditGame(ctx context.Context, gameID string, edit GameEdit, now 
 		if err := tx.QueryRowContext(ctx, `SELECT title FROM games WHERE id = ?`, gameID).Scan(&current); err != nil {
 			return fmt.Errorf("select games: game %s: %w", gameID, err)
 		}
-		if *edit.Title != current {
+		if !SameTitle(*edit.Title, current) {
 			if err := ensureTitleUnused(ctx, tx, gameID, *edit.Title); err != nil {
 				return err
 			}
