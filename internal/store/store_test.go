@@ -215,9 +215,8 @@ func dumpTables(t *testing.T, s *Store) map[string][][]any {
 func TestTimeOutOfRange(t *testing.T) {
 	ctx := context.Background()
 	const (
-		otherGameID = "0192d4e8-0000-7000-8000-000000000002"
-		sessionA    = "0192d4e8-0000-7000-8000-0000000000c1"
-		sessionB    = "0192d4e8-0000-7000-8000-0000000000c2"
+		sessionA = "0192d4e8-0000-7000-8000-0000000000c1"
+		sessionB = "0192d4e8-0000-7000-8000-0000000000c2"
 	)
 	valid := time.Date(2026, 11, 15, 0, 0, 0, 0, time.UTC)
 	legacySession := func(id string, at time.Time) legacy.Session {
@@ -240,8 +239,8 @@ func TestTimeOutOfRange(t *testing.T) {
 	}
 	// ゲーム情報は created_at と updated_at の両方を書くので、片方だけを範囲外にして、どちらも確かめていることを見る
 	for _, field := range []string{"createdAt", "updatedAt"} {
-		gameInfo := func(id string, at time.Time) metasync.GameInfo {
-			g := metasync.GameInfo{ID: id, Title: "Remote", CreatedAt: valid, UpdatedAt: valid}
+		gameInfo := func(at time.Time) metasync.GameInfo {
+			g := metasync.GameInfo{ID: testGameID, Title: "Remote", CreatedAt: valid, UpdatedAt: valid}
 			if field == "createdAt" {
 				g.CreatedAt = at
 			} else {
@@ -253,14 +252,14 @@ func TestTimeOutOfRange(t *testing.T) {
 			testCase{
 				op: "RegisterGame の " + field,
 				write: func(s *Store, at time.Time) error {
-					return s.RegisterGame(ctx, gameInfo(testGameID, at), "/save", "/game.exe")
+					return s.RegisterGame(ctx, gameInfo(at), "/save", "/game.exe")
 				},
 			},
 			testCase{
 				op:    "ReplaceGameInfo の " + field,
 				setup: createTestGame,
 				write: func(s *Store, at time.Time) error {
-					_, err := s.ReplaceGameInfo(ctx, gameInfo(testGameID, at))
+					_, err := s.ReplaceGameInfo(ctx, gameInfo(at))
 					return err
 				},
 			},
