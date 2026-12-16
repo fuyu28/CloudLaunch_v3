@@ -16,6 +16,7 @@ type GameEdit struct {
 	Title       *string
 	Brand       *string
 	ImageSha256 *string
+	ExePath     *string
 }
 
 func (s *Store) GameInfo(ctx context.Context, gameID string) (metasync.GameInfo, error) {

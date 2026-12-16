@@ -19,8 +19,15 @@ type NewGame struct {
 	Brand          string // 空文字なら未設定として NULL を書く
 	SaveFolderPath string
 	ExePath        string
+	ImageSha256    string // 空文字なら画像なし
 	CreatedAt      time.Time
 }
+
+// ErrDuplicateTitle は、ほかの登録済みのゲームと同じタイトルなので、登録か編集を拒否したことを表す（仕様書 8-R1・8-R2）。
+var ErrDuplicateTitle = errors.New("a game with the same title is already registered")
+
+// ErrDuplicateSaveFolder は、ほかの登録済みのゲームと同じセーブフォルダなので、登録を拒否したことを表す（仕様書 8-R3）。
+var ErrDuplicateSaveFolder = errors.New("a game with the same save folder is already registered")
 
 // CreateGame は、updated_at を CreatedAt と同じにして書く。
 func (s *Store) CreateGame(ctx context.Context, g NewGame) error {

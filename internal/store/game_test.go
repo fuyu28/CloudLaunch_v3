@@ -50,8 +50,10 @@ func TestGameLocal(t *testing.T) {
 	})
 }
 
-func TestSetExePath(t *testing.T) {
-	t.Run("store/SetExePath は実行ファイルのパスだけを書き換え、updated_at を変えない", func(t *testing.T) {
+func TestEditGameExePath(t *testing.T) {
+	str := func(s string) *string { return &s }
+
+	t.Run("store/EditGame は実行ファイルのパスだけなら、それだけを書き換え、updated_at を変えない", func(t *testing.T) {
 		s, _ := openTemp(t)
 		createTestGame(t, s)
 		ctx := context.Background()
@@ -64,8 +66,8 @@ func TestSetExePath(t *testing.T) {
 			t.Fatalf("GameInfo: %v", err)
 		}
 
-		if err := s.SetExePath(ctx, testGameID, "/new/game.exe"); err != nil {
-			t.Fatalf("SetExePath: %v", err)
+		if err := s.EditGame(ctx, testGameID, GameEdit{ExePath: str("/new/game.exe")}, testCreatedAt.Add(time.Hour)); err != nil {
+			t.Fatalf("EditGame: %v", err)
 		}
 		local, err := s.GameLocal(ctx, testGameID)
 		if err != nil {
@@ -84,11 +86,50 @@ func TestSetExePath(t *testing.T) {
 		}
 	})
 
-	t.Run("store/SetExePath は登録していないゲームをエラーにする", func(t *testing.T) {
+	t.Run("store/EditGame は実行ファイルのパスをほかの項目と一緒に書く", func(t *testing.T) {
+		s, _ := openTemp(t)
+		createTestGame(t, s)
+		ctx := context.Background()
+
+		now := testCreatedAt.Add(time.Hour)
+		if err := s.EditGame(ctx, testGameID, GameEdit{Title: str("New"), ExePath: str("/new/game.exe")}, now); err != nil {
+			t.Fatalf("EditGame: %v", err)
+		}
+		local, err := s.GameLocal(ctx, testGameID)
+		if err != nil {
+			t.Fatalf("GameLocal: %v", err)
+		}
+		if local.ExePath != "/new/game.exe" {
+			t.Errorf("exe = %q, want /new/game.exe", local.ExePath)
+		}
+		want := metasync.GameInfo{ID: testGameID, Title: "New", CreatedAt: testCreatedAt, UpdatedAt: now}
+		if diff := cmp.Diff(want, gameInfo(t, s)); diff != "" {
+			t.Errorf("GameInfo (-want +got):\n%s", diff)
+		}
+	})
+
+	t.Run("store/EditGame は登録していないゲームの実行ファイルのパスをエラーにする", func(t *testing.T) {
 		s, _ := openTemp(t)
 
-		if err := s.SetExePath(context.Background(), testGameID, "/game.exe"); !errors.Is(err, sql.ErrNoRows) {
-			t.Fatalf("SetExePath error = %v, want sql.ErrNoRows", err)
+		edit := GameEdit{ExePath: str("/game.exe")}
+		if err := s.EditGame(context.Background(), testGameID, edit, testCreatedAt); !errors.Is(err, sql.ErrNoRows) {
+			t.Fatalf("EditGame error = %v, want sql.ErrNoRows", err)
+		}
+	})
+}
+
+func TestCreateGameImage(t *testing.T) {
+	t.Run("store/CreateGame は imageSha256 を書く", func(t *testing.T) {
+		s, _ := openTemp(t)
+		const sha = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+		g := newTestGame(testGameID, "Game", "/save")
+		g.ImageSha256 = sha
+
+		if err := s.CreateGame(context.Background(), g); err != nil {
+			t.Fatalf("CreateGame: %v", err)
+		}
+		if got := gameInfo(t, s).ImageSha256; got != sha {
+			t.Errorf("imageSha256 = %q, want %q", got, sha)
 		}
 	})
 }
