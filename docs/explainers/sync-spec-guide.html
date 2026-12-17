@@ -1,0 +1,711 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>セーブ同期仕様の解説</title>
+<meta name="claude:search" content="PC ゲームのセーブを複数の PC 間でオブジェクトストレージ経由で同期する仕組みの仕様を、図と操作できる判定表で説明する解説ページ。リモートのデータ構造、状態判定、アップロードとダウンロードの手順、中断からの復旧、メタ情報の同期、ゲームの削除を順に扱い、仕様書で決まっていない点と、実装だけが決めている振る舞いを挙げる。設計レビュー用の資料。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@500;800&family=Noto+Sans+JP:wght@400;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffe3dc,#1c1512);--ink:light-dark(#1a1817,#f3e9e4);--sub:light-dark(#5b4f4a,#c9b8b0);--card:light-dark(#fff7f4,#2a201c);--line:light-dark(#e9bfb3,#4a3a33);--teal:light-dark(#0d7680,#5cc0c8);--claret:light-dark(#990f3d,#ef7896);--tealbg:light-dark(#d4ecee,#173236);--clbg:light-dark(#f7d3dc,#3d1a24)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:24px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.75 "Noto Sans JP","Libre Franklin",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-inline:max(5vw,16px)}
+.band:nth-of-type(even){background:var(--card)}
+.wrap{max-width:1080px;margin:0 auto}
+h1{font:800 clamp(32px,5vw,48px)/1.1 "Libre Franklin","Noto Sans JP",sans-serif;margin:0 0 12px}
+h2{font:800 clamp(24px,3.4vw,32px)/1.25 "Libre Franklin","Noto Sans JP",sans-serif;margin:0 0 16px}
+h3{font-size:19px;margin:28px 0 8px}
+p,li{max-width:72ch}
+.lead{font-size:18px;max-width:64ch}
+.sub{color:var(--sub);font-size:14px}
+code{font-family:ui-monospace,Consolas,monospace;font-size:.9em;background:light-dark(#ffffffaa,#00000040);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+pre,.scroll{overflow-x:auto}
+pre{background:var(--card);border:1px solid var(--line);padding:12px 14px;border-radius:8px;font-size:13.5px;line-height:1.6}
+.band:nth-of-type(even) pre{background:var(--bg)}
+.id{display:inline-block;font:700 12.5px/1.6 ui-monospace,Consolas,monospace;color:var(--teal);white-space:nowrap}
+nav.scroll{display:flex;gap:6px;padding:10px max(5vw,16px);background:var(--ink);position:relative}
+nav.scroll a{flex:none;color:var(--bg);text-decoration:none;font-size:14px;padding:8px 12px;border-radius:999px}
+nav.scroll a:hover,nav.scroll a:focus-visible{background:var(--teal);color:#fff;outline:none}
+@media(min-width:900px){nav.scroll{position:sticky;top:0;z-index:5}}
+figure{margin:20px 0}
+figcaption{font-size:14px;color:var(--sub);margin-top:6px;max-width:80ch}
+svg{max-width:100%;height:auto;display:block}
+svg text{font-family:"Noto Sans JP",system-ui,sans-serif;fill:currentColor}
+.hero{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+.keys{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px;margin-top:18px}
+.key{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.band:nth-of-type(even) .key{background:var(--bg)}
+.key b{display:block;font-size:17px;margin-bottom:4px}
+.key.good b{color:var(--teal)}.key.bad b{color:var(--claret)}
+.key ul{margin:0;padding-left:1.2em}.key li{margin:4px 0}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{border-bottom:1px solid var(--line);padding:7px 10px;text-align:left;vertical-align:top}
+th{font-size:13.5px;color:var(--sub);font-weight:700}
+tr.hit td{background:var(--tealbg)}
+.steps{list-style:none;padding:0;margin:12px 0;display:grid;gap:0}
+.steps li{display:grid;grid-template-columns:72px minmax(0,1fr) minmax(0,.8fr);gap:12px;padding:10px 0;border-bottom:1px solid var(--line);max-width:none}
+.steps li .what{font-weight:400}
+.steps li .if{font-size:14px;color:var(--sub)}
+.steps li.zone .if{color:var(--claret)}
+@media(max-width:700px){.steps li{grid-template-columns:64px minmax(0,1fr)}.steps li .if{grid-column:2}}
+.judge{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:24px;align-items:start}
+@media(max-width:820px){.judge{grid-template-columns:minmax(0,1fr)}}
+fieldset{border:0;padding:0;margin:0 0 14px}
+legend{font-weight:700;margin-bottom:6px}
+.pills{display:flex;flex-wrap:wrap;gap:6px}
+.pills label{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border:1.5px solid var(--line);border-radius:999px;cursor:pointer;background:var(--card);font-size:15px}
+.pills input{position:absolute;opacity:0;pointer-events:none}
+.pills input:checked+span{font-weight:700}
+.pills label:has(input:checked){border-color:var(--teal);background:var(--tealbg)}
+.pills label:has(input:focus-visible){outline:3px solid var(--teal);outline-offset:2px}
+.chk{display:flex;gap:8px;align-items:center;min-height:44px;font-size:15px}
+.chk input{width:20px;height:20px}
+.out{background:var(--ink);color:var(--bg);border-radius:12px;padding:18px 20px}
+.out .r{font:800 30px/1.2 "Libre Franklin","Noto Sans JP",sans-serif;margin:4px 0 8px}
+.out .id{color:light-dark(#8fe0e6,#0d7680)}
+.out p{margin:0;font-size:15px}
+.holes{display:grid;gap:16px}
+.hole{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+.band:nth-of-type(even) .hole{background:var(--bg)}
+.hole h3{margin:0 0 6px}
+.tag{display:inline-block;font-size:12.5px;font-weight:700;padding:2px 10px;border-radius:999px;margin-right:6px;vertical-align:2px}
+.tag.save{background:var(--clbg);color:var(--claret)}
+.tag.meta{background:var(--tealbg);color:var(--teal)}
+.tag.later{background:light-dark(#eee,#333);color:var(--sub)}
+.hole dl{display:grid;grid-template-columns:8.5em minmax(0,1fr);gap:4px 12px;margin:8px 0 0}
+.hole dt{font-weight:700;color:var(--sub);font-size:14px}
+.hole dd{margin:0}
+@media(max-width:600px){.hole dl{grid-template-columns:minmax(0,1fr)}.hole dd{margin-bottom:6px}}
+.flow{display:grid;gap:0;margin:14px 0}
+.flow div{position:relative;padding:10px 14px 10px 40px;border-left:3px solid var(--teal);margin-left:12px}
+.flow div::before{content:"";position:absolute;left:-9px;top:16px;width:15px;height:15px;border-radius:50%;background:var(--bg);border:3px solid var(--teal)}
+.flow div.stop{border-left-color:var(--claret)}
+.flow div.stop::before{border-color:var(--claret)}
+.flow b{display:block}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:20px}
+a{color:var(--teal)}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7em;white-space:normal;color:var(--sub);font-size:12.5px}.stack td:empty{display:none}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="band" id="top">
+<div class="wrap hero">
+<h1>セーブ同期の仕組み</h1>
+<p class="lead">CloudLaunch v3 のセーブ同期を、<code>docs/sync-spec.md</code>（dev、2026-12-18 時点）にそって説明します。仕組みの柱は 3 つです。セーブフォルダの中身を<strong>ハッシュ 1 つ</strong>にまとめること、この PC が最後に一致を確かめた値（base）と比べて<strong>どちらが変わったか</strong>を決めること、そしてリモートの書き込みを<strong>最後のポインタ（HEAD）の 1 回の書き換え</strong>で確定させることです。</p>
+<figure>
+<svg viewBox="0 0 960 330" role="img" aria-label="PC-A がセーブを Push すると object、manifest、HEAD の順にリモートへ書き、PC-B は HEAD、manifest、object の順に読んで Pull する">
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+<g fill="none" stroke="currentColor" stroke-width="1.5">
+<rect x="10" y="40" width="210" height="250" rx="12"/>
+<rect x="740" y="40" width="210" height="250" rx="12"/>
+<rect x="290" y="20" width="380" height="290" rx="16" stroke="var(--teal)" stroke-width="2.5"/>
+<rect x="320" y="70" width="320" height="44" rx="8"/>
+<rect x="320" y="150" width="320" height="56" rx="8"/>
+<rect x="320" y="240" width="320" height="50" rx="8"/>
+<rect x="30" y="90" width="170" height="80" rx="8"/>
+<rect x="30" y="200" width="170" height="70" rx="8"/>
+<rect x="760" y="90" width="170" height="80" rx="8"/>
+<rect x="760" y="200" width="170" height="70" rx="8"/>
+</g>
+<g stroke="currentColor" stroke-width="1.5" fill="none" marker-end="url(#ah)">
+<line x1="480" y1="114" x2="480" y2="148"/>
+<line x1="480" y1="206" x2="480" y2="238"/>
+</g>
+<g stroke="var(--claret)" stroke-width="2.5" fill="none" marker-end="url(#ah)" color="var(--claret)">
+<path d="M200 130 C250 130 260 265 318 265"/>
+<path d="M200 140 C255 140 265 178 318 178"/>
+<path d="M200 150 C260 150 270 92 318 92"/>
+</g>
+<g stroke="var(--teal)" stroke-width="2.5" fill="none" marker-end="url(#ah)" color="var(--teal)">
+<path d="M642 92 C700 92 700 130 758 130"/>
+<path d="M642 178 C700 178 700 140 758 140"/>
+<path d="M642 265 C705 265 705 150 758 150"/>
+</g>
+<text x="115" y="70" text-anchor="middle" font-size="16" font-weight="700">PC-A</text>
+<text x="845" y="70" text-anchor="middle" font-size="16" font-weight="700">PC-B</text>
+<text x="115" y="125" text-anchor="middle" font-size="13">セーブフォルダ</text>
+<text x="115" y="145" text-anchor="middle" font-size="12">（live）</text>
+<text x="115" y="230" text-anchor="middle" font-size="13">DB（SQLite）</text>
+<text x="115" y="250" text-anchor="middle" font-size="12">base を保存</text>
+<text x="845" y="125" text-anchor="middle" font-size="13">セーブフォルダ</text>
+<text x="845" y="145" text-anchor="middle" font-size="12">（live）</text>
+<text x="845" y="230" text-anchor="middle" font-size="13">DB（SQLite）</text>
+<text x="845" y="250" text-anchor="middle" font-size="12">base を保存</text>
+<text x="480" y="48" text-anchor="middle" font-size="14" font-weight="700">R2  games/{gameId}/</text>
+<text x="480" y="97" text-anchor="middle" font-size="13">HEAD … 最新の世代の UUIDv7</text>
+<text x="480" y="174" text-anchor="middle" font-size="13">manifests/{UUIDv7}.json</text>
+<text x="480" y="193" text-anchor="middle" font-size="12">path・sha256・size の一覧（直近 10 個）</text>
+<text x="480" y="270" text-anchor="middle" font-size="13">objects/{sha256} … ファイルの中身</text>
+<text x="255" y="300" text-anchor="middle" font-size="12" fill="var(--claret)" style="fill:var(--claret)">Push ①object ②manifest ③HEAD</text>
+<text x="705" y="300" text-anchor="middle" font-size="12" style="fill:var(--teal)">Pull ①HEAD ②manifest ③object</text>
+</svg>
+<figcaption>書くときは中身から先に置き、HEAD を最後に書き換えます。HEAD を書くまでは、どの PC からも新しい世代は見えません。読むときは逆に HEAD からたどります。</figcaption>
+</figure>
+</div>
+</header>
+
+<nav class="scroll" aria-label="節">
+<a href="#guarantee">保証</a><a href="#remote">リモート</a><a href="#local">ローカル</a><a href="#judge">判定</a><a href="#push">Push</a><a href="#pull">Pull</a><a href="#recover">復旧</a><a href="#confirm">確認と起動</a><a href="#meta">メタ情報</a><a href="#games">登録・削除</a><a href="#legacy">旧版</a><a href="#later">v1 の後</a><a href="#holes">仕様の穴の候補</a><a href="#impl">実装から見える部分</a><a href="#deep">深掘り</a>
+</nav>
+
+<section class="band" id="guarantee">
+<div class="wrap">
+<h2>何を約束し、何を約束しないか（1 章）</h2>
+<p>同期の対象は、セーブフォルダの中の通常のファイルすべてです。除外パターンはありません。想定しているのはノベルゲームのような、数十 MB 程度のセーブです。この大きさを前提に、ファイルのハッシュのキャッシュを持たず、判定のたびに全ファイルを読みます。</p>
+<div class="keys">
+<div class="key good"><b>保証すること</b>
+<ul>
+<li>利用者が明示的に上書きを選ばない限り、どの PC のセーブも失われない</li>
+<li>途中で止まっても、ローカルのセーブフォルダは同期の前か後のどちらかと一致する</li>
+<li>リモートの HEAD は同期の前か後の世代を指し、その世代の object はすべてそろっている（右の例外を除く）</li>
+</ul></div>
+<div class="key bad"><b>保証しないこと</b>
+<ul>
+<li>同時 Push の排他。後から HEAD を書いた側が勝つ</li>
+<li>同時 Push と GC が重なったときの object の存在。Pull は検証で止まるのでローカルは壊れず、誰かがもう一度 Push すれば直る</li>
+<li>ゲームの削除と同じころの書き込み。リモートに残ることがあるが、あとで消える</li>
+<li>game.json の同時更新。古いものを読んだ PC が新しいものを上書きしうる</li>
+<li>アプリの終了をまたいだプレイ時間。記録されない</li>
+</ul></div>
+</div>
+<h3>v1 でやらないこと</h3>
+<p>過去の世代への巻き戻し、ファイル単位のマージ、既存の登録をリモートのゲームへ後から紐付けること、ゲーム情報の項目単位の後勝ち、画像の縮小、削除の取り消し、プレイ履歴の編集・削除とセーブのリセット（10 章、v1 の後）、OneDrive などの中にあるセーブ。</p>
+<p class="sub">Push・Pull・HEAD・base などの用語は、仕様書と実装の中だけで使います。GUI では「アップロード」「ダウンロード」と言い換えます。</p>
+</div>
+</section>
+
+<section class="band" id="remote">
+<div class="wrap">
+<h2>リモートに置くもの（2 章）</h2>
+<pre>games/{gameId}/HEAD                              最新の世代の UUIDv7（36 文字、改行なし）
+games/{gameId}/manifests/{UUIDv7}.json           manifest（書き換えない）
+games/{gameId}/objects/{sha256}                  セーブファイルの中身（書き換えない）
+games/{gameId}/game.json                         ゲーム情報（後勝ち）
+games/{gameId}/sessions/{sessionId}.json         プレイ履歴 1 件（書き換えない）
+games/{gameId}/images/{sha256}                   画像（書き換えない）
+games/{gameId}/deleted.json                      ゲームの tombstone
+games/{gameId}/saves-reset.json                  セーブのリセット（v1 の後）
+games/{gameId}/sessions/{id}.deleted.json        プレイ履歴の tombstone（v1 の後）</pre>
+<p>書き換えるキーは HEAD と game.json だけです。ほかはすべて「書いたら変えない」キーで、中身の sha256 か UUIDv7 を名前にしています。sha256 はどこでも小文字の 16 進 64 文字で書きます。</p>
+
+<div class="two">
+<div>
+<h3>manifest と manifest ハッシュ</h3>
+<p>manifest は <code>{version, createdAt, deviceName, entries}</code> で、<code>entries</code> にファイルごとの <code>path</code>・<code>sha256</code>・<code>size</code> を path の昇順（UTF-8 のバイト順）で並べます。mtime は持ちません。</p>
+<p>同期の比較はすべて <strong>manifest ハッシュ</strong>で行います。これは <code>entries</code> だけを決まった書き方の JSON にした sha256 で、<code>createdAt</code> と <code>deviceName</code> を含みません。そのため、別の PC が同じ中身を上げれば同じハッシュになります。空のフォルダは <code>[]</code> のハッシュです。</p>
+<p>書き方が 1 バイトでも変わると全 PC の全ゲームが「変化した」と判定されるので、キーの順・空白なし・RFC 8785 のエスケープまで固定しています。</p>
+</div>
+<div>
+<h3>ハッシュを計算しないで止まるとき</h3>
+<ul>
+<li>セーブフォルダに通常のファイル以外（シンボリックリンク、ジャンクション、OneDrive のような reparse point、デバイス）がある。フォルダ自体がリンクのときも同じ。飛ばすとリンク先のセーブが同期されずに失われうるため</li>
+<li>path が正しい UTF-8 でない、または 6 章の path の規則（6-M1〜6-M5、6-M10〜6-M12）に当たる。HEAD に書くとどの PC も Pull できなくなるため</li>
+</ul>
+<h3>世代の保持と GC</h3>
+<p>HEAD を書き換えたあと、UUIDv7 の新しい順に 10 個を残して古い manifest を消し、残った世代のどれからも参照されない object を消します。HEAD の世代は 10 個から外れても消しません（時計の遅れた PC の Push 対策）。HEAD に載らなかった世代も区別せずに数えます。画像は GC の対象外です。</p>
+</div>
+</div>
+</div>
+</section>
+
+<section class="band" id="local">
+<div class="wrap">
+<h2>PC の中に持つもの（3 章）</h2>
+<div class="two">
+<div>
+<h3>DB（<code>%LOCALAPPDATA%\CloudLaunch\cloudlaunch.db</code>）</h3>
+<p>GUI と CLI が 1 つの SQLite を WAL モードで共有します。中身はゲーム情報、同期しないローカル情報（セーブフォルダと実行ファイルのパス、<strong>base</strong>、tombstone を見つけた記録）、プレイ履歴、Pull ジャーナル、旧版の未紐付けの履歴、設定（deviceName など）です。R2 のアクセスキーは Windows 資格情報マネージャーに置きます。</p>
+<p>日時はどこでも <code>2026-10-22T12:00:00.000Z</code> の固定長で書くので、文字列の大小が日時の前後と一致します。</p>
+<h3>同期ロック</h3>
+<p><code>sync.lock</code> を OS のファイルロックで握れるのは、PC 全体で 1 つの操作だけです。握るのは Push、Pull、起動時の復旧、ゲームのリモート削除です。メタ情報の同期、登録の解除、旧履歴の取り込みは握りません。<strong>base の記録と更新も握りません</strong>。古い値で上書きしても、次の判定の 4-D9 で直るからです。</p>
+</div>
+<div>
+<h3>Pull の作業領域</h3>
+<p>Pull はセーブフォルダ（live）の<strong>親</strong>に、<code>.cloudlaunch-stage-{opId}</code>（取ってきた新しい中身）と <code>.cloudlaunch-old-{opId}</code>（退避した元の中身）を作ります。同じボリュームの中でないとリネームで入れ替えられないためです。セーブフォルダの中には何も置きません。</p>
+<h3>バックアップ</h3>
+<p>退避したセーブは <code>backups\{gameId}\{UTC 日時}-{opId}\</code> に移し、名前の順で新しい 3 個を残します。その回に作ったものは、時計が戻っていても消しません。別のボリュームならコピーしてから old を消します。</p>
+<h3>ディスクへの書き出し</h3>
+<p>DB はコミットのたびにディスクへ届きますが、ファイルとリネームは OS がためてから書きます。書き出さずに次へ進むと、電源断のあとに「DB は終わったことになっているのに、フォルダは前のまま」になり、壊れたセーブの Push を勧めてしまいます。そのため Pull・復旧・バックアップでは、各手順の前に書き出します。</p>
+</div>
+</div>
+</div>
+</section>
+
+<section class="band" id="judge">
+<div class="wrap">
+<h2>判定は 3 つのハッシュの比較（4 章）</h2>
+<p>判定の入力は <strong>base</strong>（この PC で最後に一致を確かめた値）、<strong>local</strong>（今のセーブフォルダ）、<strong>remote</strong>（HEAD の世代）の 3 つです。出力は「変更なし」「Push」「Pull」「競合」のどれかです。判定の前にゲームの tombstone を読み、あれば判定しません。下で組み合わせを選ぶと、当たる行が表で光ります。</p>
+<div class="judge">
+<div>
+<fieldset><legend>base</legend><div class="pills" id="fb"></div></fieldset>
+<label class="chk" id="emptyWrap"><input type="checkbox" id="empty"> base は空 manifest（<code>[]</code>）のハッシュ</label>
+<fieldset><legend>local</legend><div class="pills" id="fl"></div></fieldset>
+<fieldset><legend>remote</legend><div class="pills" id="fr"></div></fieldset>
+<p class="sub">B は base と同じ中身です。X と Y は、B とも互いとも違う中身です。base が「なし」のときの B は、ただの中身の名前です。</p>
+</div>
+<div class="out" aria-live="polite"><span class="id" id="oid">4-D7</span><div class="r" id="ores">Push</div><p id="onote"></p></div>
+</div>
+<div class="scroll" style="margin-top:18px">
+<table id="dt">
+<thead><tr><th>ID</th><th>base</th><th>local</th><th>remote</th><th>結果</th></tr></thead>
+<tbody></tbody>
+</table>
+</div>
+<h3>「なし」の意味</h3>
+<ul>
+<li>remote の「なし」は HEAD がないことだけです。HEAD が空の世代を指していれば「あり」です</li>
+<li>local の「なし」はファイルが 1 つもないことで、フォルダがない場合も含みます</li>
+<li>ただし base が空 manifest のハッシュなら、空の local は「なし」ではなく空 manifest として比べます。空にして Push したあと、毎回競合になるのを防ぐためです</li>
+</ul>
+<h3>base を書く行は、中断からの復旧も兼ねる</h3>
+<p>4-D4 と 4-D9 は「local と remote が同じなのに base だけが古い」状態です。Push の HEAD 書き換えのあとや Pull の入れ替えのあと、base を書く前に止まると、この状態が残ります。次の判定でこの行に当たって base が正しくなるので、中断のたびに特別な後始末は要りません。base の記録はデータを転送しないので、確認なしで行います。</p>
+</div>
+</section>
+
+<section class="band" id="push">
+<div class="wrap">
+<h2>Push は「中身 → 一覧 → ポインタ」の順に書く（5 章）</h2>
+<ol class="steps">
+<li><span class="id">5-P1</span><span class="what">local を計算し、HEAD を読んで判定し、利用者に確認する</span><span class="if"></span></li>
+<li><span class="id">5-P2</span><span class="what">承認した時点の remote の世代と local のハッシュを控える</span><span class="if"></span></li>
+<li class="zone"><span class="id">5-P3</span><span class="what">リモートにない object だけを上げる（<code>objects/</code> を一覧して確かめる）。送りながら sha256 を計算し直し、違えば中止。送り終えたら local をハッシュし直し、承認から変わっていれば中止</span><span class="if">5-I1 ここで止まると、どこからも参照されない object が残るだけ</span></li>
+<li class="zone"><span class="id">5-P4</span><span class="what"><code>manifests/{UUIDv7}.json</code> を PUT</span><span class="if">5-I1 HEAD は前の世代のまま。残った manifest は 10 個から外れたときに GC で消える</span></li>
+<li class="zone"><span class="id">5-P5</span><span class="what">HEAD を読み直し、控えた世代から変わっていれば中止して判定からやり直す。tombstone も読み直し、あれば中止（8-T7）</span><span class="if">5-I1 同上</span></li>
+<li class="zone"><span class="id">5-P6</span><span class="what">HEAD を PUT（ここで確定）</span><span class="if">5-I2 6 と 7 の間で止まると、次の判定が 4-D9 になり base が直る</span></li>
+<li><span class="id">5-P7</span><span class="what">base を更新</span><span class="if"></span></li>
+<li class="zone"><span class="id">5-P8</span><span class="what">古い世代の削除と GC。失敗しても Push は成功</span><span class="if">5-I3 ゴミが残るだけで、次の Push で消える</span></li>
+</ol>
+<p>5-P3 の「送り終えたらハッシュし直す」は、送らなかったファイル（リモートにもうある中身）の書き換えを見つけるためです。送ったファイルは送りながら確かめていますが、送らなかったファイルはこの確認を通りません。</p>
+<p>5-P5 の読み直しは排他ではありません。他の PC の Push と重なりうる時間を短くするだけです。</p>
+<h3>同時 Push と GC が重なると何が起きるか</h3>
+<figure>
+<svg viewBox="0 0 900 200" role="img" aria-label="PC-B が object X の存在を確認した後に PC-A の GC が X を消し、そのあと PC-B が X を参照する世代を HEAD に書く">
+<defs><marker id="ah2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+<g stroke="currentColor" stroke-width="1.5"><line x1="110" y1="50" x2="880" y2="50"/><line x1="110" y1="150" x2="880" y2="150"/></g>
+<text x="10" y="55" font-size="14" font-weight="700">PC-B</text><text x="10" y="155" font-size="14" font-weight="700">PC-A</text>
+<g font-size="13">
+<circle cx="200" cy="50" r="7" fill="var(--teal)"/><text x="200" y="30" text-anchor="middle">① X はある → 送らない</text>
+<circle cx="450" cy="150" r="7" fill="var(--claret)"/><text x="450" y="180" text-anchor="middle">② GC：どの保持世代も X を使っていない → 削除</text>
+<circle cx="720" cy="50" r="7" fill="var(--claret)"/><text x="720" y="30" text-anchor="middle">③ X を使う世代を HEAD に書く</text>
+</g>
+<path d="M455 140 L710 62" stroke="var(--claret)" stroke-width="1.5" fill="none" stroke-dasharray="5 4" color="var(--claret)" marker-end="url(#ah2)"/>
+<text x="610" y="115" font-size="12" style="fill:var(--claret)">HEAD の世代に X がない</text>
+</svg>
+<figcaption>保証の外です。この状態の世代を Pull すると、手順 4 で X を取れずに中止するので、ローカルは壊れません。どれかの PC がもう一度 Push すれば直ります。PC-B が X を送った場合も、manifest を書く前（5-P3 と 5-P4 の間）に GC が走れば同じことが起きます。</figcaption>
+</figure>
+</div>
+</section>
+
+<section class="band" id="pull">
+<div class="wrap">
+<h2>Pull は「別の場所で組み立てて、リネームで入れ替える」（6 章）</h2>
+<ol class="steps">
+<li><span class="id">6-L1</span><span class="what">HEAD と manifest を読んで判定し、確認する</span><span class="if"></span></li>
+<li><span class="id">6-L2</span><span class="what">manifest が不正でないか検証（下の 6-M）。不正なら中止</span><span class="if"></span></li>
+<li><span class="id">6-L3</span><span class="what">Pull ジャーナルに <code>{opId, gameId, live, stage, old のパス}</code> を書く</span><span class="if"></span></li>
+<li class="zone"><span class="id">6-L4</span><span class="what">stage に全ファイルを置き、ディスクへ書き出す。live に同じ sha256 があればコピーし、残りだけを取得（6-F2）。mtime は manifest の <code>createdAt</code> にする（6-F1）</span><span class="if">6-A1 4〜6 で中止したら stage を消してからジャーナルを消す</span></li>
+<li class="zone"><span class="id">6-L5</span><span class="what">stage を検証。全エントリの sha256 と size が一致し、余分なファイルがないこと</span><span class="if">6-A1</span></li>
+<li class="zone"><span class="id">6-L6</span><span class="what">live をハッシュし直し、HEAD を読み直す。どちらかが承認から変わっていれば中止。tombstone も読み直す（8-T7）</span><span class="if">6-A1</span></li>
+<li class="zone"><span class="id">6-L7</span><span class="what">live → old、stage → live の順にリネームし、それぞれ書き出す。live がなければ前半は行わない</span><span class="if">止まったら次の起動時に復旧表（6-R1〜6-R5）</span></li>
+<li><span class="id">6-L8</span><span class="what">base を書く</span><span class="if"></span></li>
+<li class="zone"><span class="id">6-L9</span><span class="what">old をバックアップへ移して書き出し、古いバックアップを消して 3 個に保つ。移せなければジャーナルを残して中止</span><span class="if">6-R3 に当たる</span></li>
+<li><span class="id">6-L10</span><span class="what">ジャーナルを消す</span><span class="if"></span></li>
+</ol>
+<figure>
+<svg viewBox="0 0 960 250" role="img" aria-label="Pull の入れ替えの 4 つの段階と、各段階で止まったときに当たる復旧表の行">
+<defs><marker id="ah3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+<g font-size="13">
+<g transform="translate(10,20)">
+<text x="100" y="0" text-anchor="middle" font-weight="700">① stage を組み立て</text>
+<rect x="10" y="20" width="180" height="40" rx="6" fill="var(--tealbg)" stroke="currentColor"/><text x="100" y="45" text-anchor="middle">live ＝ 元のセーブ</text>
+<rect x="10" y="70" width="180" height="40" rx="6" fill="none" stroke="var(--teal)" stroke-dasharray="5 4"/><text x="100" y="95" text-anchor="middle">stage ＝ 新しい中身</text>
+<text x="100" y="140" text-anchor="middle" font-weight="700" style="fill:var(--teal)">止まったら 6-R1</text>
+<text x="100" y="160" text-anchor="middle">stage を消すだけ</text>
+</g>
+<g transform="translate(250,20)">
+<text x="100" y="0" text-anchor="middle" font-weight="700">② live → old</text>
+<rect x="10" y="20" width="180" height="40" rx="6" fill="none" stroke="currentColor" stroke-dasharray="2 4"/><text x="100" y="45" text-anchor="middle">live なし</text>
+<rect x="10" y="70" width="180" height="40" rx="6" fill="none" stroke="var(--teal)" stroke-dasharray="5 4"/><text x="100" y="95" text-anchor="middle">stage</text>
+<rect x="10" y="120" width="180" height="40" rx="6" fill="var(--clbg)" stroke="currentColor"/><text x="100" y="145" text-anchor="middle">old ＝ 元のセーブ</text>
+<text x="100" y="185" text-anchor="middle" font-weight="700" style="fill:var(--teal)">止まったら 6-R2</text>
+<text x="100" y="205" text-anchor="middle">old を live に戻す</text>
+</g>
+<g transform="translate(490,20)">
+<text x="100" y="0" text-anchor="middle" font-weight="700">③ stage → live</text>
+<rect x="10" y="20" width="180" height="40" rx="6" fill="var(--tealbg)" stroke="currentColor"/><text x="100" y="45" text-anchor="middle">live ＝ 新しい中身</text>
+<rect x="10" y="120" width="180" height="40" rx="6" fill="var(--clbg)" stroke="currentColor"/><text x="100" y="145" text-anchor="middle">old ＝ 元のセーブ</text>
+<text x="100" y="185" text-anchor="middle" font-weight="700" style="fill:var(--teal)">止まったら 6-R3</text>
+<text x="100" y="205" text-anchor="middle">old をバックアップへ</text>
+</g>
+<g transform="translate(730,20)">
+<text x="110" y="0" text-anchor="middle" font-weight="700">④ old → バックアップ</text>
+<rect x="20" y="20" width="180" height="40" rx="6" fill="var(--tealbg)" stroke="currentColor"/><text x="110" y="45" text-anchor="middle">live ＝ 新しい中身</text>
+<rect x="20" y="120" width="180" height="40" rx="6" fill="var(--card)" stroke="currentColor"/><text x="110" y="145" text-anchor="middle">backups\…\{日時}-{opId}</text>
+<text x="110" y="185" text-anchor="middle" font-weight="700" style="fill:var(--teal)">止まったら 6-R4</text>
+<text x="110" y="205" text-anchor="middle">何もしない</text>
+</g>
+</g>
+<g stroke="currentColor" stroke-width="1.5" marker-end="url(#ah3)"><line x1="205" y1="80" x2="255" y2="80"/><line x1="445" y1="80" x2="495" y2="80"/><line x1="685" y1="80" x2="745" y2="80"/></g>
+</svg>
+<figcaption>どの瞬間に止まっても、live か old のどちらかに完全なセーブがあります。base を書いていなくても、次の判定が 4-D4 か 4-D9 に当たって記録されます。</figcaption>
+</figure>
+<div class="two">
+<div>
+<h3>live からのコピー（6-F2・6-F3）</h3>
+<p>取得するのは、承認した時点の local にない sha256 だけです。path が違っていても中身が同じならコピーするので、名前を変えただけのファイルは取得しません。同じ sha256 は 1 回だけ取得し、stage の中で複製します。ハードリンクは使いません。使うと、バックアップと新しい live が同じ実体を共有してしまうからです。</p>
+<p>コピー元が承認のあとに書き換わっていても、手順 4 では確かめません。手順 5 の検証で見つかって中止になるからです。</p>
+<h3>mtime（6-F1）</h3>
+<p>stage のファイルの mtime は、その世代の <code>createdAt</code>（Push した時刻）にそろえます。確認ダイアログの「local の最終更新日時」が、取得した時刻ではなくセーブの新しさを表すようにするためです。<code>createdAt</code> が読めなければ設定せずに続けます。</p>
+</div>
+<div>
+<h3>不正な manifest（6-M）</h3>
+<p>Pull は path どおりにファイルを書くので、path が stage の外を指すと無関係な場所を書き換えます。次のどれかに当たれば拒否し、直して受け入れることはしません。Windows で書けない path は、どの OS で作られたものでも拒否します。</p>
+<ul>
+<li><span class="id">6-M1〜4</span> 空、絶対パス、<code>..</code>・<code>.</code>・空の要素、<code>\</code> を含む</li>
+<li><span class="id">6-M5</span> 大文字小文字の違いだけで重なる path やディレクトリ</li>
+<li><span class="id">6-M10〜12</span> 予約デバイス名、末尾の <code>.</code> や空白、<code>&lt;&gt;:"|?*</code> と制御文字</li>
+<li><span class="id">6-M13</span> 同じ名前をファイルとディレクトリの両方に使う</li>
+<li><span class="id">6-M6〜9</span> entries がない・null、sha256 の形が違う、size が負、並びが昇順でない（重複を含む）</li>
+</ul>
+</div>
+</div>
+</div>
+</section>
+
+<section class="band" id="recover">
+<div class="wrap">
+<h2>起動時の復旧は、残ったフォルダを見て決める（6 章）</h2>
+<p>起動時に、Pull ジャーナルの行ごとに stage・old・live のあるなしを見て、次の表で処理し、行を消します。この処理も同期ロックを握ります。</p>
+<div class="scroll">
+<table class="stack">
+<thead><tr><th>ID</th><th>stage</th><th>old</th><th>live</th><th>何が起きていたか</th><th>処理</th></tr></thead>
+<tbody>
+<tr><td><span class="id">6-R1</span></td><td>あり</td><td>なし</td><td>どちらでも</td><td>入れ替えの前に止まった</td><td>stage を消す。live は変わっていない</td></tr>
+<tr><td><span class="id">6-R2</span></td><td>どちらでも</td><td>あり</td><td>なし</td><td>2 つのリネームの間で止まった</td><td>stage を消し、old を live に戻して書き出す</td></tr>
+<tr><td><span class="id">6-R3</span></td><td>なし</td><td>あり</td><td>あり</td><td>入れ替えのあとに止まった</td><td>old をバックアップへ。base はここでは書かない</td></tr>
+<tr><td><span class="id">6-R4</span></td><td>なし</td><td>なし</td><td>どちらでも</td><td>手順 4 より前か、9 まで終わっていた</td><td>何もしない</td></tr>
+<tr><td><span class="id">6-R5</span></td><td>あり</td><td>あり</td><td>あり</td><td>リネームの間で止まったあと、ゲームなどが live を作った</td><td>どれが正しいか決められないので、行を残してエラー。利用者が直す</td></tr>
+</tbody>
+</table>
+</div>
+<p>stage・old・live の 3 つのあるなし（8 通り）は、この 5 行ですべて埋まります。パスの状態を確かめられない（存在しない以外のエラー）ときも、6-R5 と同じく行を残してエラーにします。</p>
+</div>
+</section>
+
+<section class="band" id="confirm">
+<div class="wrap">
+<h2>確認を出すタイミングと、ゲームの起動（7 章・8-P）</h2>
+<p>Push と Pull は、必ず利用者の確認を取ってから行います。承認したあとで判定や local・remote のハッシュが変わっていれば、実行せずに確認し直します。ゲームのプロセスが実行中なら、Push も Pull も拒否します。実行ファイルが見つからないときも、実行中かを確かめられないので拒否します。</p>
+<div class="two">
+<div>
+<h3>GUI から起動したときの流れ</h3>
+<div class="flow">
+<div><b>起動ボタン</b>すでに実行中なら、起動せずにそのことを伝える（8-P2）</div>
+<div><b>起動前の判定</b>Pull か競合のときだけ確認を出す。Push・変更なしなら、そのまま起動へ進む</div>
+<div class="stop"><b>転送が失敗した・キャンセルした</b>起動しない。もう一度押せば確認からやり直せる</div>
+<div><b>見送った・オフラインで判定できない</b>起動を続ける。見送ったときは、終了後に競合になることを伝える</div>
+<div><b>プレイ中</b>5 秒ごとに実行ファイルが動いているか調べる。2 回続けて動いていなければ終了（8-P3・8-P4）</div>
+<div><b>プレイ履歴を記録</b>60 秒未満なら記録しない（8-P6）</div>
+<div><b>終了後の判定</b>Push のときだけ確認を出す。見送れば何もせず、次の判定でまた Push になる</div>
+</div>
+</div>
+<div>
+<h3>確認を出さずに判定だけするとき</h3>
+<p>アプリの起動時とゲーム一覧の更新時に、全ゲームを判定して一覧に出します。Push も Pull もしません。手動なら、一覧からいつでも状態の確認・Push・Pull ができます。</p>
+<h3>プレイ時間の数え方（8-P5）</h3>
+<figure>
+<svg viewBox="0 0 440 120" role="img" aria-label="5 秒ごとの確認の間隔のうち、後の時刻に実行中で 30 秒以下の間だけを足す。スリープで空いた間は数えない">
+<line x1="20" y1="60" x2="420" y2="60" stroke="currentColor" stroke-width="1.5"/>
+<g fill="var(--teal)"><rect x="20" y="52" width="140" height="16"/><rect x="290" y="52" width="70" height="16"/></g>
+<rect x="160" y="52" width="130" height="16" fill="none" stroke="var(--claret)" stroke-dasharray="4 3"/>
+<g fill="currentColor"><circle cx="20" cy="60" r="4"/><circle cx="55" cy="60" r="3"/><circle cx="90" cy="60" r="3"/><circle cx="125" cy="60" r="3"/><circle cx="160" cy="60" r="3"/><circle cx="290" cy="60" r="3"/><circle cx="325" cy="60" r="3"/><circle cx="360" cy="60" r="3"/><circle cx="395" cy="60" r="3"/><circle cx="420" cy="60" r="3"/></g>
+<text x="20" y="40" font-size="12">起動</text>
+<text x="225" y="40" text-anchor="middle" font-size="12" style="fill:var(--claret)">スリープ（30 秒超）は数えない</text>
+<text x="405" y="95" text-anchor="middle" font-size="12">2 回続けて停止 → 終了</text>
+<text x="90" y="95" text-anchor="middle" font-size="12" style="fill:var(--teal)">数える</text>
+</svg>
+</figure>
+<p class="sub">アプリが先に終わったプレイは記録しません（8-P7）。GUI の外で起動したゲームも数えません（8-P1）。</p>
+</div>
+</div>
+<h3>確認ダイアログに出すもの</h3>
+<p>方向、追加・変更・削除の数、変わるファイルの一覧（path と変わり方）、転送する大きさ、remote の deviceName と createdAt、local の最終更新日時を出します。ダウンロードの大きさは local にない sha256 ごとの合計で、実際に取得する量と一致します。アップロードの大きさは追加と変更の合計なので、リモートにもうある中身の分だけ実際より大きく出ます（上限として扱います）。競合のときは local と remote を並べます。</p>
+<h3>上書き（7-O）</h3>
+<p>判定によらず、「アップロードで上書き」（Push の手順）か「ダウンロードで上書き」（Pull の手順）を選べます。ただし local が「なし」ならアップロードは拒否し（7-O3）、remote が「なし」ならダウンロードは拒否します（7-O4）。どちらも、片側のセーブが全部消えるからです。local と remote が同じなら何も転送せず、base だけを記録します（7-O5）。</p>
+</div>
+</section>
+
+<section class="band" id="meta">
+<div class="wrap">
+<h2>メタ情報は確認なしで、別の規則で同期する（8 章）</h2>
+<p>ゲーム情報、画像、プレイ履歴は、セーブの判定と並べて確認なしで同期します。セーブの Push を見送っても、プレイ履歴は上がります。失敗してもセーブの結果には影響させず、通知とログだけを残します（8-M3）。メタ情報を書き込む（リモートへの PUT も DB への書き込みも）のは、同じ操作の中で tombstone がないと確かめた後だけです（8-M6）。読むのは確認と並べてよく、確認の結果はセーブの判定や 8-M1 と共用できます。DB に tombstone の記録があるゲームは同期しません（8-M4）。CLI では <code>push</code>・<code>pull</code> のときに tombstone の確認 → セーブ → メタ情報の順に行い、<code>status</code> は読むだけです。</p>
+<div class="keys">
+<div class="key"><b>ゲーム情報 game.json</b>
+<p>文書全体で <code>updatedAt</code> の大きいほうを採る後勝ちです。リモートになければ PUT（8-G1）、ローカルが新しければ PUT（8-G2）、リモートが新しければ DB を置き換え（8-G3、<code>createdAt</code>・<code>updatedAt</code> もそのまま）、同じなら何もしない（8-G4）。<code>brand</code> と <code>imageSha256</code> は、ない・null・空文字をすべて未設定として扱います。</p></div>
+<div class="key"><b>画像 images/{sha256}</b>
+<p>画像を PUT してから game.json を PUT します（8-I1）。どこにも画像がなければ、<code>imageSha256</code> を残したまま game.json だけを PUT します（8-I4）。古い画像は消しません。10 MiB 以下の PNG・JPEG・WebP だけを受け付けます。</p></div>
+<div class="key"><b>プレイ履歴 sessions/{id}.json</b>
+<p>書き換えないファイルの和集合です。ローカルにだけあれば PUT、リモートにだけあれば取得します。両方にあれば中身を比べません。ID は UUIDv7 か、旧版の 32 桁の 16 進だけです。別のゲームにある ID は取り込みません（8-S5）。</p></div>
+</div>
+<p>リモートのメタ情報が壊れていれば（8-V1〜8-V15）、その単位だけを止めてログに残し、ほかは続けます。不正な game.json のときは、ローカルのもので上書きする PUT もしません。</p>
+</div>
+</section>
+
+<section class="band" id="games">
+<div class="wrap">
+<h2>登録、2 台目への取り込み、削除（8 章）</h2>
+<h3>登録の重複を防ぐ（8-R）</h3>
+<p>同じゲームや同じセーブフォルダを二重に登録しないよう、登録と編集のときに検査します。tombstone の記録があるゲームも、登録済みとして数えます。</p>
+<ul>
+<li><span class="id">8-R1</span> 新しく登録するとき、同じタイトルのゲームがあれば拒否する。前後の空白を除いた完全一致で、大文字と小文字は区別する。2 台目での取り込み（8-N3）は、リモートのタイトルをそのまま受け入れるので拒否しない</li>
+<li><span class="id">8-R2</span> 編集でタイトルを変えるとき、ほかのゲームと同じになるなら拒否する。タイトルを変えない編集と、リモートの game.json の取り込み（8-G3）は拒否しない。ほかの PC での改名で、同期やパスの修正が止まらないようにするため</li>
+<li><span class="id">8-R3</span> 新しく登録するときも取り込むときも、同じセーブフォルダのゲームがあれば拒否する。パスは区切りや <code>.</code>・<code>..</code> を正規化し、大文字と小文字を区別せずに比べる。リンクをたどった実体の比較と、入れ子の検査はしない</li>
+<li>GUI で新しく登録するときは、先にリモートの未取り込みのゲームを調べ、同じタイトルがあれば「取り込みではなく新しく登録するか」を確かめる。オフラインや未設定なら確かめずに登録する。CLI はこの確認をしない</li>
+</ul>
+<div class="two">
+<div>
+<h3>2 台目の PC での取り込み（8-N）</h3>
+<p><code>games/</code> を一覧し、tombstone のあるゲームと登録済みのゲームを除いて選ばせます。tombstone を先に読み、なければ game.json を読みます。削除が途中で止まると両方が残るためです。除いた件数は一覧と一緒に見せます（8-N10）。登録の直前にもう一度読み直し（8-N12）、同じ gameId で、game.json の中身をそのまま登録します。セーブは base なしから判定するので、ファイルが同じなら 4-D4、違えば 4-D5 の競合です。</p>
+<h3>tombstone の確認（8-T）</h3>
+<p><code>deleted.json</code> がなければ通常どおり判定します。あれば判定せず「リモートで削除されました」にし、DB に記録してから、配下の tombstone 以外を確認なしで消します（8-T2）。読めない・壊れているときは、削除されたとも、されていないとも扱わずにエラーで止めます。Push・Pull は承認後の読み直しでも tombstone を確かめます（8-T7）。</p>
+</div>
+<div>
+<h3>登録だけの解除（8-X1）</h3>
+<p>この PC のローカル情報とプレイ履歴を消します。セーブフォルダ、既存のバックアップ、リモートには触れません。GUI では、まだ上げていないプレイ履歴も消えることを毎回示して確認を取ります。</p>
+<h3>リモートも消す削除（8-X）</h3>
+<div class="flow">
+<div><b>強い確認を取り、ロックを握り、実行中なら拒否</b>実行ファイルがなければ実行中でないとして続ける（8-X2・8-X13）</div>
+<div><b>ジャーナルか tombstone があれば拒否</b>何も変える前に止める（8-X3・8-X11）</div>
+<div class="stop"><b>deleted.json を PUT し、すぐ DB に記録</b>ここで削除が確定する（8-X5）</div>
+<div><b>配下を消してから、登録を解除</b>途中で止まっても、次の確認で消し残りが消える（8-X6・8-X7・8-X10）</div>
+</div>
+<p>セーブフォルダと既存のバックアップには触れず、新しいバックアップも作りません。この PC のセーブフォルダは残るので、遊び続けられます。</p>
+<h3>リモートで削除されたゲーム（8-U1）</h3>
+<p>自動では登録を解除せず、利用者の操作で解除します（8-X1 と同じ）。上げ直しの操作はありません。続けて管理したいなら、登録を解除してから新しく登録します。tombstone は消さず、gameId は再利用しません。</p>
+</div>
+</div>
+</div>
+</section>
+
+<section class="band" id="legacy">
+<div class="wrap">
+<h2>旧版から引き継ぐのはプレイ履歴だけ（9 章）</h2>
+<p>旧版のエクスポート JSON を読み、プレイ履歴を「未紐付けの旧履歴」として DB に置きます。同じ ID がすでにあれば置かないので、何度読み込んでも結果は同じです（9-L3）。ゲームを登録するたび、またはエクスポートを読み込んだあとに、タイトルの前後の空白を除いた完全一致で照合します。1 件だけ一致すれば取り込みを提案し、一致なしか複数なら候補から選ばせます。取り込んだ履歴は旧版の ID のまま、通常のプレイ履歴として同期します。</p>
+</div>
+</section>
+
+<section class="band" id="later">
+<div class="wrap">
+<h2>v1 の後に入れる削除系の操作（10 章）</h2>
+<p><strong>セーブのリセット</strong>は <code>saves-reset.json</code> を書いてから HEAD・manifests・objects を消します。ほかの PC は、記録より新しい <code>resetAt</code> を見たら base を消して「base なし」から判定します。<strong>プレイ履歴の削除</strong>は 1 件ごとに tombstone を書いてから本体を消します。<strong>使われていない画像の削除</strong>は手動で行います。キーは 2 章で予約済みです。</p>
+</div>
+</section>
+
+<section class="band" id="holes">
+<div class="wrap">
+<h2>仕様書で決まっていない点の候補</h2>
+<p>仕様書を通して読み、書かれていない場合分けや、書かれた規則から導ける困った流れを拾いました。どれも決めるのはオーナーです。ここでは「何が書かれていないか」と「放っておくと何が起きうるか」だけを挙げます。仕様書の 11 章にすでにある未決事項は、最後にまとめました。実装がこれらにどう答えているかは、次の節「<a href="#impl">実装から見える、仕様書にない部分</a>」にあります。</p>
+<div class="holes">
+
+<article class="hole"><h3><span class="tag save">セーブ</span>ジャーナルが残っているゲームの Push・Pull</h3>
+<dl>
+<dt>書いてあること</dt><dd>復旧は「起動時に」行う。ジャーナルが残っていると、ゲームの削除（8-X3）は拒否する。</dd>
+<dt>書いていないこと</dt><dd>ジャーナルが残っているゲームで、判定・Push・Pull をどうするか。「起動時」が GUI と CLI のどちらの起動か。</dd>
+<dt>起きうる流れ</dt><dd>GUI を開いたまま、CLI の Pull が 2 つのリネームの間で落ちる（6-R2 の状態で、live がない）。GUI は起動し直さないので復旧しない。GUI の判定は local なしの 4-D11「ローカルにセーブが見つかりません」になる。利用者がダウンロードで上書きすると live が新しくでき、次に起動したときは stage・old・live がそろって 6-R5 のエラーになる。</dd>
+<dt>影響</dt><dd>セーブは old に残るので失われないが、消えたように見え、最後は手作業での復旧になる。</dd>
+</dl></article>
+
+<article class="hole"><h3><span class="tag save">セーブ</span>別ボリュームへのバックアップが途中で止まったとき</h3>
+<dl>
+<dt>書いてあること</dt><dd>バックアップの置き場所が別のボリュームなら、old をコピーしてから消す。名前は Pull を始めた時刻と opId なので、6-R3 でもう一度移すときも同じ名前になる。</dd>
+<dt>書いていないこと</dt><dd>コピーや old の削除の途中で止まったあと、6-R3 が移そうとした先に、同じ名前のバックアップ（途中までのもの、または完全なもの）があったらどうするか。</dd>
+<dt>起きうる流れ</dt><dd>コピーを終えて old を消している途中で電源が落ちる。old は一部だけ残る。6-R3 がその old を同じ名前へ「移す」と、完全なコピーを欠けた old で置き換えうる。</dd>
+<dt>影響</dt><dd>退避したセーブ（バックアップ）の中身が欠けうる。</dd>
+</dl></article>
+
+<article class="hole"><h3><span class="tag save">セーブ</span>実行中かを確かめるタイミング</h3>
+<dl>
+<dt>書いてあること</dt><dd>ゲームが実行中なら Push も Pull も拒否する（7 章）。</dd>
+<dt>書いていないこと</dt><dd>いつ確かめるか（確認の前か、承認のあとか、入れ替えの直前か）。</dd>
+<dt>起きうる流れ</dt><dd>承認のあと、転送の途中で利用者が GUI の外からゲームを起動する。Push は 5-P3 のハッシュし直しで変化に気づくが、Pull は 6-L6 から 6-L7 の間に書かれた分に気づかず、ゲームが動いている下でフォルダを入れ替える。</dd>
+<dt>影響</dt><dd>その書き込みは old ごとバックアップに残るので失われない。ただ、ゲームが開いているファイルの下でフォルダが入れ替わる。</dd>
+</dl></article>
+
+<article class="hole"><h3><span class="tag save">セーブ</span>GC で manifest を読めないとき</h3>
+<dl>
+<dt>書いてあること</dt><dd>残った世代のどれからも参照されない object を消す（2 章）。</dd>
+<dt>書いていないこと</dt><dd>残った世代の manifest が読めない・壊れているとき、object を消すかどうか。</dd>
+<dt>起きうる流れ</dt><dd>読めない世代を飛ばして参照を集めると、その世代だけが使う object を消す。その世代が一時的に読めなかっただけの HEAD なら、どの PC も Pull できなくなる（Pull は検証で止まるので、ローカルは壊れない）。</dd>
+</dl></article>
+
+<article class="hole"><h3><span class="tag save">セーブ</span>セーブフォルダの親がないとき</h3>
+<dl>
+<dt>書いてあること</dt><dd>stage と old はセーブフォルダの親に作る。local の「なし」はフォルダがない場合を含む。</dd>
+<dt>書いていないこと</dt><dd>親のフォルダもないとき（2 台目の PC でゲームをまだ起動していない、など）に、親を作るか。</dd>
+<dt>影響</dt><dd>作らないなら、4-D3 の Pull が手順 4 で失敗し続ける。作るなら、パスを打ち間違えたときに意図しない場所にフォルダができる。</dd>
+</dl></article>
+
+<article class="hole"><h3><span class="tag save">セーブ</span>manifest の version が 1 でないとき</h3>
+<dl>
+<dt>書いてあること</dt><dd>知らないフィールドは無視し、互換は <code>version</code> で扱う。</dd>
+<dt>書いていないこと</dt><dd>知らない <code>version</code> の manifest を読んだとき、判定・Pull・GC がどうするか。6-M に version の条件はない。</dd>
+<dt>影響</dt><dd>今は version 1 しかないので起きない。将来 manifest の形を変えると、古いアプリが新しい manifest を、6-M に当たらない限り読んでしまう。</dd>
+</dl></article>
+
+<article class="hole"><h3><span class="tag meta">メタ情報</span>game.json の後勝ちと PC の時計のずれ</h3>
+<dl>
+<dt>書いてあること</dt><dd><code>updatedAt</code> の大きいほうを採る。時計のずれは、世代の GC（2 章）とバックアップ（3 章）では扱っている。保証しないことに挙げているのは「同時更新」だけ。</dd>
+<dt>起きうる流れ</dt><dd>PC-A の時計が 1 日進んだ状態でタイトルを直す（<code>updatedAt</code> は明日）。そのあと PC-B でタイトルを直す（今日）。同期すると 8-G3 で PC-B の編集がリモートのもので置き換わる。同時でない、後からの編集が消える。</dd>
+<dt>影響</dt><dd>ゲーム情報の編集が知らないうちに戻る。セーブには関わらない。</dd>
+</dl></article>
+
+<article class="hole"><h3><span class="tag later">11 章に既出</span>仕様書の未決事項</h3>
+<ul>
+<li>時計が進んでいた間に作った、今より新しい名前のバックアップの扱い。3 個あると、1 つ前の Pull のバックアップが消える</li>
+<li>path の長さの上限。今は手順 4 で必ず失敗する（セーブは失われない）</li>
+</ul>
+<p class="sub">以前あった「2 つのゲームに同じセーブフォルダを登録できること」は、8-R3 で決着しました（同じパスは拒否し、入れ子は検査しない）。</p></article>
+</div>
+
+<h3>穴ではないが、規則から導ける結果</h3>
+<ul>
+<li><strong>同時 Push で負けた PC には、次に「Pull」が出ます</strong>。PC-A の X と PC-B の Y がほぼ同時に上がって HEAD が Y になると、PC-A は base X・local X・remote Y で 4-D8 になります。競合ではありません。承認すると X は old を経てバックアップに移ります。X の世代は manifest にも 10 個の間は残りますが、v1 には戻す手段がありません。</li>
+<li><strong>ローカルを空にした状態（4-D11）から抜ける方法は、ダウンロードだけです</strong>。アップロードで上書きは 7-O3 で拒否されます。セーブを意図して空にする手段は、10 章のリセットまでありません。</li>
+<li><strong>判定はロックを握らないので、一瞬だけ誤った表示が出ることがあります</strong>。別のプロセスの Pull がリネームの間にいると、live がないので「セーブが見つかりません」の競合に見えます。base は書かないので、表示だけの問題です。</li>
+<li><strong>リモートも消す削除は、全 PC のプレイ履歴を消します</strong>。リモートのセッションは配下ごと消え、ほかの PC も登録を解除するとローカルの履歴（まだ上げていないものを含む）が消えます。新しく登録し直しても新しい gameId になり、履歴は戻りません。セーブはどの PC でもフォルダに残ります。</li>
+<li><strong>消えずに増えていくものがあります</strong>。リモートでは古い画像、ゲームの tombstone、HEAD に載らなかった世代（10 個の枠を使う）です。ローカルでは、削除したゲームのバックアップが残ります（登録の解除はバックアップに触れず、Pull がもう起きないので 3 個に減らされない）。</li>
+</ul>
+</div>
+</section>
+
+<section class="band" id="impl">
+<div class="wrap">
+<h2>実装から見える、仕様書にない部分</h2>
+<p>dev の実装（<code>internal/</code> と <code>cmd/</code>、2026-12-18 時点）を読み、仕様書に書かれていない振る舞いを拾いました。多くは、実装のコメントに理由が書いてある「実装の中の決定」です。仕様書に上げるかどうかは、オーナーが決めることです。</p>
+<p><strong>仕様書と実装が食い違う所</strong>は次のとおりです。</p>
+<ul>
+<li>仕様書は Pull の復旧を「起動時」に行うとしています。GUI は起動時に復旧しますが、CLI は起動時には復旧せず、<code>recover</code> コマンドでだけ復旧します。</li>
+<li>登録の重複防止（8-R1〜8-R3 と、GUI の登録の前のリモートの確認）は、まだ実装されていません（#264、開いたまま M4）。</li>
+<li>GUI には、ゲームの削除と登録の解除がまだありません（#147、開いたまま M4）。8-X1・8-U1 の「まだ上げていない履歴も消える」確認も同じです。CLI の <code>game delete</code> は、新しい 8-X（バックアップを作らない）どおりです。</li>
+</ul>
+
+<h3>前の節の「穴の候補」に、実装はどう答えているか</h3>
+<div class="scroll">
+<table class="stack">
+<thead><tr><th>候補</th><th>実装の振る舞い</th><th>結果</th></tr></thead>
+<tbody>
+<tr><td>ジャーナルが残っているゲームの Push・Pull</td><td>Pull ジャーナルの表は gameId に UNIQUE が付いていて、同じゲームの次の Pull は 6-L3 で失敗し、何も変えずに止まる。Push は止めない。GUI は起動時に復旧し、失敗したら帯で知らせる。CLI は <code>recover</code> コマンドでだけ復旧する</td><td><span class="tag meta">実装で防いでいる</span>前の節の流れは 6-L3 で止まり、6-R5 にならない。ただし「1 ゲームに 1 行」は仕様書にない</td></tr>
+<tr><td>別ボリュームへのバックアップの途中で止まる</td><td><code>.partial-{名前}</code> にコピーしてから最終の名前にリネームする。最終の名前があれば中身は完全とみなし、old を消すだけにする。途中までのコピーは次に消してやり直す</td><td><span class="tag meta">実装で防いでいる</span>バックアップは欠けない</td></tr>
+<tr><td>実行中かを確かめるタイミング</td><td>Push はロックを取った後と転送の後。Pull はロックを取った後と、stage を作り終えた後。どちらも、承認の後の確かめ（ハッシュし直し）より先に行う。先に行うのは、止めた理由を「状況が変わった」でなく「実行中」と伝えるため</td><td><span class="tag later">一部残る</span>6-L6 から 6-L7 までの短い間は確かめない</td></tr>
+<tr><td>GC で manifest を読めない</td><td>古い世代を消しきれないとき、または残った世代の manifest が 1 つでも読めないときは、object を 1 つも消さない。object は世代より先に一覧し、HEAD は世代の一覧の後に読み直して守る。この Push の世代も守る</td><td><span class="tag meta">実装で防いでいる</span>消さない側に倒している</td></tr>
+<tr><td>セーブフォルダの親がない</td><td>Pull が親を <code>MkdirAll</code> で作る。パスを打ち間違えたときも作る</td><td><span class="tag meta">作る側に決まっている</span></td></tr>
+<tr><td>manifest の version が 1 でない</td><td>判定・Pull・GC のどれも、読んだ時点でエラーにする。GC では object を消さない側に倒れる</td><td><span class="tag meta">拒否する側に決まっている</span></td></tr>
+<tr><td>game.json と時計のずれ</td><td>対策はない</td><td><span class="tag later">対策なし</span></td></tr>
+</tbody>
+</table>
+</div>
+
+<h3>Push・Pull・復旧で、実装が決めていること</h3>
+<ul>
+<li><strong>確定した後はキャンセルを無視します。</strong>Push は HEAD の PUT を始めたら、Pull は stage を live にリネームしたら、キャンセルされても base の記録まで進めます。確定した同期を「失敗」と伝えず、old とジャーナルを余分に残さないためです。GC はキャンセルで止めます。</li>
+<li><strong>「状況が変わった」で止める場合が、仕様書より広いです。</strong>アップロードの途中でファイルが消えていた場合と、live からのコピーに失敗して live も変わっていた場合も、このエラーで止まります。利用者は判定からやり直せば済みます。</li>
+<li><strong>上書きで中身が同じとき（7-O5）も、tombstone と HEAD を読み直します。</strong>仕様書の 8-T7 は Push と Pull だけを挙げています。読み直さないと、削除済みのゲームに base だけを記録して「成功」と伝えるおそれがあるためです。</li>
+<li><strong>Pull の opId は UUIDv7 です。</strong>仕様書は「ランダムな ID」とだけ書いています。</li>
+<li><strong>復旧は 1 行が失敗しても残りの行を続けます。</strong>6-R2 では stage を先に消してから old を戻します。逆の順だと、途中で止まったときに次の復旧が 6-R1 と取り違えるためです。</li>
+<li><strong>読む大きさに上限があります。</strong>HEAD は 36 バイト、deleted.json・game.json・セッションは 64 KiB まで読みます。manifest には上限がなく、コメントにも「仕様書に定めていない」とあります。</li>
+</ul>
+
+<h3>tombstone とゲームの削除で、実装が決めていること</h3>
+<ul>
+<li><strong>DB に記録があるのに deleted.json が見えないとき</strong>（ない・読めない・壊れている）は、配下を消さず、記録どおり削除済みとして扱います。リモートで tombstone が見えないまま消すと取り返しがつかないためです。</li>
+<li><strong>判定の途中で tombstone が現れたら、もう一度扱います。</strong>判定の前の確認では tombstone がなく、判定の途中で見えた場合です。もう一度読んで見えなくなっていれば、削除されたか分からないので判定を止めます。</li>
+<li><strong>セーブの同期が失敗したら、メタ情報を同期する前に tombstone を確かめ直します。</strong>削除で object が消えて Pull が失敗した場合も含みます。確かめずに同期すると、削除したデータをリモートに戻すためです。</li>
+<li><strong>削除では、tombstone の確認を、実行中とジャーナルの確認の後、PUT の直前に置いています。</strong>ほかの PC が先に書いた tombstone を上書きしうる間隔を、短くするためです。deviceName が空なら削除しません。空のまま書いた tombstone は 8-T5 に当たり、どの PC もそのゲームを確かめられなくなるためです。CLI の削除は、<code>--confirm-title</code> がタイトルと完全に一致しなければ拒否します（これが強い確認）。</li>
+<li><strong>メタ情報の同期は、DB の記録だけを見て、リモートの tombstone を自分では読みません。</strong>リモートの確認は gamesync が判定の前（と、セーブの同期が失敗した後）に行い、その結果を共用します（8-M6 が許す形）。</li>
+</ul>
+
+<h3>メタ情報で、実装が決めていること</h3>
+<ul>
+<li>ゲーム情報の同期が失敗したら、プレイ履歴は同期しません（不正な game.json は失敗に数えません）。</li>
+<li>セッションのアップロードは 1 件失敗すると残りを止めます。取得は全部そろってから 1 つのトランザクションで DB に入れ、1 件でも GET が失敗したら何も入れません。どちらも次の同期で一覧と突き合わせ直すので、取りこぼしは残りません。</li>
+<li>画像の形式は先頭のバイトだけで判断し、画像として読めるかは確かめません。キャッシュは一時ファイルからリネームして作り、fsync はしません（リモートから取り直せるため）。</li>
+<li>リモートに同じキーの画像があれば、中身は同じとみなします。そのため PUT の前にキャッシュの sha256 を確かめ、違えばキャッシュから消します。壊れた中身を一度上げると直らないためです。</li>
+</ul>
+
+<h3>GUI と CLI の流れで、実装が決めていること</h3>
+<ul>
+<li><strong>起動の操作では、同期の確認より先に「実行中でないか」と「実行ファイルがあるか」を確かめます。</strong>同期だけして起動できない、という流れを避けるためです。確かめられなければ起動しません。</li>
+<li><strong>起動前の確認が失敗したときは、理由によらず警告つきで起動します。</strong>オフラインのほか、tombstone が読めない、接続情報や deviceName が未設定、などの場合です。仕様書が挙げているのは「オフライン」だけです。リモートで削除されたゲームは、警告なしで起動します（8-T8 のとおり）。</li>
+<li><strong>確認ダイアログの plan は Go の側に持ち、トークンで承認を受けます。</strong>接続先の設定を保存し直すと、承認待ちの plan を捨てます。古い接続先で作った plan を新しい接続先で実行しないためです。</li>
+<li><strong>アプリの起動時と一覧の更新時の確認では、転送中・確認中のゲームを飛ばします。</strong>利用者が手で始めた確認を優先します。</li>
+<li><strong>GUI の終了時は、転送を打ち切り、後始末が終わるまで待ってから DB を閉じます。</strong></li>
+<li><strong>ゲームの終了を見つけた後は、アプリを閉じ始めてもプレイ履歴を記録します。</strong>8-P7 で記録しないのは、終了を見つける前に終わったプレイだけです。記録に失敗しても、終了後の確認は続けます。止めると Push の確認が出ず、セーブが上がらないまま残るためです。</li>
+<li><strong>プレイ中は、経過したプレイ時間を帯に出します。</strong>記録する時間と同じ計算（8-P5）を使い、途中の表示と記録を食い違わせません。</li>
+<li><strong>バックアップは、GUI からフォルダを開けるだけです。</strong>アプリから戻す機能はなく、利用者が手で写して戻します（#130・#131）。</li>
+<li><strong>CLI は、コマンドの実行を承認とみなし、確認を出しません。</strong>起動時の自動の復旧もしません（上の食い違い）。</li>
+</ul>
+</div>
+</section>
+
+<section class="band" id="deep">
+<div class="wrap">
+<h2>深掘り</h2>
+<p>「ここはどうなっているのか」と聞かれた点を、この節に足していきます。まだありません。</p>
+</div>
+</section>
+
+<script>
+{
+const B=[['none','なし'],['B','B']],L=[['none','なし'],['B','B'],['X','X']],R=[['none','なし'],['B','B'],['X','X'],['Y','Y']];
+const rows=[
+['4-D1','なし','なし','なし','変更なし','どこにもセーブがない。'],
+['4-D2','なし','あり','なし','Push','初めて上げる。'],
+['4-D3','なし','なし','あり','Pull','2 台目の PC などで、初めて取ってくる。'],
+['4-D4','なし','あり','あり（local と同じ）','変更なし（base を記録）','中身が同じなので、転送せずに base を書く。'],
+['4-D5','なし','あり','あり（local と異なる）','競合','どちらが新しいか決める手がかりがない。'],
+['4-D6','B','B','B','変更なし','前回から何も変わっていない。'],
+['4-D7','B','変化','B','Push','この PC だけが変わった。'],
+['4-D8','B','B','変化','Pull','ほかの PC だけが変わった。'],
+['4-D9','B','変化','変化（local と同じ）','変更なし（base を更新）','両方が同じ中身に変わった。中断からの復旧もこの行で直る。'],
+['4-D10','B','変化','変化（local と異なる）','競合','両方が別々に変わった。'],
+['4-D11','B','なし','B または変化','競合（警告つき）','ローカルのセーブが消えている。「ローカルにセーブが見つかりません」と警告する。アップロードで上書きは選べない（7-O3）。'],
+['4-D12','B','B または変化','なし','Push','リモートの HEAD がなくなっている。'],
+['4-D13','B','なし','なし','変更なし','どちらにもない。']];
+const tb=document.querySelector('#dt tbody');
+tb.innerHTML=rows.map(r=>`<tr data-id="${r[0]}"><td><span class="id">${r[0]}</span></td><td>${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td><td>${r[4]}</td></tr>`).join('');
+const st={b:'B',l:'X',r:'B'};
+const pills=(el,name,opts)=>{el.innerHTML=opts.map(([v,t])=>`<label><input type="radio" name="${name}" id="${name}-${v}" value="${v}"${st[name]===v?' checked':''}><span>${t}</span></label>`).join('')};
+pills(document.getElementById('fb'),'b',B);pills(document.getElementById('fl'),'l',L);pills(document.getElementById('fr'),'r',R);
+const emp=document.getElementById('empty'),ew=document.getElementById('emptyWrap');
+const judge=(b,l,r,e)=>{
+ let note='';
+ if(b==='B'&&e&&l==='none'){l='B';note='base が空 manifest なので、空の local は「なし」ではなく B（空）として比べます。'}
+ if(b==='none'){if(l==='none')return[r==='none'?'4-D1':'4-D3',note];if(r==='none')return['4-D2',note];return[l===r?'4-D4':'4-D5',note]}
+ if(l==='none')return[r==='none'?'4-D13':'4-D11',note];
+ if(r==='none')return['4-D12',note];
+ if(l==='B'&&r==='B')return['4-D6',note];
+ if(l==='X'&&r==='B')return['4-D7',note];
+ if(l==='B')return['4-D8',note];
+ return[l===r?'4-D9':'4-D10',note]};
+const draw=()=>{
+ ew.style.display=st.b==='B'?'flex':'none';
+ const [id,extra]=judge(st.b,st.l,st.r,emp.checked);
+ const row=rows.find(r=>r[0]===id);
+ document.getElementById('oid').textContent=id;
+ document.getElementById('ores').textContent=row[4];
+ document.getElementById('onote').textContent=(extra?extra+' ':'')+row[5];
+ for(const tr of tb.rows)tr.classList.toggle('hit',tr.dataset.id===id)};
+document.querySelector('.judge').addEventListener('change',e=>{const t=e.target;if(t.name in st)st[t.name]=t.value;draw()});
+draw();
+}
+</script>
+</body>
+</html>
