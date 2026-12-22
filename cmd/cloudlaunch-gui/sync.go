@@ -511,7 +511,7 @@ func (s *SyncService) endReplace(c *cores, setup setupErrors) {
 	s.replacing = false
 }
 
-// beginRemoteRead は、取り込みの画面に、リモートを読むだけの操作のためにコアを貸す。接続情報か deviceName を用意できていなければ
+// beginRemoteRead は、取り込みの画面の一覧と、登録のときのリモートの同名の確認に、リモートを読むだけの操作のためにコアを貸す。接続情報か deviceName を用意できていなければ
 // setup に、ほかの理由で貸せなければ refused に文言を返す。貸したら、設定の保存と終了は cancel で打ち切り、終了は
 // endRemoteRead まで待つ。閉じた DB を読ませないため。
 func (s *SyncService) beginRemoteRead(cancel context.CancelFunc) (id uint64, c cores, setup, refused string) {

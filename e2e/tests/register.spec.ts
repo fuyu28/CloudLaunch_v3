@@ -1,6 +1,6 @@
 import path from "node:path";
 import type { Page } from "@playwright/test";
-import { expect, importLegacyExport, makeGameFiles, remoteTimeout, test, waitChecked, type PC } from "../fixtures";
+import { expect, importLegacyExport, makeGameFiles, openGame, remoteTimeout, test, waitChecked, type PC } from "../fixtures";
 
 function registerDialog(page: Page) {
   return page.getByRole("dialog", { name: "ゲームを登録" });
@@ -135,7 +135,16 @@ test("登録/旧版の履歴を選ぶ段階で閉じると、取り込まずに�
   await expect(registerDialog(a)).toBeHidden();
   await expect(a.getByRole("heading", { name: "CloudLaunch", level: 1 })).toBeVisible();
 
-  // 取り込んでいなければ、旧版の履歴は未紐付けのまま残り、同じタイトルで登録するとまた提案される
+  // 取り込んでいなければ、旧版の履歴は未紐付けのまま残り、同じタイトルで登録するとまた提案される。同じタイトルのゲームは
+  // 登録できない（仕様書 8-R1）ので、登録したゲームの名前を変えてから登録し直す
+  await openGame(a, title);
+  await a.getByRole("button", { name: "その他の操作" }).click();
+  await a.getByRole("button", { name: "編集", exact: true }).click();
+  const editDialog = a.getByRole("dialog", { name: "ゲームを編集" });
+  await editDialog.getByRole("textbox", { name: "タイトル" }).fill(`${title} 1 つ目`);
+  await editDialog.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(editDialog).toBeHidden();
+  await a.getByRole("button", { name: "戻る" }).click();
   await openRegister(a);
   await fillForm(a, pcA, "legacy-again", title);
   await registerDialog(a).getByRole("button", { name: "登録", exact: true }).click();
@@ -162,4 +171,41 @@ test("登録/最小の大きさの窓でも、旧版の履歴の候補が多い�
   await expect(registerDialog(a).getByRole("button", { name: "取り込む", exact: true })).toBeInViewport({ ratio: 1 });
   await a.keyboard.press("Escape");
   await waitChecked(a, title);
+});
+
+test("登録/同じタイトルのゲームは登録できず、欄にエラーを出す", async ({ pcA, games }) => {
+  const game = await games.add(pcA, { title: "E2E 同じタイトル", saves: {} });
+  const a = await pcA.launch();
+  await waitChecked(a, game.title);
+  await openRegister(a);
+  // 前後の空白は除いて比べる（仕様書 8-R1）
+  await fillForm(a, pcA, "same-title", ` ${game.title} `);
+  await registerDialog(a).getByRole("button", { name: "登録", exact: true }).click();
+
+  await expect(registerDialog(a).getByText("同じタイトルのゲームがすでに登録されています")).toBeVisible({ timeout: remoteTimeout });
+  await expect(registerDialog(a).getByRole("textbox", { name: "タイトル" })).toBeVisible();
+  await expect(a.locator("button.card", { hasText: game.title })).toHaveCount(1);
+});
+
+test("登録/リモートに同じタイトルの未取り込みのゲームがあれば、新しく登録するか確かめる", async ({ pcA, pcB, games }) => {
+  const remote = await games.add(pcB, { title: "E2E リモートと同じタイトル", saves: { "slot1.sav": "B のセーブ" } });
+  await pcB.cli("push", "--game", remote.id);
+  const a = await pcA.launch();
+  await openRegister(a);
+  await fillForm(a, pcA, "remote-same-title", remote.title);
+  const dialog = registerDialog(a);
+  await dialog.getByRole("button", { name: "登録", exact: true }).click();
+
+  const confirm = dialog.getByText(`リモートに、この PC にまだ取り込んでいない「${remote.title}」があります`);
+  await expect(confirm).toBeVisible({ timeout: remoteTimeout });
+  // 「戻る」では登録せず、入力の欄に戻る
+  await dialog.getByRole("button", { name: "戻る" }).click();
+  await expect(dialog.getByRole("textbox", { name: "タイトル" })).toHaveValue(remote.title);
+  await expect(a.locator("button.card", { hasText: remote.title })).toHaveCount(0);
+
+  await dialog.getByRole("button", { name: "登録", exact: true }).click();
+  await expect(confirm).toBeVisible({ timeout: remoteTimeout });
+  await dialog.getByRole("button", { name: "新しく登録する" }).click();
+  await expect(dialog).toBeHidden();
+  await waitChecked(a, remote.title);
 });

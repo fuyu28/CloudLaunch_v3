@@ -524,7 +524,7 @@ func gameImport(ctx context.Context, args []string, stdout io.Writer) error {
 
 	g, err := c.meta.ImportGame(ctx, *game, filepath.Clean(*saveDir), filepath.Clean(*exe))
 	if err != nil {
-		return err
+		return explainDuplicate(err, "取り込みませんでした")
 	}
 	// title はほかの PC が書いた値なので、game remote と同じく引用符つきで出す
 	if _, err := fmt.Fprintf(stdout, "%s\t%q\n", g.ID, g.Title); err != nil {
@@ -727,6 +727,18 @@ func recoveryLabel(rc syncore.RecoveryCase) string {
 	return fmt.Sprintf("不明な復旧（%d）", int(rc))
 }
 
+// explainDuplicate は、登録・取り込み・編集の重なりでの拒否（仕様書 8-R1〜8-R3）に、何が重なったかと、何もしなかったこと
+// （outcome）を添える。
+func explainDuplicate(err error, outcome string) error {
+	switch {
+	case errors.Is(err, store.ErrDuplicateTitle):
+		return fmt.Errorf("同じタイトルのゲームがすでに登録されているので、%s: %w", outcome, err)
+	case errors.Is(err, store.ErrDuplicateSaveFolder):
+		return fmt.Errorf("同じセーブフォルダのゲームがすでに登録されているので、%s: %w", outcome, err)
+	}
+	return err
+}
+
 // explainSyncError は、呼び出し側がすることの決まっているエラーに、利用者向けの説明を添える。
 func explainSyncError(err error) error {
 	switch {
@@ -815,7 +827,7 @@ func gameAdd(ctx context.Context, args []string, stdout io.Writer) error {
 		ExePath:        filepath.Clean(*exe),
 		CreatedAt:      time.Now(),
 	}); err != nil {
-		return err
+		return explainDuplicate(err, "登録しませんでした")
 	}
 	if _, err := fmt.Fprintln(stdout, gameID); err != nil {
 		return err
@@ -901,7 +913,7 @@ func gameEdit(ctx context.Context, args []string, stdout io.Writer) error {
 	defer func() { _ = s.Close() }()
 
 	if err := s.EditGame(ctx, *game, edit, time.Now()); err != nil {
-		return err
+		return explainDuplicate(err, "何も変えませんでした")
 	}
 	g, err := s.GameInfo(ctx, *game)
 	if err != nil {

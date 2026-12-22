@@ -149,6 +149,10 @@ func (s *ImportService) importOne(ctx context.Context, c cores, row ImportRow) I
 		return v
 	}
 	g, err := c.meta.ImportGame(ctx, row.GameID, row.SaveFolderPath, row.ExePath)
+	if errors.Is(err, store.ErrDuplicateSaveFolder) {
+		v.Error = "取り込めませんでした。" + duplicateSaveFolderError
+		return v
+	}
 	if err != nil {
 		s.logger.Error("import game failed", "gameId", row.GameID, "err", err)
 		v.Error = "取り込めませんでした: " + err.Error()

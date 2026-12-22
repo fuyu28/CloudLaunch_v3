@@ -120,6 +120,9 @@
   const waiting = new Set<CheckField>();
 
   let gameId = $state("");
+  // confirm があれば、入力の欄の代わりに確認の段階を出す
+  let confirm = $state("");
+  let backButton = $state<HTMLButtonElement>();
   let warning = $state("");
   let legacy = $state<LegacyView | null>(null);
   let linked = $state(false);
@@ -197,19 +200,41 @@
     }
   }
 
-  // register は、閉じた後に応答が届いても、旧版の履歴の提案を出さない
-  // （docs/adr/2026-12-07_01-44_gui-look-and-screens.md「処理を待っている間に閉じたとき」）
-  async function register() {
+  // register は、閉じた後に応答が届いても、旧版の履歴の提案とリモートの同名の確認を出さない
+  // （docs/adr/2026-12-07_01-44_gui-look-and-screens.md「処理を待っている間に閉じたとき」）。confirmed は、リモートの同名の
+  // 確認で「新しく登録する」を押したか
+  async function register(confirmed: boolean) {
     startSubmit();
     touched = { ...allTouched };
     const seq = ++checkSeq;
     try {
-      const v = await GameService.Register($state.snapshot(form));
+      const v = await GameService.Register($state.snapshot(form), confirmed);
       if (seq === checkSeq) check = v.check;
+      // 確認の後の登録が欄のエラーで止まったときは、入力の欄に戻して出す
+      confirm = "";
+      if (v.confirm) {
+        if (closed) {
+          failSubmit("リモートに同じタイトルのゲームがあるので、登録していません。「ゲームを登録」を開き直して確かめてください");
+          return;
+        }
+        confirm = v.confirm;
+        // 押した「登録」が消えてフォーカスが外れるので、取り消す側のボタンに当てる。Enter の押し直しで登録まで進まないため。
+        // 無効のボタンには当たらないので、待ちを先に解く
+        finishSubmit();
+        await tick();
+        backButton?.focus();
+        return;
+      }
       if (!v.gameId) {
         error = v.error;
         // 欄ごとのエラーだけのときは v.error が空なので、開き直して欄を直すよう文で伝える
         failSubmit(v.error || "登録できませんでした。「ゲームを登録」を開き直して、入力を直してください", v.check);
+        if (confirmed && !closed) {
+          // 確認の段階から入力の欄に戻ると、押したボタンが消えてフォーカスが外れるので、タイトルの欄に当てる
+          finishSubmit();
+          await tick();
+          titleInput?.focus();
+        }
         return;
       }
       discarded = true;
@@ -228,11 +253,19 @@
       // 旧版の履歴を選ぶ部品と「閉じる」は .after の外に並ぶので、モーダルの中身の全体から探す
       after?.parentElement?.querySelector<HTMLElement>("input, button")?.focus();
     } catch (e) {
+      confirm = "";
       error = String(e);
       failSubmit("登録できませんでした: " + error);
     } finally {
       finishSubmit();
     }
+  }
+
+  // backToForm は、押した「戻る」が消えてフォーカスが外れるので、タイトルの欄に当てる
+  async function backToForm() {
+    confirm = "";
+    await tick();
+    titleInput?.focus();
   }
 
   async function save() {
@@ -272,6 +305,15 @@
   <div class="modal-actions"><button onclick={onClose}>閉じる</button></div>
 {:else if !ready}
   <p class="hint">読み込み中…</p>
+{:else if confirm}
+  {@render switcher?.(busy)}
+  <div class="modal-scroll">
+    <p class="confirm">{confirm}</p>
+  </div>
+  <div class="modal-actions">
+    <button bind:this={backButton} disabled={busy} onclick={backToForm}>戻る</button>
+    <button class="primary" disabled={busy} onclick={() => register(true)}>{busy ? "登録中…" : "新しく登録する"}</button>
+  </div>
 {:else if !gameId}
   {@render switcher?.(busy)}
   <div class="modal-scroll">
@@ -343,7 +385,7 @@
     {#if isEdit}
       <button class="primary" disabled={busy} onclick={save}>{busy ? "保存中…" : "保存"}</button>
     {:else}
-      <button class="primary" disabled={busy} onclick={register}>{busy ? "登録中…" : "登録"}</button>
+      <button class="primary" disabled={busy} onclick={() => register(false)}>{busy ? "登録中…" : "登録"}</button>
     {/if}
   </div>
 {:else}
@@ -383,8 +425,12 @@
     gap: var(--space-1);
     min-width: 0;
   }
-  .readonly {
+  .readonly,
+  .confirm {
     overflow-wrap: anywhere;
+  }
+  .confirm {
+    margin: var(--space-3) 0 0;
   }
   .current {
     max-width: 240px;

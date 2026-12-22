@@ -23,7 +23,8 @@ func openStore(t *testing.T) *store.Store {
 func createGame(t *testing.T, s *store.Store, id, title string) {
 	t.Helper()
 	if err := s.CreateGame(context.Background(), store.NewGame{
-		ID: id, Title: title, SaveFolderPath: "/save", ExePath: "/game.exe", CreatedAt: time.Now(),
+		// 仕様書 8-R3 で同じセーブフォルダを拒否するので、ゲームごとに分ける
+		ID: id, Title: title, SaveFolderPath: "/save/" + id, ExePath: "/game.exe", CreatedAt: time.Now(),
 	}); err != nil {
 		t.Fatalf("CreateGame: %v", err)
 	}
